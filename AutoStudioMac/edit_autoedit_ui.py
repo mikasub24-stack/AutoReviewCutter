@@ -515,13 +515,16 @@ def _finish(page, rep):
         f"{rep.get('pans')} cảnh lia ngang" if rep.get("pans") else "",
         f"đổi {rep.get('repeats')} cảnh lặp" if rep.get("repeats") else "",
         f"đổi {rep.get('shaky', 0) + rep.get('ugly', 0)} cảnh rung / xấu" if rep.get("shaky") or rep.get("ugly") else "",
-        "màu đồng bộ" if rep.get("graded") else "") if x]
+        "màu đồng bộ" if rep.get("graded") else "",
+        f"{rep.get('faces')} cảnh rõ mặt nhân vật chính" if rep.get("faces") else "") if x]
     msg = (f"✨ Đã tự dựng: {rep['clips']} cảnh từ {rep['videos']} video, dài {int(rep['total'] // 60)}:{int(rep['total'] % 60):02d}"
            + (f", {rep['captions']} dòng phụ đề tô sáng chữ" if rep["captions"] else "") + (", nhạc nền nhỏ đi khi có giọng" if rep["bgm"] else "")
            + (" · " + ", ".join(extra) if extra else "")
            + ". Tiếng video gốc đã tắt. Cảnh chọn sai: chọn clip rồi sửa / thay; Ctrl+Z để về bản trước.")
     if rep.get("missing"):
         msg += f" ⚠ Thiếu cảnh hợp lệ cho {rep['missing']} đoạn lời: đã kéo dài cảnh bên cạnh, nên thêm video gốc."
+    if rep.get("face_note"):
+        msg += " ⚠ Chưa chèn được cảnh mặt nhân vật chính: " + rep["face_note"]
     page.message.set(msg)
     try:
         import notifysound

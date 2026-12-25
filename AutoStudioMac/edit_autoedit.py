@@ -157,7 +157,8 @@ def session_for(voice, videos, pace="fast", model="medium", lang="vi"):
     c.update(rhythm="phrase", pace=pace, model=model, lang=lang, trim=False,           # giọng TTS: giữ nguyên thời gian (không cắt khoảng lặng) để khớp đúng timeline
              use_src=True, neural=True,       # nghe tiếng gốc: ghép cảnh theo nghĩa giữa lời TTS và lời gốc (kèm hình); có bộ nhớ đệm, lần sau không nghe lại
              vis_on=True, avoid_head=True, fill=True, floor=3.0, gap=15.0, Lmax=4.0,
-             ppl_on=True, ppl_strict=False, main_on=False, keep_order=False, cameo=False, cameo_every=0.0)
+             ppl_on=True, ppl_strict=False, main_on=False, keep_order=False,
+             cameo=True, cameo_every=70.0, cameo_any=True)   # đầu video và cứ ~70 giây một cảnh rõ mặt nhân vật chính; còn lại chọn cảnh đẹp khớp lời
     return S
 
 
@@ -584,4 +585,6 @@ def build(S, size_key, probe, voices, opts=None, bgm_path=None, bgm_dur=None):
                trans=sum(1 for c in clips if c.get("tr")), pans=sum(1 for c in clips if c.get("pan")),
                framed=sum(1 for c in clips if c.get("ox")), blurbg=sum(1 for c in clips if c.get("bg")), graded=sum(1 for c in clips if c.get("flt")))
     rep.update(getattr(S, "refine_rep", {}) or {})
+    rep["faces"] = sum(1 for c in getattr(S, "clips", []) if c.get("cameo"))           # cảnh rõ mặt nhân vật chính đã chen
+    rep["face_note"] = "" if rep["faces"] else str(getattr(S, "face_note", "") or "")[:200]
     return dict(size=size_key, clips=clips, audio=audio, layers=layers, source_gain=0.), rep

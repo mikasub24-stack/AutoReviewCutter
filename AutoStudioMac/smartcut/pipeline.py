@@ -454,7 +454,7 @@ class Session:
         clips, info = story.select(self.sents, self.assign, self.vids, dict(Lmax=c["Lmax"], rhythm=c.get("rhythm", "grid"), pace=c.get("pace", "fast"), words=self.words, phrase_ready=self.phrase_ready, fixed=self.fixed, gap=c["gap"], fill=c.get("fill", True), floor=c.get("floor", 3.0),
                                                                  ppl_strict=c.get("ppl_strict", False), main_strict=c.get("main_strict", False),
                                                                  vis_on=bool(c.get("vis_on", True)), avoid_head=bool(c.get("avoid_head", True)), main_on=bool(c.get("main_on", False)), keep_order=bool(c.get("keep_order", False)),
-                                                                 cameo_every=(float(c.get("cameo_every", 60.0)) if c.get("cameo", True) else 0.0), variant=variant, locked=locked),
+                                                                 cameo_every=(float(c.get("cameo_every", 60.0)) if c.get("cameo", True) else 0.0), cameo_any=bool(c.get("cameo_any", False)), variant=variant, locked=locked),
                                    self.emb, progress=progress, cancel=cancel)
         self.clips = clips
         self.clips.sort(key=lambda c: c["t"])

@@ -608,7 +608,7 @@ CAMEO_MIN = 0.6          # do ro toi thieu cua nhan vat chinh trong canh (w["mai
 W_CLEAR = 0.5            # uu tien canh thay ro mat nhan vat
 
 
-def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, banned_idx, variant, thr, floor=HARD_FLOOR, phrase=False):
+def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, banned_idx, variant, thr, floor=HARD_FLOOR, phrase=False, any_slot=False):
     """Thay mot so canh bang canh co NHAN VAT CHINH thay ro mat: canh dau gan phut dau, sau do moi `every` giay mot canh.
     Chi thay o cho it quan trong (khong thay canh da khop noi dung neu con cho khac), khong thay canh da khoa. Tra ve so canh da chen."""
     if every <= 0 or not slots:
@@ -634,10 +634,14 @@ def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, b
     gmins = sorted({min(10.0, max(gap_used, floor)), float(floor)}, reverse=True)      # khong bao gio sat canh khac (>= 5s), khong cung canh goc
     for ti, tg in enumerate(targets):
         best = None
-        for i, sl in enumerate(slots):
+        # any_slot: cho nao quanh moc cung da khop noi dung thi van chen (neu khong thi ca video khong co canh mat nao)
+        passes = (False, True) if phrase and any_slot else (False,)
+        for matched_ok, i, sl in ((m, i, sl) for m in passes for i, sl in enumerate(slots)):
+            if matched_ok and best is not None and not best[4]:
+                break
             if i in taken or chosen[i] is None or chosen[i].get("cameo") or chosen[i].get("k") in locked:
                 continue
-            if phrase and chosen[i]["kind"] in ("noidung", "hinh"):
+            if phrase and not matched_ok and chosen[i]["kind"] in ("noidung", "hinh"):
                 continue  # khong ghi de canh da khop noi dung dang doc
             mid = sl["t0"] + sl["l"] / 2.0
             if abs(mid - tg) > spread:
@@ -675,11 +679,11 @@ def _place_cameos(sents, slots, chosen, vids, sim_of, every, gap_used, locked, b
                 if bi is not None:
                     tot = bi[0] - pen
                     if best is None or tot > best[0]:
-                        best = (tot, i, bi, gmin)
+                        best = (tot, i, bi, gmin, matched_ok)
                     break
         if best is None:
             continue
-        _, i, (sc, v, wi, simv), gmin = best
+        _, i, (sc, v, wi, simv), gmin, _m = best
         w, sl = vids[v]["wins"][wi], slots[i]
         a = w["start"]
         old = chosen[i]
@@ -1004,7 +1008,7 @@ def select(sents, assign, vids, cfg, emb, banned=(), progress=lambda f: None, ca
                 forced[c["forced"]] = forced.get(c["forced"], 0) + 1
     n_cameo = 0
     if cameo_every > 0:
-        n_cameo = _place_cameos(sents, slots, chosen, vids, sim_of, cameo_every, gap_used, locked, banned_idx, variant, emb.thr, floor, phrase=phrase)
+        n_cameo = _place_cameos(sents, slots, chosen, vids, sim_of, cameo_every, gap_used, locked, banned_idx, variant, emb.thr, floor, phrase=phrase, any_slot=bool(cfg.get("cameo_any", False)))
     miss = [i for i, c in enumerate(chosen) if c is None]
     clips = [c for c in chosen if c]
     adj_near = same_scene = 0
