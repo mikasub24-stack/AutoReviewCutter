@@ -99,7 +99,9 @@ class Pure(unittest.TestCase):
         c = clip(fi=2)
         piece = R.slice_clips([c], 1., 3.)[0]
         self.assertEqual((piece["_t0"], piece["_dur"]), (1., 4.))
-        self.assertNotIn("_t0", R.slice_clips([clip()], 1., 3.)[0])              # clip khong mo dan: khong them khoa
+        plain = R.slice_clips([clip()], 1., 3.)[0]                               # cat giua clip: diem khung hinh, chuyen dong, chuyen canh cung can biet cho cat
+        self.assertEqual((plain["_t0"], plain["_dur"]), (1., 4.))
+        self.assertNotIn("_t0", R.slice_clips([clip()], 0., 4.)[0])              # clip nam tron trong khoang: khong them khoa
 
 
 @unittest.skipUnless(FF, "can ffmpeg tren PATH")
