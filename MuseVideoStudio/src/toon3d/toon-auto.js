@@ -3,7 +3,7 @@
 // Không dựng gì giả làm thật: chỉ là tranh minh họa đơn giản theo đúng phe, thời kỳ, nơi chốn mà kịch bản đã ghi.
 import * as THREE from 'three';
 import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS, tank, truck, plane, bomb, strafe, blast, fxSprite } from './toon3d.js';
-import { jet, fighter, hangar, tower, interior, tank2, cutOpen, birch, izba, ju87 } from './toon-look.js';
+import { jet, fighter, hangar, tower, interior, tank2, cutOpen, birch, izba, ju87, glider } from './toon-look.js';
 
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 const POSE = { signal: 'point', point: 'point', wave: 'point', hold_spear: 'stand', stand: 'stand', march: 'walk', walk: 'walk', run: 'run', charge: 'run', advance: 'walk', retreat: 'run', flee: 'run',
@@ -37,10 +37,10 @@ const SKIN = { fair: '#fbe9d6', light: '#fbe9d6', olive: '#f0d6b8', tan: '#e9c7a
 // Hai phe: bộ đồ của lính thường từ các «kit», người có tên lấy theo phe; không có kit thì màu theo phe a / b.
 function sidesOf(sc, timeline) {
   const items = sc.nativeStage?.period?.items || [], kits = items.filter(i => i.kind === 'kit' && i.parts), units = sc.nativeStage?.battle?.units || [];
-  const kitOf = side => { const u = units.find(u => u.side === side && kits.some(k => k.unit === u.id)); return u ? kits.find(k => k.unit === u.id) : null; };
+  const kitOf = side => { const u = units.find(u => u.side === side && kits.some(k => k.unit === u.id)); if (u) return kits.find(k => k.unit === u.id); const used = new Set(units.map(x => x.id)); const free = kits.filter(k => !used.has(k.unit)); return (side === 'a' ? free[0] || kits[0] : free[1] || kits[1]) || null; };   /* đơn vị không khớp kit: kit thứ nhất là phe a, thứ hai là phe b */
   const modern = (sc.nativeStage?.period?.year || -1e4) > 1700 || /ww1|ww2|modern|vietnam|korea|cold/.test(String(timeline?.era || ''));
   const uni = (timeline?.sides || []).map(x => x && x.uniform && '#' + String(x.uniform[0]).replace('#', ''));
-  const A = kitFrom(kitOf('a')?.parts, { ...KITS.per, modern, beard: !modern, skin: modern ? '#f7ebe0' : '#f3dcc3', tunic: uni[0] || KITS.per.tunic, tunic2: shade(uni[0] || KITS.per.tunic, -.25), helmet: 'hair' }), B = kitFrom(kitOf('b')?.parts, { ...KITS.mac, ...(modern ? { shield: null, spear: 0, rifle: true, helmet: 'helmet', helmetCol: '#5b5f5a' } : {}), modern, beard: KITS.mac.beard && !modern, skin: modern ? '#f7ebe0' : KITS.mac.skin, tunic: uni[1] || KITS.mac.tunic, tunic2: shade(uni[1] || KITS.mac.tunic, -.25), helmet: modern ? 'helmet' : 'hair' });
+  const A = kitFrom(kitOf('a')?.parts, { ...KITS.per, ...(modern ? { shield: null, spear: 0, rifle: true, helmet: 'helmet', helmetCol: '#5d6b45' } : {}), modern, beard: !modern, skin: modern ? '#f7ebe0' : '#f3dcc3', tunic: uni[0] || KITS.per.tunic, tunic2: shade(uni[0] || KITS.per.tunic, -.25), helmet: modern ? 'helmet' : 'hair' }), B = kitFrom(kitOf('b')?.parts, { ...KITS.mac, ...(modern ? { shield: null, spear: 0, rifle: true, helmet: 'helmet', helmetCol: '#5b5f5a' } : {}), modern, beard: KITS.mac.beard && !modern, skin: modern ? '#f7ebe0' : KITS.mac.skin, tunic: uni[1] || KITS.mac.tunic, tunic2: shade(uni[1] || KITS.mac.tunic, -.25), helmet: modern ? 'helmet' : 'hair' });
   const count = side => units.filter(u => u.side === side).reduce((n, u) => n + (Number(u.count) || 0), 0);
   const moving = side => units.some(u => u.side === side && (u.keys || []).some(k => /advance|attack|charge|move|assault|march/.test(k.do || '')));
   const back = side => units.some(u => u.side === side && (u.keys || []).some(k => /retreat|flee|withdraw/.test(k.do || '')));
@@ -55,7 +55,9 @@ function landscape(S, sc, R) {
   const place = String(sc.place || 'battlefield'), path = z => Math.sin(z * .05) * 2;
   const col = snowy ? '#f2f5f9' : desert ? '#e4cfa0' : /jungle|forest|hamlet|river|airfield/.test(place) ? '#9cbf6b' : '#c9b98f';
   const pathCol = snowy ? '#d9dde3' : desert ? '#d2b884' : '#bfa57a';
-  scene.add(ground({ snow: snowy, col, pathCol, path, seed: 3 + (sc.nativeStage?.seed || 0) }));
+  const river = /river|canal|bridge/.test(place) || /riverbank/.test(String(w.terrain || '')) || !!w.cross || /bridge/.test(String(w.demolish || '')), wz = -21, ww = 9;   // kênh nằm sau lưng nhân vật chính, làm phông cho các cú máy
+  const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k), channel = river ? (x, z) => -1.9 * (1 - ease((Math.abs(z - wz) - (ww / 2 - 1)) / 2)) : null;   // lòng kênh thấp hơn mặt đất
+  scene.add(ground({ snow: snowy, col, pathCol, path, seed: 3 + (sc.nativeStage?.seed || 0), height: channel }));
   const ridge = /ridge|pass|gorge|valley/.test(String(ter.landform || '') + JSON.stringify(ter.features || [])) || /mountain/.test(place);
   if (ridge) { scene.add(cliffRange({ x0: -15, z0: -70, z1: 40, side: -1, seed: 3, h: 18, col: '#a59b8f' })); scene.add(cliffRange({ x0: 15, z0: -70, z1: 40, side: 1, seed: 7, h: 18, col: '#9d9387' })); }
   else if (/hills|rolling|ridge/.test(String(w.terrain || ''))) for (let i = 0; i < 7; i++) { const m = rock({ r: 14 + R() * 10, sy: .35, seed: 50 + i, col: snowy ? '#e9eef4' : '#9fb07a', snowUp: snowy ? .3 : 2, detail: 2 }); m.position.set(-80 + i * 27 + R() * 8, -6, -70 - R() * 30); scene.add(m); }
@@ -68,15 +70,26 @@ function landscape(S, sc, R) {
   // Làng / trại: nhà gỗ, hàng rào, đống củi; chiến trường: hàng rào gãy, cột điện, ụ tuyết — mỗi cảnh đặt khác nhau.
   if (!desert && !/jungle|airfield/.test(place)) { const nH = /warcamp|camp|village|hamlet|town/.test(place) ? 3 : 1;
     for (let i = 0; i < nH; i++) { const side = (i + Math.floor(R() * 2)) % 2 ? 1 : -1, hx = side * (18 + R() * 14), hz = -30 - i * 12 - R() * 10; const hs = izba({ snow: snowy, w: 5 + R() * 2 }); dropOn(scene, hs, hx, hz); hs.rotation.y = (R() - .5) * .8; scene.add(hs); }
-    const fz = -12 - R() * 10; for (let i = 0; i < 9; i++) { if (R() < .2) continue; const px = (R() < .5 ? -1 : 1) * (10 + i * 2.4), post = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.3, .18), new THREE.MeshLambertMaterial({ color: '#6b4a33' })); dropOn(scene, post, px, fz + (R() - .5) * .6, .55); post.rotation.z = (R() - .5) * .25; scene.add(post);
+    const fz = -12 - R() * 10; for (let i = 0; i < 9; i++) { if (R() < .2 || river) continue; const px = (R() < .5 ? -1 : 1) * (10 + i * 2.4), post = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.3, .18), new THREE.MeshLambertMaterial({ color: '#6b4a33' })); dropOn(scene, post, px, fz + (R() - .5) * .6, .55); post.rotation.z = (R() - .5) * .25; scene.add(post);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(2.4, .12, .1), new THREE.MeshLambertMaterial({ color: '#7a5a3e' })); rail.position.set(px + 1.2, post.position.y + .3, post.position.z); rail.rotation.z = (R() - .5) * .2; scene.add(rail); }
     if (!/warcamp|camp/.test(place)) for (let i = 0; i < 7; i++) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.1, .13, 6, 6), new THREE.MeshLambertMaterial({ color: '#5a4636' })); dropOn(scene, pole, -60 + i * 18, -45 - R() * 4, 3); scene.add(pole); const bar = new THREE.Mesh(new THREE.BoxGeometry(1.4, .1, .1), new THREE.MeshLambertMaterial({ color: '#5a4636' })); bar.position.set(pole.position.x, pole.position.y + 2.6, pole.position.z); scene.add(bar); }
     if (snowy) for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshLambertMaterial({ color: '#f4f7fb' })); m.scale.set(2 + R() * 3, .5 + R() * .5, 1.5 + R() * 2); dropOn(scene, m, (R() - .5) * 70, -50 + R() * 40, -.3); scene.add(m); } }
 
+  // Bờ sông / kênh: dải nước chạy ngang khung và một cây cầu thép bắc qua (cảnh «river», «riverbank», qua sông, phá cầu).
+  if (river) {
+    const wat = new THREE.Mesh(new THREE.PlaneGeometry(400, ww), new THREE.MeshLambertMaterial({ color: snowy ? '#9fb6c6' : '#5f8fb0' })); wat.rotation.x = -Math.PI / 2; wat.position.set(0, -.55, wz); wat.receiveShadow = true; scene.add(wat);
+    for (const sd of [-1, 1]) { const bank = new THREE.Mesh(new THREE.BoxGeometry(400, .35, .7), new THREE.MeshLambertMaterial({ color: snowy ? '#cfd6de' : '#8a7a5c' })); bank.position.set(0, -.2, wz + sd * (ww / 2 + .1)); scene.add(bank); }
+    for (let i = 0; i < 14; i++) { const r = new THREE.Mesh(new THREE.PlaneGeometry(2 + R() * 3, .12), new THREE.MeshBasicMaterial({ color: '#d7e6ef', transparent: true, opacity: .7 })); r.rotation.x = -Math.PI / 2; r.position.set(-60 + R() * 120, -.52, wz + (R() - .5) * (ww - 2)); r.userData.noInk = true; scene.add(r); }
+    if (!/bridge/.test(String(w.demolish || '')) || true) { const B = new THREE.Group(), steel = new THREE.MeshLambertMaterial({ color: '#5d6266' }), deck = new THREE.MeshLambertMaterial({ color: '#7a7268' }), L2 = ww + 4;
+      const dk = new THREE.Mesh(new THREE.BoxGeometry(4.2, .4, L2), deck); dk.position.y = 1.0; B.add(dk);
+      for (const sd of [-1, 1]) { const g = new THREE.Mesh(new THREE.BoxGeometry(.3, 1.6, L2), steel); g.position.set(sd * 2.25, 1.9, 0); B.add(g); for (let k = 0; k < 7; k++) { const v = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.6, .18), steel); v.position.set(sd * 2.25, 1.9, -L2 / 2 + .6 + k * (L2 - 1.2) / 6); v.rotation.x = k % 2 ? .5 : -.5; B.add(v); } }
+      for (const sd of [-1, 1]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.2, 1.2), new THREE.MeshLambertMaterial({ color: '#9a9184' })); pier.position.set(0, .5, sd * (ww / 2 + .2)); B.add(pier); }
+      B.traverse(q => { if (q.isMesh) q.castShadow = q.receiveShadow = true; }); B.position.set(4, 0, wz); scene.add(B); }
+  }
   if (/fortress|siege|wall|gate/.test(place + (w.battle || ''))) scene.add(wall({ x: 0, z: -18, w: ridge ? 32 : 44, h: 5.5, d: 3, seed: 21, snowTop: snowy }));
   if (/warcamp|camp/.test(place)) for (let i = 0; i < 6; i++) { const tent = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.6, 4), new THREE.MeshLambertMaterial({ color: '#d9c9a3', flatShading: true })); tent.castShadow = true; dropOn(scene, tent, (i % 2 ? 1 : -1) * (13 + (i >> 1) * 4 + R() * 2), -4 - (i >> 1) * 7, 1.3); tent.rotation.y = .78; scene.add(tent); }
   if (snowy || /rain/.test(weather)) scene.add(S.snow = snowfall(snowy ? 1600 : 2200, 80));
-  return { snowy, desert, ridge, path, wall: /fortress|siege/.test(place + (w.battle || '')) };
+  return { snowy, desert, ridge, path, river, wall: /fortress|siege/.test(place + (w.battle || '')) };
 }
 
 // Máy bay theo thời kỳ: sau 1950 là phản lực mũi nhọn, 1930–1950 là tiêm kích cánh quạt mũi nhọn; dấu hiệu là vòng tròn màu của phe (không vẽ cờ thật).
@@ -87,6 +100,7 @@ export function aircraft(sc, timeline, side, o = {}) {
   o = { nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', ...o };
   const yr = sc.nativeStage?.period?.year || (/ww2/.test(String(timeline?.era || '')) ? 1942 : /modern|cold|vietnam|korea/.test(String(timeline?.era || '')) ? 1967 : 1940);
   if (yr >= 1950) return jet({ mark: MARK[side] || MARK.a, col: '#f3f1ec', ...o });
+  if (o.glider && yr >= 1939 && yr < 1950) return glider(o);   // tàu lượn chở quân: không động cơ
   if (o.dive && yr >= 1936 && yr < 1950 && (o.nation === 'de' || !o.nation)) return ju87(o);   // Stuka thật: cánh gãy ngược, càng ốp, buồng kính dài
   if (yr >= 1930) return fighter({ mark: MARK[side] || MARK.a, col: side === 'b' ? '#7b8279' : '#6f7d55', ...o });
   return plane({ col: '#a7a58b' });
@@ -141,15 +155,16 @@ function banner(scene, x, z, col) {
 export function buildAuto(S, timeline) {
   const sc = S.sc, R = rng((sc.nativeStage?.seed || 7) + Math.round(sc.t0 * 10)), w = sc.war || {}, SD = sidesOf(sc, timeline), { a, b } = SD;
   const snowyIn = /snow|blizzard|winter/.test(String(sc.war?.weather || '')) || (sc.nativeStage?.terrain?.snow || 0) > .3;
-  const L = sc.view === 'inside' ? (interior(S.scene, { snowy: snowyIn, sleeve: SD.a.tunic }), { indoor: true, inside: true }) : /warroom|tent|office|bunker|hq/.test(sc.place || '') ? warroom(S) : /airfield|airbase|airport|runway|sân bay/.test(sc.place || '') ? airfield(S, sc, R, timeline) : landscape(S, sc, R); S.indoor = !!L.indoor;
+  const L = sc.view === 'inside' ? (interior(S.scene, { snowy: snowyIn, sleeve: SD.a.tunic }), { indoor: true, inside: true }) : /warroom|tent|office|bunker|hq|museum|home|classroom|library|clinic|kitchen|bedroom|cafe/.test(sc.place || '') ? warroom(S) : /airfield|airbase|airport|runway|sân bay/.test(sc.place || '') ? airfield(S, sc, R, timeline) : landscape(S, sc, R); S.indoor = !!L.indoor;
   const { scene } = S, crowd = [], dur = Math.max(.5, sc.t1 - sc.t0), anim = [];
+  const peace = !sc.war && !/battle|trench|ruins|fortress|camp|jungle|sea|landing|desert|snow|river|mountain|sky|airfield/.test(String(sc.place || ''));   // hậu phương (công viên, phố, nhà…): không thêm đám lính, không tiếng súng
   const action = String(w.action || ''), many = /many|lots|huge|army/.test(w.troops || '') ? 1 : /few|some/.test(w.troops || '') ? .45 : .25;
   const quiet = /quiet|wait|rest|camp/.test(action + (w.battle || '')) || /evening|night/.test(sc.tod || ''), fight = /attack|assault|charge|defend|siege|fight|hold/.test(action + (w.battle || ''));
   const walkB = SD.nA || SD.nB ? SD.moveB : /march|advance|attack|assault|charge/.test(action + (w.battle || ''));
   const kitSide = s => (s === 'b' ? b : a);
   const add = (ac, arr = crowd) => { scene.add(ac); arr.push(ac); return ac; };
   // Phe a giữ chỗ phía xa (trên tường nếu có), phe b là khối chính ở giữa khung, đi lên khi được lệnh tiến.
-  if (!L.indoor && !L.airfield) {
+  if (!L.indoor && !L.airfield && !peace) {
     const known = SD.nA || SD.nB, nA = Math.min(26, known ? SD.nA : Math.round(6 + 16 * many)), nB = Math.min(30, known ? SD.nB : Math.round(8 + 20 * many));
     for (let i = 0; i < nA; i++) { const onWall = L.wall && i < 12, x = onWall ? -13 + (i % 12) * 2.4 : (R() - .5) * 26, z = onWall ? -18.9 : -24 - R() * 8;
       const ac = chibi({ kitDef: a, face: ['grim', 'shout', 'angry', 'calm', 'smile'][i % 5], pose: fight ? ['throw', 'stand', 'guard', 'point', 'aim', 'cheer'][i % 6] : ['stand', 'point', 'stand', 'sit'][i % 4], phase: R() * 3, tilt: (R() - .5) * .25, h: 1.55 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
@@ -178,7 +193,7 @@ export function buildAuto(S, timeline) {
       for (let k = 0; k < 5; k++) { const ang = (k / 5) * Math.PI * 2 + R(), rr = 2.6 + R() * 2.2, cx = gx + Math.cos(ang) * rr, cz = gz - Math.abs(Math.sin(ang)) * rr - .5;
         const ac = chibi({ kitDef: kitS, face: ['calm', 'worry', 'grim', 'smile', 'scared'][k], pose: quiet ? ['sit', 'stand', 'sit', 'point', 'stand'][k] : ['stand', 'point', 'guard', 'stand', 'aim'][k], look: cx < gx ? 1 : -1, phase: R() * 3, mus: R() < .35, h: 1.6 + R() * .2 });
         dropOn(scene, ac, cx, cz); add(ac); }
-      if (quiet && !L.wall) anim.push(campfire(scene, gx + (gx < 0 ? 2.4 : -2.4), gz - 2.8, R));
+      if (quiet && !L.wall && !L.river && (/camp|snow/.test(String(sc.place || '')) || /rest/.test(action))) anim.push(campfire(scene, gx + (gx < 0 ? 2.4 : -2.4), gz - 2.8, R));
       anim.push(banner(scene, gx + (gx < 0 ? -2.6 : 2.6), gz - 2.4, kitS.tunic));
       for (let k = 0; k < 2; k++) crate(scene, gx + (R() - .5) * 5, gz - 2 - R() * 2, R);
     }
@@ -188,10 +203,10 @@ export function buildAuto(S, timeline) {
   if (!L.indoor) {
     const units = sc.nativeStage?.battle?.units || [], vlist = [];
     for (const u of units) { const k = String(u.kind || ''); if (/tank|halftrack|assault|spg/.test(k)) vlist.push(['tank', u.side, Math.min(5, Number(u.count) || 2)]); else if (/truck|jeep/.test(k)) vlist.push(['truck', u.side, Math.min(4, Number(u.count) || 2)]); else if (/plane|aircraft|fighter|bomber/.test(k)) vlist.push(['plane', u.side, Math.min(4, Number(u.count) || 2)]); }
-    if (!vlist.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
+    if (!vlist.length && !units.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
     let lane = 0;
     for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
-      for (let i = 0; i < n; i++) { const nat = (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', v = kind === 'tank' ? tank({ col: TANK_COL[nat] || col, nation: nat }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5) + (i % 2 ? 4.2 : -1.2) + (R() - .5) * 1.6, z = (side === 'b' ? 0 : -24) + i * 9.5 + (R() - .5) * 2.4;
+      for (let i = 0; i < n; i++) { const nat = (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', v = kind === 'tank' ? tank({ col: TANK_COL[nat] || col, nation: nat }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))), glider: units.some(u => u.side === side && /glider|horsa|hamilcar|waco|gotha/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5) + (i % 2 ? 4.2 : -1.2) + (R() - .5) * 1.6, z = (side === 'b' ? 0 : -24) + i * 9.5 + (R() - .5) * 2.4;
         if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 13, 17 + i * 2.5, 48 + i * 10); /* đội hình bậc thang, cánh không chạm nhau */ v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI + (R() - .5) * .35; v.userData.side = side; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
         if (kind !== 'plane') { const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(kind === 'tank' ? 2.3 : 1.6, kind === 'tank' ? 4 : 3, 1); bl.position.y = .05; bl.userData.noInk = true; v.add(bl); }   // bóng tiếp đất dưới xe
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
@@ -204,6 +219,9 @@ export function buildAuto(S, timeline) {
     for (const v of vehicles) { if (v.userData.fly || v.visible === false) continue; const ca = Math.cos(v.rotation.y), sa = Math.sin(v.rotation.y), hw = v.userData.turret ? 2.3 : 1.7, hl = v.userData.turret ? 4.1 : 3.4;
       for (const ac of people) { const dx = ac.position.x - v.position.x, dz = ac.position.z - v.position.z, lx = dx * ca - dz * sa, lz = dx * sa + dz * ca; if (Math.abs(lx) < hw + .6 && Math.abs(lz) < hl + .6) {
         const nx = (lx < 0 ? -1 : 1) * (hw + 1.1), wx = nx * ca + lz * sa, wz = -nx * sa + lz * ca; const ox = ac.position.x; dropOn(scene, ac, v.position.x + wx, v.position.z + wz); if (ac.userData.dx != null) ac.userData.dx += ac.position.x - ox; if (ac.userData.z0 != null) ac.userData.z0 = ac.position.z; } } } }
+  // Kênh / sông: không ai đứng trên mặt nước; ai lọt vào lòng kênh (trừ trên cầu) thì đưa lên bờ gần nhất.
+  if (L.river) { const items = []; scene.traverse(q => { if (q.parent === scene && ((q.userData && q.userData.cv) || (vehicles.includes(q) && !q.userData.fly))) items.push(q); });
+    for (const ac of items) { const onBridge = Math.abs(ac.position.x - 4) < 2.0 && !vehicles.includes(ac), dz = ac.position.z - (-21); if (!onBridge && Math.abs(dz) < 6.2) { const ox = ac.position.x, nz = -21 + (dz < 0 ? -1 : 1) * (6.6 + (Math.abs(Math.sin(ac.position.x * 12.9898)) % 1) * 1.5); dropOn(scene, ac, ac.position.x, nz); if (ac.userData.z0 != null) ac.userData.z0 = ac.position.z; if (ac.userData.dx != null) ac.userData.dx += ac.position.x - ox; } } }
   // Máy bay trên đầu: bóng trên mặt đất; kịch bản nói ném bom / bắn phá thì bom rơi, đạn quét, nổ tung đất quanh phe bị đánh (không trúng người).
   const planes = vehicles.filter(v => v.userData.fly), airWhat = JSON.stringify(sc.nativeStage?.battle?.units || []) + ' ' + (w.battle || '') + ' ' + action + ' ' + (sc.fx || '');
   for (const p of planes) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .16, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.visible = false; scene.add(sh); p.userData.shadow = sh;
@@ -224,7 +242,7 @@ export function buildAuto(S, timeline) {
   // Lửa đầu nòng (sprite vàng, không viền mực) dùng chung cho pháo xe tăng và súng trường.
   const flashMat = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.translate(64, 64); c.fillStyle = '#ffd36b'; c.strokeStyle = '#2a2420'; c.lineWidth = 5; c.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 22 : 58, a = i * Math.PI / 8; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(0, 0, 16, 0, 7); c.fill(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.SpriteMaterial({ map: t, depthWrite: false }); })();
   const sounds2 = [], RF = rng(911 + Math.round(dur * 37) + crowd.length);
-  const battleish = !L.indoor && !L.airfield && !quiet && sc.view !== 'cutaway';
+  const battleish = !L.indoor && !L.airfield && !peace && !quiet && sc.view !== 'cutaway';
   // Xe tăng bắn pháo: lửa đầu nòng, nòng giật lùi, khói nhỏ, đạn nổ ở xa phía trước, tiếng pháo thật.
   if (battleish) for (const v of vehicles.filter(q => q.userData.turret && !q.userData.fly && q.visible !== false).slice(0, 3)) {
     const tur = v.userData.turret, fl = new THREE.Sprite(flashMat.clone()); fl.scale.setScalar(2.2); fl.visible = false; scene.add(fl);
@@ -246,7 +264,8 @@ export function buildAuto(S, timeline) {
   if (!L.indoor) { const walkers = crowd.filter(ac => /walk|run/.test(ac.userData.o && ac.userData.o.pose || '')); if (walkers.length) { const run = walkers.some(ac => ac.userData.o.pose === 'run'); for (let t = .2; t < dur; t += run ? .32 : .5) sounds2.push({ kind: 'steps', t, pan: (RF() - .5) * .6, gain: Math.min(1.2, .5 + walkers.length * .04) }); if (run) for (let t = .6 + RF(); t < dur - .5; t += 3 + RF() * 3) sounds2.push({ kind: 'shout', t, pan: (RF() - .5), gain: 1 }); } }
   // Tiếng nền của cảnh (bản thu thật trong Muse): máy bay bay qua, động cơ xe tăng; trong khoang lái thì động cơ to, gần.
   { const snd = [], ground = vehicles.filter(v => !v.userData.fly && v.visible !== false), Rs = rng(7331 + Math.round(dur * 100) + (sc.place || '').length);
-    if (planes.length) { const pass = Math.max(.5, Math.min(dur, (planes[0].position.z + 20) / 11)); snd.push({ kind: 'plane', t: 0, seconds: Math.min(dur, pass + 1.8), pan: 0, gain: 1.6 + .15 * Math.min(3, planes.length) }); }
+    if (planes.length && planes.every(p => p.userData.glider)) snd.push({ kind: 'warbed', t: 0, seconds: dur, pan: 0, gain: .5 });   // tàu lượn: chỉ tiếng gió, không tiếng máy
+    else if (planes.length) { const pass = Math.max(.5, Math.min(dur, (planes[0].position.z + 20) / 11)); snd.push({ kind: 'plane', t: 0, seconds: Math.min(dur, pass + 1.8), pan: 0, gain: 1.6 + .15 * Math.min(3, planes.length) }); }
     if (ground.length) snd.push({ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: ground.some(v => v.userData.drive) ? 1.0 : .25 });
     if (ground.some(v => v.userData.drive)) snd.push({ kind: 'tracks', t: 0, seconds: dur, pan: 0, gain: .9 });   // tiếng xích khi xe chạy
     const divers = /stuka|dive|ju.?87|dauntless|sbd/i.test(JSON.stringify(sc.nativeStage?.battle?.units || [])) ? planes : [];   // máy bay bổ nhào: tiếng rít trước lúc thả bom
@@ -255,7 +274,7 @@ export function buildAuto(S, timeline) {
     if (L.airfield && !planes.length) snd.push({ kind: 'plane', t: 0, seconds: dur, pan: .3, gain: .5 });
     if (!L.indoor) snd.push({ kind: 'warbed', t: 0, seconds: dur, pan: 0, gain: 1.0 });
     // Súng xa nổ lẻ tẻ ở trận / trại tiền tuyến (không phải phòng họp, sân bay yên)
-    if (!L.indoor && !L.airfield) for (let t = .8 + Rs() * 1.5; t < dur - .4; t += 1.8 + Rs() * 2.6) snd.push({ kind: Rs() < .3 ? 'mg' : 'rifle', t, pan: (Rs() - .5) * 1.6, gain: .29 });   // < .3: bản thu tiếng súng ở xa
+    if (!L.indoor && !L.airfield && !peace) for (let t = .8 + Rs() * 1.5; t < dur - .4; t += 1.8 + Rs() * 2.6) snd.push({ kind: Rs() < .3 ? 'mg' : 'rifle', t, pan: (Rs() - .5) * 1.6, gain: .29 });   // < .3: bản thu tiếng súng ở xa
     // Sau khi bom nổ: lửa cháy tiếp đến hết cảnh
     const big = (S.scene.userData.sounds || []).filter(e => e.kind === 'boom'), firstBoom = big.length ? Math.min(...big.map(e => e.t)) : null;
     if (firstBoom != null && firstBoom < dur - 1) snd.push({ kind: 'fire', t: firstBoom + .4, seconds: dur - firstBoom - .4, pan: 0, gain: 1.4 });

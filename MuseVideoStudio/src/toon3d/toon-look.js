@@ -286,6 +286,22 @@ export function izba(o = {}) { const G = new THREE.Group(), w = o.w || 6, d = o.
 
 // Ju 87 «Stuka» (máy bay ném bom bổ nhào Đức): cánh gãy kiểu chim mòng ngược, càng cố định có ốp «quần», buồng lái kính dài nhiều khung,
 // két nước dưới mũi, phanh bổ nhào dưới cánh ngoài, đuôi ngang có thanh chống. Màu RLM xanh đậm trên, xanh nhạt dưới.
+// Tàu lượn chở quân (Horsa / Waco thời Thế chiến 2): thân dài, cánh cao thẳng, KHÔNG động cơ, KHÔNG cánh quạt; sọc đen trắng như đêm D-Day.
+export function glider(o = {}) {
+  const col = o.col || '#4f5a3c', G = new THREE.Group(), mb = tmat(col), m2 = tmat2(col), dk = tmat('#2f322c'), wt = tmat2('#ece8df'), bk = tmat2('#1f2020');
+  const fu = lathe([[0, -5.2], [.25, -4.9], [.55, -3.4], [.8, -1.2], [.86, 1.2], [.82, 2.6], [.62, 3.5], [.3, 4.0], [0, 4.1]]); fu.scale(1, 1.12, 1); G.add(mesh(fu, mb));
+  const gl = new THREE.MeshLambertMaterial({ color: '#8fb4cf' }); G.add(mesh(new THREE.BoxGeometry(.9, .5, .9), gl, 0, .45, 3.45));   // mũi kính
+  for (let i = 0; i < 3; i++) G.add(mesh(new THREE.BoxGeometry(.95, .55, .05), dk, 0, .45, 3.05 + i * .4));
+  const wing = slab([[0, 1.0], [6.0, .55], [6.3, .2], [6.3, -.35], [0, -.85]], .16);
+  for (const sd of [-1, 1]) { const g = sd > 0 ? wing : wing.clone().scale(-1, 1, 1); G.add(mesh(g, m2, 0, .95, .8));
+    for (let k = 0; k < 5; k++) G.add(mesh(new THREE.BoxGeometry(.32, .03, 1.6), k % 2 ? bk : wt, sd * (1.4 + k * .32), 1.04, .85));   // sọc nhận diện D-Day
+    const strut = mesh(new THREE.BoxGeometry(.06, 1.2, .06), dk, sd * 1.4, .25, .9); strut.rotation.z = sd * .55; G.add(strut); }
+  for (let k = 0; k < 5; k++) G.add(mesh(new THREE.CylinderGeometry(.9, .9, .3, 16, 1, true), k % 2 ? bk : wt, 0, 0, -2.6 - k * .3)).rotation.x = 0;
+  const tp = slab([[0, -4.2], [2.2, -4.4], [2.3, -4.9], [0, -5.1]], .1); G.add(mesh(tp, m2, 0, .35, 0)); const tp2 = tp.clone(); tp2.scale(-1, 1, 1); G.add(mesh(tp2, m2, 0, .35, 0));
+  G.add(mesh(finGeo([[-5.2, .3], [-4.0, .5], [-4.5, 2.1], [-5.3, 2.2]]), m2));
+  if (o.nation) { const ct = emblemTex('#111', 'round', o.nation); for (const sd of [-1, 1]) { const d = decal(ct, .9, .9, false); d.position.set(sd * .87, .15, -.9); d.rotation.y = sd * Math.PI / 2; G.add(d); } }
+  G.userData.softTone = true; G.userData.lift = 0; G.userData.glider = true; return G;
+}
 export function ju87(o = {}) {
   const top = o.col || '#56603f', top2 = '#4a5437', G = new THREE.Group(), mb = tmat(top), m2 = tmat2(top), dk = tmat('#2f322c'), under = tmat2('#a7b7c2');
   const fu = lathe([[0, -4.7], [.18, -4.5], [.34, -3.2], [.52, -1.4], [.62, .2], [.64, 1.6], [.6, 2.4], [.52, 2.9]]); fu.scale(1, 1.18, 1); G.add(mesh(fu, mb));
