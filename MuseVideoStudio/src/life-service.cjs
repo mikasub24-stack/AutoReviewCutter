@@ -249,7 +249,9 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       ScenicPersepolis.checkPersepolisScenery(timeline, script);
       NamedLeads.planLeadPortraits(timeline, script);
       for (const note of NativePreflight.nativeStageNotes(timeline)) say(note);
-      if (look) timeline.look = look; else NativePreflight.assertNativeStages(timeline);   // trận đánh thiếu phe / vũ khí sai thời: báo đúng cảnh trước khi mở cửa sổ vẽ, không tự thử lại
+      if (look) timeline.look = look; else NativePreflight.assertNativeStages(timeline);
+      const rhythm = look && settings.lifeRhythm && Array.isArray(settings.lifeRhythm.q) ? settings.lifeRhythm : null;   // Chiến tranh 2D: cắt theo nhịp video mẫu đã chọn (toon-rhythm.cjs); không chọn thì cắt như cũ
+      if (rhythm) { timeline.rhythm = { q: rhythm.q, median: rhythm.median }; say(`Cắt theo nhịp video mẫu «${rhythm.name || 'video mẫu'}»: khoảng ${rhythm.median} giây một cú máy.`); }   // trận đánh thiếu phe / vũ khí sai thời: báo đúng cảnh trước khi mở cửa sổ vẽ, không tự thử lại
       if (timeline.era) timeline.sub = subtitleFor(config.subtitle);
       if (look && timeline.sub) timeline.sub = { ...timeline.sub, cards: false };   // Chiến tranh 2D: dấu ngày / nhãn bật trong cảnh thay thẻ nơi chốn góc trái (hai thứ chồng lên nhau)   // font / cỡ / vị trí phụ đề do người dùng chọn
       if (timeline.era) WarSound.assignWarFx(timeline);   // giờ bắn / giờ pháo nổ: bộ vẽ và tiếng động dùng chung để khớp nhau

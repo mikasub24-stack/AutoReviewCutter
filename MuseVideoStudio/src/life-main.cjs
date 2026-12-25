@@ -8,6 +8,7 @@ const { parseChatterbox, normExaggeration } = require('./story-voice.cjs');
 const FOLDER = 'TruyenDoiThuong';
 const WarThumb = require('./life-war-thumb.cjs');
 const ToonThumb = require('./toon-thumb.cjs');
+const ToonRhythm = require('./toon-rhythm.cjs');
 const Cutout = require('./life-cutout.cjs');
 const NamedLeads = require('./life-lead-portrait.cjs');
 const ScenicPersepolis = require('./scenic-persepolis.cjs');
@@ -209,6 +210,17 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       }
       return {path:getSettings().lifeBlender||''};
     },
+    // Chiến tranh 2D: chọn một video mẫu để đo nhịp cắt (độ dài từng cú máy). Lưu bản tóm tắt trong cài đặt; lần dựng sau cắt theo nhịp đó.
+    lifeChooseRhythm: async () => {
+      const picked = await dialog.showOpenDialog(getMain(), {title:ui('Chọn video mẫu để dựng theo nhịp cắt','Choose a sample video to match its cutting pace'),properties:['openFile'],filters:[{name:ui('Video','Video'),extensions:['mp4','mov','mkv','webm','m4v','avi']}]});
+      if (picked.canceled || !picked.filePaths[0]) return {rhythm:getSettings().lifeRhythm||null};
+      const file=picked.filePaths[0];
+      const t=await require('./merge.cjs').checkTools(getSettings().ffmpeg||'ffmpeg');
+      const r=await ToonRhythm.measure(t.ffmpeg,file);
+      getSettings().lifeRhythm={...r,name:path.basename(file),measuredAt:Date.now()};await save();notify();
+      return {rhythm:getSettings().lifeRhythm};
+    },
+    lifeClearRhythm: async () => { delete getSettings().lifeRhythm; await save(); notify(); return {rhythm:null}; },
     lifeBlenderThumb: async data => {
       const id=String(data?.runId||''),meta=runs()[id];
       if(!meta || !renderStill || service.busy || state.busy || writer.busy) throw Error('Không thể dựng ảnh lúc này.');
@@ -484,7 +496,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
 
   // App tắt giữa chừng: truyện đang viết/dựng quay về trạng thái làm tiếp được.
   function recover() { for (const run of Object.values(getSettings().lifeRuns || {})) if (run.status === 'writing' || run.status === 'building') run.status = run.status === 'writing' ? 'draft' : 'script'; }
-  const status = () => ({ ...state, runs: getSettings().lifeRuns || {}, write: writer.status(), build: service.status() });
+  const status = () => ({ ...state, runs: getSettings().lifeRuns || {}, rhythm: getSettings().lifeRhythm || null, write: writer.status(), build: service.status() });
   return { handlers, status, recover, get busy() { return state.busy || writer.busy || service.busy; }, pickVoice };
 }
 

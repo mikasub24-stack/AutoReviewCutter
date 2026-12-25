@@ -636,6 +636,7 @@
     if (!s) return;
     lastState = s;
     applyLook();
+    try { rhythmRow.showRhythm((s.life || {}).rhythm || null); } catch { /* ô nhịp cắt chưa dựng xong */ }
     // Danh sách truyện (kể cả truyện dựng dở) vẽ trước tiên: lỗi ở phần giọng đọc / khoá gói không được làm danh sách trống khi mở app
     try { renderRuns(s); } catch (e) { runsKey = ''; console.error(e); }
     renderLock(s); renderVoice(s); renderCount();
@@ -756,10 +757,21 @@
     const lab = node('label', 'toonOnly'); lab.append('Kiểu tập', sel); $('lifeWarKind')?.closest('label')?.insertAdjacentElement('beforebegin', lab);
     sel.onchange = () => { saved = { ...saved, toonKind: sel.value }; try { remember(); } catch {} renderGroups(); renderCount(); };
     return sel; })();
+  // Chiến tranh 2D: dựng theo nhịp cắt của một video mẫu (đo độ dài từng cú máy). Để trống thì cắt như cũ.
+  const rhythmRow = (() => { const lab = node('label', 'toonOnly lifeRhythm'), txt = node('span', 'hint'), pick = button('Chọn video mẫu…', 'secondary', async () => {
+      pick.disabled = true; pick.textContent = 'Đang đo nhịp cắt…';
+      try { const r = await call('lifeChooseRhythm', {}); showRhythm(r && r.rhythm); if (r && r.rhythm) toast(`Đã đo nhịp video mẫu: ${r.rhythm.perMinute} lần cắt mỗi phút, mỗi cú máy khoảng ${r.rhythm.median} giây. Lần dựng sau sẽ cắt theo nhịp này.`); }
+      catch (e) { toast('Không đo được nhịp cắt: ' + (e.message || e)); }
+      finally { pick.disabled = false; pick.textContent = 'Chọn video mẫu…'; } }),
+      clear = button('Bỏ video mẫu', 'secondary', async () => { const r = await call('lifeClearRhythm', {}); showRhythm(r && r.rhythm); });
+    const showRhythm = r => { txt.textContent = r ? `Cắt theo «${r.name}»: ${r.perMinute} lần cắt mỗi phút, mỗi cú máy khoảng ${r.median} giây (ngắn nhất ${r.p25}, dài ${r.p75})` : 'Chưa chọn: cắt theo nhịp sẵn có (khoảng 2,3 giây một cú)'; clear.hidden = !r; };
+    lab.title = 'Chọn một video bạn muốn học nhịp dựng. App đo chỗ chuyển cảnh và độ dài từng cú máy, rồi Muse cắt video của bạn theo nhịp đó (dài ngắn xen kẽ như video mẫu). Chỉ đo nhịp, không chép hình hay tiếng của video mẫu.';
+    lab.append('Nhịp cắt theo video mẫu', txt, pick, clear); $('lifeWorkers')?.closest('label')?.insertAdjacentElement('afterend', lab);
+    showRhythm(null); return { lab, showRhythm }; })();
   const fictionOpt = $('lifeEra')?.querySelector('option[value="fiction"]');
   function applyLook() {
     const t = toon(); if (t === lookShown) return; lookShown = t;
-    toonKindSel.closest('label').hidden = !t;
+    toonKindSel.closest('label').hidden = !t; rhythmRow.lab.hidden = !t;
     for (const el of [$('lifeGroups'), $('lifeGroups')?.previousElementSibling?.matches?.('p.hint') ? $('lifeGroups').previousElementSibling : null, $('lifeWarKind')?.closest('label')]) if (el) el.classList.toggle('toonHide', t);
     if (fictionOpt) { fictionOpt.hidden = t; fictionOpt.disabled = t; if (t && $('lifeEra').value === 'fiction') $('lifeEra').value = ''; }
     const tp = $('lifeTopic'); if (tp) { if (tp.dataset.ph0 == null) tp.dataset.ph0 = tp.placeholder; tp.placeholder = t ? 'Ví dụ: Life inside a T-34 crew, winter 1941 · The Battle of Kursk, July 1943 · Lyudmila Pavlichenko. Để trống: Muse tự chọn' : tp.dataset.ph0; }
