@@ -1892,6 +1892,29 @@ def render(ff,p,dest,auto=True,notify=lambda s:None,cancel=None,opts=None):
     if opts:extras(ff,p,dest,opts,notify)
     return Done(result[0],result[1],fallbacks)
 
+def save_frame(ff,p,t,dest):
+    """Luu khung hinh tai giay `t` cua ban dung thanh anh PNG / JPG o do phan giai du an: dung dung chuoi loc cua ban xuat (chu, lop chong, hieu ung, che mo)."""
+    dest=Path(dest).resolve();ext=dest.suffix.lower()
+    if ext not in (".png",".jpg",".jpeg"): raise ValueError("Tệp ảnh cần có đuôi .png hoặc .jpg.")
+    for x in [*p.get("clips",[]),*(l for l in p.get("layers",[]) if l["kind"] in ("image","video") and not l.get("shape"))]:
+        if x.get("gap"):continue
+        path=Path(x["path"]).resolve()
+        if path==dest: raise ValueError("Không thể ghi đè lên tệp nguồn.")
+        if not path.is_file(): raise ValueError("Thiếu tệp: "+path.name)
+    base=base_length(p);fps=int(p.get("fps",30))
+    if base<=0: raise ValueError("Thêm ít nhất một clip hình.")
+    t0=max(0,min(int(t*fps+1e-6),int(base*fps+1e-6)-1))/fps          # dung khung dang xem; vach phat o doan duoi (chi con tieng) -> khung cuoi
+    if os.name=="nt": ff=os.path.abspath(ff) if os.path.isfile(ff) else ff
+    with tempfile.TemporaryDirectory(prefix="autostudio_khung_") as folder:
+        out=Path(folder)/("frame"+ext)
+        cmd=build(ff,dict(p,audio=[],dec_threads=1),Path(folder),"cpu",out,None,part="video",window=(t0,min(base,t0+.2)))
+        cmd=cmd[:cmd.index("-an")]+["-an","-frames:v","1",*(["-q:v","2"] if ext!=".png" else []),"-update","1",str(out)]
+        r=subprocess.run([str(x) for x in cmd],cwd=folder,stdin=subprocess.DEVNULL,capture_output=True,creationflags=NOWIN,timeout=300)
+        if r.returncode or not out.is_file():
+            raise ValueError((r.stderr.decode("utf-8","replace").strip().splitlines() or ["Không lưu được khung hình."])[-1][:200])
+        shutil.move(os.fspath(out),os.fspath(dest))
+    return dest
+
 def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
     """Tron rieng phan tieng cua ban dung (tieng clip + giong + video chong) tu giay `start`, dai toi da `span` giay,
     ra WAV de nghe thu trong khung xem. Chi mo cac nguon cat vao khoang can nghe, MOI NGUON DAT THEO GOC `start` (khong dem im lang tu giay 0):

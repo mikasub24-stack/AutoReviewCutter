@@ -601,11 +601,20 @@ class Slider(tk.Canvas):
 SEEK_COLORS = ("#2f8cff", "#ff5fb0")          # mau thanh tua: xanh nuoc bien -> hong
 
 
-def seek_shapes(w, h, frac, bg, colors=SEEK_COLORS, hover=False, drag=False, trough=None, edge=None):
+def seek_shapes(w, h, frac, bg, colors=SEEK_COLORS, hover=False, drag=False, trough=None, edge=None, thin=False):
     """Hinh cua thanh tua, tinh thuan (khong can Tk): [('rrect', x1, y1, x2, y2, r, fill, outline, width) | ('oval', x1, y1, x2, y2, fill, outline, width)].
     Ong tron nho (nhu ong thuy tinh), phan da chay chuyen mau tu colors[0] -> colors[1] doc theo ca thanh, nut tron bong (qua cau co diem sang) lay mau tai cho no dung. frac 0..1.
     Them ('rect', x1, y1, x2, y2, fill) cho cac lat cat chuyen mau."""
     frac = min(1.0, max(0.0, float(frac)))
+    if thin:                                              # kieu CapCut: duong manh + cham tron nho, khong bong
+        x0, x1, cy = 7.0, max(8.0, w - 7.0), h // 2
+        kx = x0 + frac * (x1 - x0)
+        r = 6 if (hover or drag) else 5
+        out = [("rect", x0, cy - 1, x1, cy + 2, mix(bg, "#ffffff", .20))]
+        if kx - x0 >= 1:
+            out.append(("rect", x0, cy - 1, kx, cy + 2, colors[0]))
+        out.append(("oval", kx - r, cy + .5 - r, kx + r, cy + .5 + r, "#f2f4f6", "", 0))
+        return out
     R = 10 if (hover or drag) else 9                      # ban kinh nut
     pad = 13
     x0, x1 = float(pad), max(float(pad) + 1.0, w - pad)
@@ -641,7 +650,8 @@ class SeekBar(tk.Canvas):
     """Thanh tua phat video / thu phong: ong tron + nut tron bong, thay ttk.Scale (nut vuong xau). Cung cach dung:
     SeekBar(parent, from_=0, to=1, variable=DoubleVar, command=f(str)); configure(to=...), cget('to'). Bam / keo la tua toi cho do; command chi goi khi nguoi dung keo."""
 
-    def __init__(self, parent, from_=0.0, to=1.0, variable=None, command=None, length=None, height=28, colors=SEEK_COLORS):
+    def __init__(self, parent, from_=0.0, to=1.0, variable=None, command=None, length=None, height=28, colors=SEEK_COLORS, thin=False):
+        self._thin, self._pad = thin, 7 if thin else 13
         super().__init__(parent, height=height, width=length or 10, bg=_parent_bg(parent), highlightthickness=0, bd=0, cursor="hand2")
         self._lo, self._hi, self._cmd, self._colors = float(from_), float(to), command, colors
         self._var = variable if variable is not None else tk.DoubleVar(self, value=self._lo)
@@ -716,7 +726,7 @@ class SeekBar(tk.Canvas):
 
     def _val_at(self, x):
         w = max(self.winfo_width(), 24)
-        f = min(1.0, max(0.0, (x - 13) / max(1.0, w - 26)))
+        f = min(1.0, max(0.0, (x - self._pad) / max(1.0, w - 2 * self._pad)))
         return self._lo + f * (self._hi - self._lo)
 
     def _apply(self, x):
@@ -743,7 +753,7 @@ class SeekBar(tk.Canvas):
             if not (isinstance(bg, str) and len(bg) == 7 and bg.startswith("#")):          # ten mau he thong (khong phai #rrggbb): dung mau nen panel
                 bg = PANEL
             colors = tuple(mix(c, bg, .7) for c in self._colors) if self._off else self._colors      # bi khoa: mo di
-            for sh in seek_shapes(w, h, self._frac(), bg, colors, self._hover and not self._off, self._drag):
+            for sh in seek_shapes(w, h, self._frac(), bg, colors, self._hover and not self._off, self._drag, thin=self._thin):
                 if sh[0] == "rect":
                     self.create_rectangle(sh[1], sh[2], sh[3], sh[4], fill=sh[5], outline="")
                 elif sh[0] == "rrect":

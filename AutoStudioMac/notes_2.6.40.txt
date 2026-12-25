@@ -19,3 +19,5 @@ Auto Studio 2.6.40
 - chữ có B / I / U, IN HOA / thường / Hoa đầu từ, Giãn chữ, Giãn dòng và Uốn cong (chữ cong).
 - chữ trong khung xem giờ to đúng bằng chữ trong video xuất (trước đây khung xem to hơn khoảng 1,5 lần).
 - «Tự cắt khoảng lặng, tiếng ờ à» (chuột phải vào clip, hoặc tab Âm thanh): cắt chỗ im và từ đệm, chữ / lớp đè chạy theo, Ctrl+Z hoàn tác.
+- nút 📷 cạnh ô tỉ lệ khung: lưu khung hình đang xem thành ảnh PNG / JPG đủ độ phân giải (có chữ, lớp chồng).
+- thanh phát và thanh giãn timeline thu mảnh lại như CapCut.

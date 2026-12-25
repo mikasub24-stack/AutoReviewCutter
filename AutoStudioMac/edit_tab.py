@@ -219,7 +219,7 @@ class Page(tk.Frame):
         self.tc=tk.Label(scr,bg=PANEL,fg=MUTED,font=FONTS,width=5,anchor="e");self.tc.pack(side="right",padx=(2,4))
         ib(scr,"zoomin",lambda:self.zoom_timeline(ZOOM_STEP),"zoom_in","Giãn timeline",side="right")
         self.zoomvar=tk.DoubleVar(value=0.)
-        self.zoomscale=SeekBar(scr,from_=0,to=1,variable=self.zoomvar,command=self._zoom_slider,length=120,height=22)
+        self.zoomscale=SeekBar(scr,from_=0,to=1,variable=self.zoomvar,command=self._zoom_slider,length=84,height=14,thin=True)
         self.zoomscale.pack(side="right",padx=2)
         ib(scr,"zoomout",lambda:self.zoom_timeline(1/ZOOM_STEP),"zoom_out","Thu timeline",side="right")
         views=[("Xem ~10 giây quanh vạch",lambda:self.zoom_span(10.)),("Xem ~30 giây quanh vạch",lambda:self.zoom_span(30.)),("Xem ~2 phút quanh vạch",lambda:self.zoom_span(120.)),
@@ -926,17 +926,19 @@ class Page(tk.Frame):
         self._button(header,"Gắn lại" if floating else "Tách cửa sổ",self.dock_player if floating else self.float_player).pack(side="right",padx=5,pady=2)
         eye=T.Btn(header,"Xem gốc",None,kind="soft",padx=8,pady=3,font=FONTS,icon="eye");eye.pack(side="right",padx=(0,2),pady=2)      # CapCut / CatCut: GIU chuot de xem hinh goc, tha ra ve hinh da chinh
         eye.bind("<ButtonPress-1>",lambda e:self.show_original(True),add="+");eye.bind("<ButtonRelease-1>",lambda e:self.show_original(False),add="+")
-        tr=tk.Frame(parent,bg=PANEL);tr.pack(side="bottom",fill="x",padx=8,pady=(0,3))        # kieu CapCut: gio ben trai · nut phat o GIUA · ti le khung ben phai
+        tr=tk.Frame(parent,bg=PANEL);tr.pack(side="bottom",fill="x",padx=8,pady=(0,1))        # kieu CapCut: gio ben trai · nut phat o GIUA · ti le khung ben phai
         for c_ in (0,2):tr.grid_columnconfigure(c_,weight=1,uniform="side")
         times=tk.Frame(tr,bg=PANEL);times.grid(row=0,column=0,sticky="w")
         now=tk.Label(times,text="00:00.00",bg=PANEL,fg=MINT,font=FONTS);now.pack(side="left")
         total=tk.Label(times,text="/ 00:00.00",bg=PANEL,fg=MUTED,font=FONTS);total.pack(side="left",padx=(4,0))
-        play=T.IconBtn(tr,"play",self.toggle_play,tip="Xem có tiếng · phím cách",kind="flat",size=30);play.grid(row=0,column=1)
+        play=T.IconBtn(tr,"play",self.toggle_play,tip="Xem có tiếng · phím cách",kind="flat",size=24);play.grid(row=0,column=1)
         scale=tk.DoubleVar(parent,value=self.t) if floating else self.scale
-        ratio=T.Btn(tr,core.ratio_label(self.p["size"])+"  ▾",None,kind="tog",padx=8,pady=3,font=FONTS)      # ti le khung hinh nhu CapCut: duoi trinh phat, ben phai
+        right=tk.Frame(tr,bg=PANEL);right.grid(row=0,column=2,sticky="e")
+        ratio=T.Btn(right,core.ratio_label(self.p["size"])+"  ▾",None,kind="tog",padx=8,pady=1,font=FONTS)      # ti le khung hinh nhu CapCut: duoi trinh phat, ben phai
         ratio.configure(command=lambda b=ratio:self._ratio_popup(b))
-        self.__dict__.setdefault("_ratio_btns",[]).append(ratio);ratio.grid(row=0,column=2,sticky="e")
-        seek=SeekBar(parent,from_=0,to=1,variable=scale,command=self.scrub,height=18);seek.pack(side="bottom",fill="x",padx=8)
+        self.__dict__.setdefault("_ratio_btns",[]).append(ratio);ratio.pack(side="right")
+        T.IconBtn(right,"camera",self.save_frame_dialog,tip="Lưu khung hình thành ảnh",kind="flat",size=22).pack(side="right",padx=(0,4))
+        seek=SeekBar(parent,from_=0,to=1,variable=scale,command=self.scrub,height=13,thin=True);seek.pack(side="bottom",fill="x",padx=8)
         canvas=tk.Canvas(parent,bg=INPUT,highlightthickness=0,width=325,height=188,takefocus=True);canvas.pack(fill="both",expand=True)
         for event,callback in (("<Configure>",self._player_resize),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<Motion>",self.p_hover),("<ButtonRelease-1>",self.release),("<KeyPress>",self._global_key)):
             canvas.bind(event,callback)
@@ -4016,6 +4018,7 @@ class Page(tk.Frame):
         if self.sel and self.sel[0]=="clips":
             m.add_command(label="Cắt khung…",command=self.crop_dialog)
             m.add_command(label="Đóng băng khung hình",command=self.freeze_frame)
+            m.add_command(label="Lưu khung hình thành ảnh…",command=self.save_frame_dialog)
             m.add_command(label="Tách âm thanh",command=self.detach_audio)
             m.add_command(label="Phát ngược",command=self.reverse_clip)
         if self.sel and self.sel[0] in ("clips","audio"):
@@ -4217,6 +4220,24 @@ class Page(tk.Frame):
             left=dict(c,**{"out":src});right=dict(c,**{"in":src});left.pop("fo",None);right.pop("fi",None)
             self.p["clips"][i:i+1]=[left,frz,right];sel=i+1
         self.sel=("clips",sel);self.refresh();self.message.set("Đã đóng băng khung hình 3 giây ở vạch phát (kéo mép để đổi độ dài).")
+    def save_frame_dialog(self):
+        """📷 Luu khung hinh dang xem thanh anh (kieu CapCut «Xuat khung hinh»): cung do phan giai voi du an, co chu va lop chong nhu ban xuat."""
+        if not self.p["clips"]:self.message.set("Chưa có hình để lưu. Thêm một clip trước.");return
+        s=max(0.,self.t);name="khung_%02d-%02d.%02d.png"%(int(s//60),int(s%60),int(s*100%100))
+        path=filedialog.asksaveasfilename(parent=self,title="Lưu khung hình",defaultextension=".png",initialfile=name,filetypes=[("Ảnh PNG","*.png"),("Ảnh JPG","*.jpg")])
+        if not path:return
+        import copy
+        p=copy.deepcopy(self.p);t=self.t
+        try:ff=self.ff()
+        except Exception as e:self.err(e);return
+        self.message.set("Đang lưu khung hình…")
+        def work():
+            try:
+                core.save_frame(ff,p,t,path)
+                self.q.put(("call",lambda:self.message.set("Đã lưu ảnh: "+path)))
+            except Exception as e:
+                self.q.put(("call",lambda e=e:self.message.set("Chưa lưu được khung hình: "+str(e)[:160])))
+        threading.Thread(target=work,daemon=True).start()
     def detach_audio(self):
         """♪ Tach am thanh (kieu CapCut «Tách âm thanh»): tieng goc cua clip thanh mot line am thanh rieng (keo / cat / chinh rieng), clip tat tieng."""
         if self._export_lock():return
@@ -4334,6 +4355,7 @@ class Page(tk.Frame):
         m.add_command(label="＋ Dòng thời gian mới (dựng thêm một bản)",command=self.tl_new)
         m.add_command(label="✂ Cắt khung…",command=self.crop_dialog)
         m.add_command(label="❄ Đóng băng khung hình",command=self.freeze_frame)
+        m.add_command(label="📷 Lưu khung hình thành ảnh…",command=self.save_frame_dialog)
         m.add_command(label="♪ Tách âm thanh",command=self.detach_audio)
         m.add_command(label="🎤 Tách giọng và nhạc",command=self.split_vocals)
         m.add_command(label="⏪ Phát ngược",command=self.reverse_clip)

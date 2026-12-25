@@ -41,6 +41,8 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.40", [
+        "Edit: nút 📷 (cạnh ô tỉ lệ khung) lưu khung hình đang xem thành ảnh PNG / JPG đủ độ phân giải, có chữ và lớp chồng.",
+        "Edit: thanh phát và thanh giãn timeline thu mảnh lại như CapCut.",
         "Edit: ảnh / video chồng có «Hòa trộn»: Làm tối, Nhân, Cháy màu, Làm sáng, Màn hình, Né sáng, Phủ, Ánh sáng mềm / gắt, Khác biệt.",
         "Edit: giao diện làm theo CapCut / CatCut: nền xám tối, bộ biểu tượng mới, kho tư liệu là hàng tab ngang (biểu tượng trên, tên dưới), timeline gọn hơn.",
         "Edit: thanh công cụ timeline xếp «Cắt trái · Cắt đôi · Cắt phải» cạnh nhau.",
