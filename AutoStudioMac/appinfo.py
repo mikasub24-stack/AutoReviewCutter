@@ -42,6 +42,7 @@ def self_cmd(args=()):
 CHANGELOG = [
     ("2.6.40", [
         "Edit: khung hình chính (◆) có thêm độ mờ, xoay (ảnh, video chồng, chữ) và âm lượng (line nhạc / giọng, clip, video chồng).",
+        "Giọng clone: file giọng mẫu được lọc ồn và bỏ khoảng lặng đầu trước khi lưu.",
         "Edit: «Bám theo vật» — chữ, nhãn dán, ảnh, video chồng và khung che mờ tự chạy theo vật bạn khoanh trên khung xem (kiểu CapCut).",
         "Edit: ảnh / video chồng có thanh «Xoay»; độ mờ kéo được về 0 %.",
         "Edit: nút 📷 (cạnh ô tỉ lệ khung) lưu khung hình đang xem thành ảnh PNG / JPG đủ độ phân giải, có chữ và lớp chồng.",

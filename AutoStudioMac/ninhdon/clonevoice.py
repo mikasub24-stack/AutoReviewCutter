@@ -4,6 +4,7 @@ doi ten, xoa. Khong import tkinter (test duoc ngay).
 
  - Moi giong = 1 file WAV mono 24 kHz trong ref\\ (ten file lay tu ten giong) + 1 dong trong voices.json: {ten giong: ten file}.
  - File mau dai qua max_sec duoc cat con max_sec giay dau (VieNeu chi can 3-8 giay giong sach); qua ngan (< 2 giay) thi bao loi.
+ - Co ffmpeg thi mau duoc LOC ON (u trầm + tieng xi deu) va bo khoang lang dau: mau sach thi giong clone sach hon. Loc xong con qua ngan thi giu nguyen ban.
  - Khong ffmpeg: chi nhan file WAV (chep nguyen); dinh dang khac can ffmpeg de doi sang WAV."""
 import os, re, shutil, subprocess, wave
 
@@ -33,8 +34,12 @@ def wav_seconds(path):
         return None
 
 
-def _convert(ffmpeg, src, dst, max_sec):
-    cmd = [ffmpeg, "-v", "error", "-nostdin", "-y", "-i", src, "-vn", "-t", "%g" % max_sec, "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", dst]
+CLEAN = "highpass=f=70,afftdn=nr=12:nf=-45,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.1"
+
+
+def _convert(ffmpeg, src, dst, max_sec, af=""):
+    cmd = [ffmpeg, "-v", "error", "-nostdin", "-y", "-t", "%g" % (max_sec + 15), "-i", src, "-vn", *(["-af", af] if af else []),
+           "-t", "%g" % max_sec, "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", dst]
     r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=NOWIN)
     if r.returncode != 0 or not os.path.isfile(dst):
         raise ValueError("Không đọc được file mẫu này (%s)." % (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["định dạng lạ"])[-1][:120])
@@ -58,7 +63,13 @@ def add(voices, ref_dir, src, name, ffmpeg=None, overwrite=False, max_sec=MAX_SE
     tmp = dst + ".tmp.wav"
     try:
         if ffmpeg:
-            _convert(ffmpeg, src, tmp, max_sec)
+            try:
+                _convert(ffmpeg, src, tmp, max_sec, CLEAN)
+                cleaned = (wav_seconds(tmp) or 0) >= MIN_SEC
+            except ValueError:                                    # ffmpeg qua cu khong co bo loc / file la
+                cleaned = False
+            if not cleaned:
+                _convert(ffmpeg, src, tmp, max_sec)
         elif os.path.splitext(src)[1].lower() == ".wav":
             shutil.copyfile(src, tmp)
         else:

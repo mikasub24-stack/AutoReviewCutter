@@ -809,7 +809,7 @@ class Page(tk.Frame):
         self.refresh_voice_list()
         if ("★ " + saved) in self.vmap:
             self.voice.set("★ " + saved)
-        self.log("Đã lưu giọng clone «%s»%s (từ %s)%s." % (saved, (" — mẫu %.1f giây" % sec) if sec else "", os.path.basename(p), (" — " + "; ".join(notes)) if notes else ""))
+        self.log("Đã lưu giọng clone «%s»%s (từ %s)%s." % (saved, (" — mẫu %.1f giây%s" % (sec, ", đã lọc ồn" if ff else "")) if sec else "", os.path.basename(p), (" — " + "; ".join(notes)) if notes else ""))
 
     def _mine(self):
         v = self.voice.get()
