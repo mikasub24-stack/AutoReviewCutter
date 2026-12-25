@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.40"
+VERSION = "2.6.41"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,10 +40,12 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.41", [
+        "Edit: «Bố cục» › «Chụp riêng được trình phát»: trình phát vẫn nằm đúng chỗ nhưng là một cửa sổ riêng, để Công cụ cắt của Windows chọn được riêng khung đó (bấm lại để tắt).",
+    ]),
     ("2.6.40", [
         "Edit: ô hiệu ứng, chuyển cảnh, bộ lọc hiện người mẫu như CapCut (4 gương mặt do AI tạo, giấy phép CC0; rê chuột vào là chạy).",
         "Edit: bộ lọc có thêm thanh «Cường độ lọc»; chọn hiệu ứng / chuyển cảnh / bộ lọc là thanh cường độ, tốc độ, thời lượng hiện ngay bên phải.",
-        "Edit: «Bố cục» › «Chụp riêng được trình phát»: trình phát vẫn nằm đúng chỗ nhưng là một cửa sổ riêng, để Công cụ cắt của Windows chọn được riêng khung đó (bấm lại để tắt).",
         "Tự dựng: đầu video và cứ khoảng 70 giây chèn một cảnh rõ mặt nhân vật chính; còn lại vẫn chọn cảnh đẹp khớp lời.",
         "Edit: dòng thời gian làm lại kiểu CapCut: hàng video cao hơn, đoạn bo góc, kề nhau có khe, đoạn đang chọn có tay nắm hai đầu.",
         "Edit: sóng âm kiểu CapCut (cột mảnh, chỗ to có đỉnh cam đỏ, vạch âm lượng); đoạn giọng đọc ghi câu đọc và tên giọng.",

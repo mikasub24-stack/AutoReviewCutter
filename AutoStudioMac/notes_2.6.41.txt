@@ -1,0 +1,3 @@
+Auto Studio 2.6.41
+
+- Edit: «Bố cục» › «Chụp riêng được trình phát»: trình phát vẫn nằm đúng chỗ nhưng là một cửa sổ riêng, để Công cụ cắt của Windows chọn được riêng khung đó (bấm lại để tắt).
