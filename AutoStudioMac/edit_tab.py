@@ -362,6 +362,18 @@ class Page(tk.Frame):
             if strip.winfo_reqwidth()>cv.winfo_width():slide(-48 if (getattr(e,"delta",0)>0 or getattr(e,"num",0)==4) else 48)
             return "break"
         for d,lb in arrows.items():lb.bind("<Button-1>",lambda e,d=d:slide(d*max(60,cv.winfo_width()-80)))
+        held={}
+        def grab(e):held.update(x=e.x_root,left=cv.canvasx(0),moved=False)
+        def pull(e):                                  # giu chuot keo ngang de cuon hang tab (keo thi khong tinh la bam chon tab)
+            need=strip.winfo_reqwidth()
+            if "x" not in held or need<=cv.winfo_width():return
+            dx=e.x_root-held["x"]
+            if not held["moved"] and abs(dx)<6:return
+            held["moved"]=True
+            if getattr(e.widget,"_down",False):e.widget._down=False;e.widget._draw()
+            cv.xview_moveto(max(0,held["left"]-dx)/need);marks()
+        def draggable(w):w.bind("<ButtonPress-1>",grab,add="+");w.bind("<B1-Motion>",pull,add="+")
+        draggable(cv)
         strip.bind("<Configure>",fit);cv.bind("<Configure>",fit)
         for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):cv.bind(ev,wheel)
         def reveal(key):
@@ -380,6 +392,7 @@ class Page(tk.Frame):
         for key,_glyph,label in self.CATS:
             b=T.TabBtn(strip,key,label,lambda k=key:self.show_cat(k),font=(UI,8));b.pack(side="left")
             for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):b.bind(ev,wheel)
+            draggable(b)
             self.cat_btns[key]=b
             if key not in self.LOOK_CATS:self.cat_pages[key]=tk.Frame(body,bg=PANEL)
         self.cat_pages["looks"]=tk.Frame(body,bg=PANEL)
