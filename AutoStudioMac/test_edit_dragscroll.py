@@ -10,6 +10,14 @@ except Exception:
 
 
 @unittest.skipUnless(HAVE_TK, "can Tk")
+class Runner(unittest.TestCase):
+    def test_in_child(self):
+        """Chay trong tien trinh rieng: cua so Tk rieng khong lam lech tieu diem phim cua cac bai thu khac."""
+        import subprocess
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "DragScroll"], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-3000:])
+
+
 class DragScroll(unittest.TestCase):
     def setUp(self):
         import edit_dragscroll as D
@@ -77,6 +85,10 @@ class DragScroll(unittest.TestCase):
         self.assertEqual(self.hits, [1])
         w.event_generate("<ButtonRelease-1>", x=5, y=5)
         self.assertEqual(self.hits, [1])
+
+
+def load_tests(loader, tests, pattern):
+    return loader.loadTestsFromTestCase(Runner)
 
 
 if __name__ == "__main__":
