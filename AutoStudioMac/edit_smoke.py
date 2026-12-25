@@ -191,7 +191,7 @@ def main(target):
         assert page.timeline.winfo_height()>=130, page.timeline.winfo_height()
         if vid:                                                    # timeline kieu CapCut: hinh thu nho cho clip, song am cho audio
             deadline=time.monotonic()+25
-            def wave_items():return [i for i in page.timeline.find_all() if page.timeline.type(i)=="polygon" and len(page.timeline.coords(i))>=100]
+            def wave_items():return page.timeline.find_withtag("wave")
             while time.monotonic()<deadline:
                 root.update();page.draw_timeline()
                 if len(page._tl_photos)>=2 and wave_items():break

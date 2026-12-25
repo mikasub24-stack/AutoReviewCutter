@@ -6009,7 +6009,7 @@ class Page(tk.Frame):
         if width<4 or height<3:return
         vals=TLm.wave_columns(peaks,TLm.PEAK_RATE,s0,s1,max(1,width//3))
         photo=ImageTk.PhotoImage(TLm.wave_image(vals,width,height,bg,bar,gain=gain,volume_line=volume_line));self._tl_photos.append(photo)
-        q.create_image(int(x),int(bottom)-height,image=photo,anchor="nw")
+        q.create_image(int(x),int(bottom)-height,image=photo,anchor="nw",tags=("wave",))
     @staticmethod
     def _round_strip(strip,width,full,dy,bg):
         """Dai hinh cham mep tren / duoi cua doan thi bo goc theo doan (phan ngoai goc to mau nen cua hang)."""
