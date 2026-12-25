@@ -159,7 +159,7 @@ class Page(tk.Frame):
         T.IconBtn(head,"tools",self.open_keys,tip="Phím tắt",kind="flat",size=30).pack(side="right",padx=2)
         self.frame_info=tk.Label(head,bg=PANEL,fg=MUTED,font=FONTS);self.frame_info.pack(side="right",padx=(4,8))
         self._menu(head,"Tệp",[("Bản dựng mới (xóa hết)…",self.clear_project),("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer),("Nhập SRT / TXT…",self.add_srt),("Xuất phụ đề SRT / TXT…",self.export_subs),("Tìm và thay…",self.find_replace),("Dịch phụ đề…",self.translate_subs),("⌨ Phím tắt…",self.open_keys)]).pack(side="left",padx=2)
-        self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
+        self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Chụp riêng được trình phát (bật / tắt)",self.toggle_own_player),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
         self._menu(head,"Bản dựng tạm",icon="delete",items=[("Xóa bản dựng đang mở (sau khi xuất xong)…",self.delete_open_work),("Chọn bản dựng khác để xóa…",self.delete_other_work)]).pack(side="left",padx=2)
         sep()
         self.auto_button=T.Btn(head,"Tự dựng",self.auto_build,kind="tog_on",padx=12,pady=5,font=T.FONTB,icon="sparkles");self.auto_button.pack(side="left",padx=2)      # giong TTS + video goc -> ban dung hoan chinh (edit_autoedit)
@@ -683,7 +683,9 @@ class Page(tk.Frame):
         self._button(self.player_hint,"Gắn lại Trình phát",self.dock_player).pack(expand=True)
         self._home_controls=self._player_controls(self.player_home)
         self._use_player(self._home_controls)
+        self.own_player_on=False;self.own_win=None;self._own_geo=None;self._own_after=None
         self.bind("<Unmap>",self._player_page_unmap,add="+")
+        if self._load_pref("player_own_window",False):self.after(600,lambda:self.set_own_player(True,save=False))     # lan truoc dang bat: bat lai
         self.ins=tk.StringVar(value="Chọn một lớp trên timeline để chỉnh")
         tk.Label(shell,textvariable=self.ins,bg=PANEL,fg=WHITE,font=FONTB,anchor="w").pack(fill="x",padx=12,pady=(7,8))
         # Phan hang chinh sua nam trong vung cuon: man hinh thap (laptop 768px) van cuon toi o cuoi, nut Luu / Ap ca bai / ⋯ luon hien o chan.
@@ -971,11 +973,12 @@ class Page(tk.Frame):
         if isinstance(widget,(tk.Frame,tk.Label,tk.Canvas)) and not (isinstance(widget,tk.Canvas) and widget is not self.scroll_view):
             for ev in ("<MouseWheel>","<Button-4>","<Button-5>"):widget.bind(ev,self.wheel_inspector,add="+")
         for child in widget.winfo_children():self.bind_inspector_wheel(child)
-    def _player_controls(self,parent,floating=False):
+    def _player_controls(self,parent,floating=False,own=False):
         header=tk.Frame(parent,bg=PANEL2)
         header.pack(side="top",fill="x")
         tk.Label(header,text="Trình phát",bg=PANEL2,fg=WHITE,font=FONTB,anchor="w").pack(side="left",padx=10)
-        self._button(header,"Gắn lại" if floating else "Tách cửa sổ",self.dock_player if floating else self.float_player).pack(side="right",padx=5,pady=2)
+        back=floating and not own
+        self._button(header,"Gắn lại" if back else "Tách cửa sổ",self.dock_player if back else self.float_player).pack(side="right",padx=5,pady=2)
         eye=T.Btn(header,"Xem gốc",None,kind="soft",padx=8,pady=3,font=FONTS,icon="eye");eye.pack(side="right",padx=(0,2),pady=2)      # CapCut / CatCut: GIU chuot de xem hinh goc, tha ra ve hinh da chinh
         eye.bind("<ButtonPress-1>",lambda e:self.show_original(True),add="+");eye.bind("<ButtonRelease-1>",lambda e:self.show_original(False),add="+")
         tr=tk.Frame(parent,bg=PANEL);tr.pack(side="bottom",fill="x",padx=8,pady=(0,1))        # kieu CapCut: gio ben trai · nut phat o GIUA · ti le khung ben phai
@@ -1015,38 +1018,116 @@ class Page(tk.Frame):
             if self.preview.winfo_ismapped():self.draw()
         self._player_resize_after=self.after(75,repaint)
 
-    def float_player(self):
+    def float_player(self,own=False):
         if self.player_window is not None:
-            self.player_window.lift();return
+            if own or self.player_window is not self.__dict__.get("own_win"):
+                self.player_window.lift();return
+            self.dock_player()                                  # dang o che do «cua so rieng tai cho»: bam «Tach cua so» thi ra cua so thuong
         length=float(self.seek.cget("to"))
         win=tk.Toplevel(self,bg=PANEL)
         win.withdraw()
         win.title("AutoStudio · Trình phát")
-        win.minsize(440,270);win.resizable(True,True)
-        width=max(480,min(960,self.winfo_screenwidth()-80))
-        height=max(300,min(600,self.winfo_screenheight()-90))
-        win.geometry(self.player_geometry or f"{width}x{height}")
+        if own:                                                 # khong vien, thuoc cua so chinh, nam dung cho trinh phat
+            if sys.platform!="win32":win.transient(self.winfo_toplevel())      # Windows: transient + khong vien = Tk dung cua so CON cua man hinh (Cong cu cat khong chon duoc) -> dat «chu» o _own_style
+            win.overrideredirect(True)
+        else:
+            win.minsize(440,270);win.resizable(True,True)
+            width=max(480,min(960,self.winfo_screenwidth()-80))
+            height=max(300,min(600,self.winfo_screenheight()-90))
+            win.geometry(self.player_geometry or f"{width}x{height}")
         win.protocol("WM_DELETE_WINDOW",self.dock_player)
         try:
-            controls=self._player_controls(win,True)
+            host=win
+            if own:                                             # vien + bo goc y nhu khung trong app
+                host=tk.Frame(win,bg=PANEL,highlightbackground=FRAME,highlightthickness=1);host.pack(fill="both",expand=True)
+            controls=self._player_controls(host,True,own)
+            if own:
+                controls[0].bind("<Button-3>",self._context_menu)
+                T.round_corners(host,(PANEL2,PANEL2,PANEL,PANEL),BG,FRAME)
         except Exception:
             win.destroy();raise
         self.player_window=win
+        if own:self.own_win=win;self._own_geo=None
         self.player_home.pack_forget();self.player_hint.pack(fill="both",expand=True)
         self._use_player(controls,length)
         win.deiconify();win.lift()
-        self.preview.focus_set()
+        if own:self._own_style(win)                             # khong gianh ban phim cua cua so chinh
+        else:self.preview.focus_set()
 
     def dock_player(self):
         win=self.player_window
         if win is None:return
         length=float(self.seek.cget("to"))
-        if win.winfo_ismapped():self.player_geometry=win.geometry()
-        self.player_window=None
+        own=win is self.__dict__.get("own_win")
+        if win.winfo_ismapped() and not own:self.player_geometry=win.geometry()
+        self.player_window=None;self.own_win=None;self._own_geo=None
         self.player_hint.pack_forget();self.player_home.pack(fill="both",expand=True)
         self._use_player(self._home_controls,length)
         win.destroy()
-        if self.winfo_ismapped():self.preview.focus_set()
+        if self.winfo_ismapped() and not own:self.preview.focus_set()
+
+    # ---- trinh phat la CUA SO RIENG nhung van nam dung cho (kieu CapCut): Cong cu cat o che do «cua so» chon duoc rieng no ----
+    def toggle_own_player(self):
+        self.set_own_player(not self.__dict__.get("own_player_on"))
+        self.message.set("Đã bật: mở Công cụ cắt, chọn chế độ Cửa sổ rồi bấm vào trình phát." if self.own_player_on else "Đã tắt chế độ chụp riêng trình phát.")
+
+    def set_own_player(self,on,save=True):
+        self.own_player_on=bool(on)
+        if save:self._save_pref("player_own_window",self.own_player_on)
+        pending=self.__dict__.get("_own_after")
+        if pending is not None:self.after_cancel(pending);self._own_after=None
+        if not self.own_player_on:
+            if self.__dict__.get("own_win") is not None:self.dock_player()
+            return
+        if self.player_window is not None and self.player_window is not self.__dict__.get("own_win"):self.dock_player()
+        if not self.__dict__.get("_own_bound"):
+            self._own_bound=True;main=self.winfo_toplevel()
+            main.bind("<Configure>",lambda e:self._own_nudge() if e.widget is main else None,add="+")          # keo cua so app: theo ngay
+            self.writer.bind("<Configure>",lambda e:self._own_nudge(),add="+")                                  # keo thanh chia
+        self._own_poll()
+
+    def _own_nudge(self):
+        if not self.__dict__.get("own_player_on"):return
+        try:self._own_sync()
+        except tk.TclError:pass                                  # dang dong app
+
+    def _own_poll(self):
+        self._own_after=None
+        if not self.__dict__.get("own_player_on"):return
+        self._own_nudge()
+        self._own_after=self.after(200,self._own_poll)           # doi tab / thu nho: kiem lai nhe nhang
+
+    def _own_sync(self):
+        """Dat cua so trinh phat trung khit cho cua no; khuat (doi tab, thu nho app, khung qua be) thi gan lai."""
+        win=self.__dict__.get("own_win")
+        if self.player_window is not None and self.player_window is not win:return        # dang «Tach cua so» binh thuong
+        main=self.winfo_toplevel();area=self.writer
+        w,h=area.winfo_width(),area.winfo_height()
+        if not (self.winfo_viewable() and area.winfo_viewable() and main.state() not in ("iconic","withdrawn") and w>=200 and h>=150):
+            if win is not None:self.dock_player()
+            return
+        if win is None:
+            self.float_player(own=True);win=self.own_win
+        geo="%dx%d+%d+%d"%(w,h,area.winfo_rootx(),area.winfo_rooty())
+        if geo!=self.__dict__.get("_own_geo"):
+            win.geometry(geo);self._own_geo=geo
+
+    def _own_style(self,win):
+        """Windows: dat «chu» = cua so app (luon nam tren app, thu nho cung app, khong co nut rieng o thanh tac vu)
+        va go co «cua so cong cu» ma Tk gan cho cua so khong vien, de Cong cu cat chon duoc."""
+        if sys.platform!="win32":return
+        try:
+            import ctypes
+            from ctypes import c_void_p,c_int
+            win.update_idletasks()
+            u=ctypes.WinDLL("user32")
+            set_owner=getattr(u,"SetWindowLongPtrW",None) or ctypes.WinDLL("user32").SetWindowLongW
+            set_owner.argtypes=[c_void_p,c_int,c_void_p];set_owner.restype=c_void_p
+            hwnd=c_void_p(int(win.wm_frame(),16));main=c_void_p(int(self.winfo_toplevel().wm_frame(),16))
+            set_owner(hwnd,-8,main)                                                  # GWLP_HWNDPARENT
+            u.SetWindowLongW(hwnd,-20,u.GetWindowLongW(hwnd,-20)&~0x80)             # GWL_EXSTYLE, bo WS_EX_TOOLWINDOW
+            u.SetActiveWindow(main)                                                  # thanh tieu de app khong bi mo di
+        except Exception:pass
 
     def _player_page_unmap(self,event):
         # Khi sang tab khác thì gắn lại, không để cửa sổ video che tab mới.
@@ -4033,7 +4114,7 @@ class Page(tk.Frame):
         try:
             if not self.winfo_viewable():return
             w=self.focus_get()
-            if w is not None and w.winfo_toplevel() is not self.winfo_toplevel():return          # dang o hop thoai khac
+            if w is not None and w.winfo_toplevel() not in (self.winfo_toplevel(),self.__dict__.get("own_win")):return          # dang o hop thoai khac
         except (tk.TclError,KeyError):return                                                      # (KeyError: danh sach tha xuong cua o chon dang mo)
         if self._typing_in_field(w):return
         if (self.__dict__.get("pen") is True) and getattr(e,"keysym","")=="Escape":self.stop_pen();return
@@ -5046,11 +5127,16 @@ class Page(tk.Frame):
         self.jump_frames=max(1,min(self.JUMP_MAX,int(n)))
         try:self.keys_hint.configure(text=self.keys_text())
         except (AttributeError,tk.TclError):pass
+        self._save_pref("jump_frames",self.jump_frames)
+    def _load_pref(self,key,default=None):
+        try:return json.loads(self._prefs_file().read_text(encoding="utf-8")).get(key,default)
+        except Exception:return default
+    def _save_pref(self,key,value):
         try:
             f=self._prefs_file();f.parent.mkdir(parents=True,exist_ok=True)
             try:d=json.loads(f.read_text(encoding="utf-8"))
             except Exception:d={}
-            d["jump_frames"]=self.jump_frames
+            d[key]=value
             tmp=f.with_suffix(".tmp");tmp.write_text(json.dumps(d),encoding="utf-8");os.replace(tmp,f)
         except OSError:pass
     def step_playhead(self,direction,big=False):
@@ -5072,7 +5158,7 @@ class Page(tk.Frame):
             if self.winfo_viewable():
                 w=self.focus_get()
                 top=self.winfo_toplevel()
-                if w is not None and w.winfo_toplevel() is top and not self._typing_in_field(w):
+                if w is not None and w.winfo_toplevel() in (top,self.__dict__.get("own_win")) and not self._typing_in_field(w):
                     targets=tuple(dict.fromkeys((top,w))) if w.winfo_viewable() else (top,)
         except (tk.TclError,KeyError):pass   # popup or destroyed widget: restore text input
         old=self._ime_targets
