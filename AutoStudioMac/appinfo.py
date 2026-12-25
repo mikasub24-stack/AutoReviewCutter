@@ -41,7 +41,8 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.40", [
-        "Edit: ảnh mẫu hiệu ứng, chuyển cảnh, bộ lọc là nhân vật người (rê chuột vào ô hiệu ứng là chạy).",
+        "Edit: ô hiệu ứng, chuyển cảnh, bộ lọc hiện người mẫu như CapCut (4 gương mặt do AI tạo, giấy phép CC0; rê chuột vào là chạy).",
+        "Edit: bộ lọc có thêm thanh «Cường độ lọc»; chọn hiệu ứng / chuyển cảnh / bộ lọc là thanh cường độ, tốc độ, thời lượng hiện ngay bên phải.",
         "Tự dựng: đầu video và cứ khoảng 70 giây chèn một cảnh rõ mặt nhân vật chính; còn lại vẫn chọn cảnh đẹp khớp lời.",
         "Edit: dòng thời gian làm lại kiểu CapCut: hàng video cao hơn, đoạn bo góc, kề nhau có khe, đoạn đang chọn có tay nắm hai đầu.",
         "Edit: sóng âm kiểu CapCut (cột mảnh, chỗ to có đỉnh cam đỏ, vạch âm lượng); đoạn giọng đọc ghi câu đọc và tên giọng.",

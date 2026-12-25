@@ -54,6 +54,21 @@ class Pure(unittest.TestCase):
         bright = A.preview(Image.new("RGB", (4, 4), (100, 100, 100)), clip(br=50)).getpixel((1, 1))
         self.assertGreater(bright[0], 100)
 
+    def test_filter_strength_blends_from_the_original_to_the_full_filter(self):
+        base = Image.new("RGB", (4, 4), (200, 40, 40))
+        px = lambda **kw: A.preview(base, clip(flt="Đen trắng", **kw)).getpixel((1, 1))
+        full, half = px(), px(flta=50)
+        self.assertEqual(px(flta=100), full)
+        self.assertEqual(px(flta=0), (200, 40, 40))
+        self.assertTrue(full[0] < half[0] < 200 and 40 < half[1] < full[1] + 1, (full, half))
+        c = clip(flt="Đen trắng")
+        A.apply_fields(c, {"flt": "Đen trắng", "flta": "40"}, 4.)
+        self.assertEqual((c["flt"], c["flta"]), ("Đen trắng", 40.0))
+        A.apply_fields(c, {"flt": "Đen trắng", "flta": "100"}, 4.)
+        self.assertNotIn("flta", c)
+        A.apply_fields(c, {"flt": "Không", "flta": "40"}, 4.)
+        self.assertNotIn("flta", c)
+
     def test_turn_rotates_clockwise_and_swaps_the_aspect(self):
         im = Image.new("RGB", (40, 20), (0, 0, 255))
         im.paste((255, 0, 0), (0, 0, 20, 20))                                  # nua trai do
@@ -144,7 +159,7 @@ class Render(unittest.TestCase):
 
     def test_colour_matches_the_preview_math(self):
         base = Image.open(self.src).convert("RGB")
-        for kw in (dict(br=40, ct=30), dict(flt="Cổ điển"), dict(flt="Điện ảnh", sa=30, wm=-30), dict(flt="Đen trắng", br=-20)):
+        for kw in (dict(br=40, ct=30), dict(flt="Cổ điển"), dict(flt="Điện ảnh", sa=30, wm=-30), dict(flt="Đen trắng", br=-20), dict(flt="Cổ điển", flta=45)):
             out = self.frame(self.render("col" + str(abs(hash(str(kw)))), **kw), 0.5)
             want = A.preview(base, clip(**kw))
             self.assertEqual(out.size, want.size)
@@ -346,7 +361,7 @@ if CHILD:
             self.assertEqual(len(pg.undo), 1)                                    # da mac dinh: khong them buoc
 
         def test_picture_clips_and_gap_get_the_right_rows(self):
-            self.assertEqual(len(edit_tab.ADJ_FIELDS), 14 + len(edit_tab.edit_fx.KEYS))
+            self.assertEqual(len(edit_tab.ADJ_FIELDS), 15 + len(edit_tab.edit_fx.KEYS))
             self.assertTrue(set(edit_tab.ADJ_FIELDS) <= set(self.pg.fields))
 
 

@@ -1,0 +1,3 @@
+sample_face1..4.jpg: anh chan dung do AI tao (khong phai nguoi that), giay phep CC0 1.0.
+Nguon: https://github.com/faker-js/assets-person-portrait (female/512/87, 1, 84, 45.jpg).
+Da tach nen, dat len phong mot mau, cat can mat va thu nho.

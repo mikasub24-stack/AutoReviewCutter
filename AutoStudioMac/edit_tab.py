@@ -51,7 +51,7 @@ TL_X=108                       # be rong cot dau hang cua timeline (px): bieu tu
 LANE_ICONS=("video","image","blur","text","music")
 FONT=T.FONT; FONTB=T.FONTB; FONTS=T.FONTS; CAPTION=(UI,10,"bold")
 SHP_FIELDS=("shp_t","shp_fill","shp_fill2","shp_gdir","shp_line","shp_lw","shp_rad")      # o rieng cua lop hinh ve 2D (xem edit_shapes)
-ADJ_FIELDS=("adj_flt","adj_br","adj_ct","adj_sa","adj_wm","adj_hu","adj_fi","adj_fo","adj_turn")+tuple("adj_"+k for k in edit_fx.KEYS)+("adj_vfx","adj_vfxa","adj_vfxs","adj_tr","adj_trd")      # o chinh mau / bo loc / mo dan / xoay cua clip (xem edit_adjust)
+ADJ_FIELDS=("adj_flt","adj_flta","adj_br","adj_ct","adj_sa","adj_wm","adj_hu","adj_fi","adj_fo","adj_turn")+tuple("adj_"+k for k in edit_fx.KEYS)+("adj_vfx","adj_vfxa","adj_vfxs","adj_tr","adj_trd")      # o chinh mau / bo loc / mo dan / xoay cua clip (xem edit_adjust)
 TTS_AUTO="Giọng đang chọn ở tab Lồng tiếng"
 KINDS={"blur":"Che mờ","image":"Ảnh / logo","video":"Video chồng","text":"Chữ / SRT","audio":"Âm thanh"}
 
@@ -116,7 +116,7 @@ class Page(tk.Frame):
     AUTOSAVE_MS=8000                     # tu luu ban dung moi 8 giay (chi ghi khi co thay doi) - thoat app / sap nguon / dang xuat van khong mat ban dung
     # Thanh keo bong nho thay o go so: ten o -> (thap, cao, buoc, dinh dang, giua (hai chieu) hoac None, mac dinh khi bam dup, ap truc tiep len khung xem khi keo)
     GLOSS={"adj_br":(-100,100,1,"%d",0,0,True),"adj_ct":(-100,100,1,"%d",0,0,True),"adj_sa":(-100,100,1,"%d",0,0,True),"adj_wm":(-100,100,1,"%d",0,0,True),"adj_hu":(-100,100,1,"%d",0,0,True),
-           **{"adj_"+k:(0,100,1,"%d",None,0,True) for k in edit_fx.KEYS},"adj_vfxa":(0,100,1,"%d",None,edit_vfx.DEFAULT_AMOUNT,True),"adj_vfxs":(edit_vfx.SPEED_MIN,edit_vfx.SPEED_MAX,.05,"%.2f×",None,1.,True),"adj_trd":(edit_vfx.TRD_MIN,edit_vfx.TRD_MAX,.05,"%.2fs",None,.5,True),
+           **{"adj_"+k:(0,100,1,"%d",None,0,True) for k in edit_fx.KEYS},"adj_flta":(0,100,1,"%d",None,100,True),"adj_vfxa":(0,100,1,"%d",None,edit_vfx.DEFAULT_AMOUNT,True),"adj_vfxs":(edit_vfx.SPEED_MIN,edit_vfx.SPEED_MAX,.05,"%.2f×",None,1.,True),"adj_trd":(edit_vfx.TRD_MIN,edit_vfx.TRD_MAX,.05,"%.2fs",None,.5,True),
            "adj_fi":(0,30,.1,"%.1fs",None,0,True),"anim_di":(.1,3,.05,"%.2fs",None,.5,False),"anim_do":(.1,3,.05,"%.2fs",None,.4,False),"adj_fo":(0,30,.1,"%.1fs",None,0,True),
            "zoom":(10,400,1,"%d%%",None,100,True),"ox":(-100,100,1,"%d%%",0,0,True),"oy":(-100,100,1,"%d%%",0,0,True),
            "gain":(0,core.VOICE_GAIN_MAX,.05,lambda v:"%d%%"%round(v*100),None,None,False),"size":(1,28,.1,"%g",None,4.8,True),"semitones":(-12,12,.5,"%+.1f",0,0,False)}
@@ -550,14 +550,14 @@ class Page(tk.Frame):
                 import tempfile
                 p=Path(tempfile.gettempdir())/"autostudio_tile_scene.png";TS.scene(p)
                 from PIL import Image as _I
-                base=self._scene_img=_I.open(p).convert("RGB").resize((TS.W,TS.H))
+                base=self._scene_img=_I.open(p).convert("RGB").resize((TS.W,TS.W),_I.LANCZOS)
             for n,cell in self.look_cells.items():
                 if n=="Không":continue
                 key=("flt",n)
                 if key not in ph:
-                    try:ph[key]=ImageTk.PhotoImage(edit_adjust.preview(base,dict(flt=n)))
+                    try:ph[key]=ImageTk.PhotoImage(TS.rounded(edit_adjust.preview(base,dict(flt=n))))
                     except Exception:continue
-                cell.configure(image=ph[key],compound="top",width=74,height=64)
+                cell.configure(image=ph[key],compound="top",width=74,height=96)
             return
         missing=[]
         for n,cell in self.look_cells.items():
@@ -597,7 +597,7 @@ class Page(tk.Frame):
         if i is None:self.say("Chọn một clip video trước.");return
         o=copy.copy(self.p["clips"][i])
         if kind=="flt":
-            if name=="Không":o.pop("flt",None)
+            if name=="Không":o.pop("flt",None);o.pop("flta",None)
             elif name in edit_adjust.FILTERS:o["flt"]=name
         elif kind=="vfx":
             k=edit_vfx.ID_OF.get(name)
@@ -607,7 +607,11 @@ class Page(tk.Frame):
             k=edit_vfx.TRANS_ID.get(name)
             if k:o["tr"]=k
             else:o.pop("tr",None);o.pop("trd",None)
-        if o==self.p["clips"][i]:return
+        if o.get(kind):                                          # kieu CapCut: chon muc nao thi ben phai hien ngay thanh chinh cua muc do
+            self._clip_tab="adjust" if kind=="flt" else "fx"
+            if kind!="flt":self._canim="combo" if kind=="vfx" else "in"
+        if o==self.p["clips"][i]:
+            self.sel=("clips",i);self.inspect();return
         self.checkpoint();self.p["clips"][i]=o;self.sel=("clips",i);self.refresh();self._autosave_soon()
         try:self._paint_looks()
         except Exception:pass
@@ -786,7 +790,7 @@ class Page(tk.Frame):
         for name,caption in (("text","Nội dung"),("font","Phông chữ"),("size","Cỡ chữ (%)"),("start",""),("end",""),("opacity","Độ mờ"),("rot","Xoay"),("bg_round","Bo góc nền"),("speed","Tốc độ"),("gain","Âm lượng"),("voice_fx","Bộ lọc giọng"),("voice_eff","Hiệu ứng giọng"),("semitones","Tông giọng"),("adj_fi","Mờ dần vào"),("adj_fo","Mờ dần ra"),("strength","Độ mờ"),
                              ("anim_in","Hiệu ứng vào"),("anim_loop","Hiệu ứng lặp"),("anim_out","Hiệu ứng ra"),("anim_di","Thời lượng vào"),("anim_do","Thời lượng ra"),
                              ("zoom","Thu phóng"),("ox","Lệch ngang"),("oy","Lệch dọc"),
-                             ("sec_adj","MÀU SẮC"),("adj_flt","Bộ lọc màu"),("adj_br","Độ sáng"),("adj_ct","Tương phản"),("adj_sa","Bão hòa"),("adj_wm","Độ ấm"),("adj_hu","Sắc độ"),
+                             ("sec_adj","MÀU SẮC"),("adj_flt","Bộ lọc màu"),("adj_flta","Cường độ lọc"),("adj_br","Độ sáng"),("adj_ct","Tương phản"),("adj_sa","Bão hòa"),("adj_wm","Độ ấm"),("adj_hu","Sắc độ"),
                              ("sec_fx","HIỆU ỨNG"),("adj_vfx","Hiệu ứng động"),("adj_vfxa","Cường độ"),("adj_vfxs","Tốc độ hiệu ứng"),*(("adj_"+k,edit_fx.LABELS[k]) for k in edit_fx.KEYS),
                              ("sec_tr","CHUYỂN CẢNH"),("adj_tr","Chuyển cảnh vào"),("adj_trd","Thời lượng"),
                              ("adj_turn","Xoay (độ)"),
@@ -2027,10 +2031,11 @@ class Page(tk.Frame):
         try:
             frs=TS.frames(path)
             pic=frs[-1][0] if field=="anim_in" else frs[0][0]
-            ph=ImageTk.PhotoImage(pic)
+            ph=ImageTk.PhotoImage(TS.rounded(pic) if field in ("vfx","tr") else pic)
             self.__dict__.setdefault("_tile_posters",{})[(field,name)]=(ph,path)
             self.__dict__.setdefault("_tile_cell_of",{})[(field,name)]=cell
-            cell.configure(image=ph,compound="top",width=74,height=64 if field in ("vfx","tr") else 68)
+            cell._photo=ph                                  # moi o giu anh cua no: luoi ben trai va ben phai cung hien mot muc
+            cell.configure(image=ph,compound="top",width=74,height=96 if field in ("vfx","tr") else 68)
         except (OSError,ValueError,tk.TclError,IndexError):pass
     def _tile_play(self,field,name,cells=None):
         import edit_tilesamples as TS
@@ -2038,7 +2043,7 @@ class Page(tk.Frame):
         got=self.__dict__.get("_tile_posters",{}).get((field,name))
         cell=self.__dict__.get("_tile_cell_of",{}).get((field,name)) or self.__dict__.get("anim_tile_cells",{}).get((field,name))
         if not got or cell is None:return
-        try:seq=[(ImageTk.PhotoImage(im),ms) for im,ms in TS.frames(got[1])]
+        try:seq=[(ImageTk.PhotoImage(TS.rounded(im) if field in ("vfx","tr") else im),ms) for im,ms in TS.frames(got[1])]
         except (OSError,ValueError):return
         state={"i":0,"seq":seq,"key":(field,name),"job":None}
         self._tile_anim=state
@@ -2122,7 +2127,7 @@ class Page(tk.Frame):
     CLIP_TABS=(("basic","Video"),("audio","Âm thanh"),("speed","Tốc độ"),("fx","Hoạt ảnh"),("adjust","Điều chỉnh"))
     CLIP_TAB_KEYS={"bg":set(),"smooth":set(),"basic":{"start","end","zoom","ox","oy","adj_turn","adj_fi","adj_fo","opacity","anim_in","anim_loop","anim_out","anim_di","anim_do"},"mask":set(),
                    "audio":{"gain","start","end"},"speed":{"speed"},
-                   "adjust":{"sec_adj","adj_flt","adj_br","adj_ct","adj_sa","adj_wm","adj_hu"}|{"adj_"+k for k in edit_fx.KEYS}}
+                   "adjust":{"sec_adj","adj_flt","adj_flta","adj_br","adj_ct","adj_sa","adj_wm","adj_hu"}|{"adj_"+k for k in edit_fx.KEYS}}
     def show_clip_tab(self,key):
         if key==self.__dict__.get("_clip_tab"):return
         self._clip_tab=key;self.inspect()
@@ -2131,8 +2136,9 @@ class Page(tk.Frame):
         tab=self.__dict__.get("_clip_tab","basic")
         if tab=="fx":                                      # «Hiệu ứng động»: luoi o + thanh thoi luong / cuong do cua muc dang mo
             sub=self.__dict__.get("_canim","in")
-            return set(allowed)&({"adj_trd"} if sub=="in" else {"adj_vfxa","adj_vfxs"} if sub=="combo" else set())
+            return set(allowed)&({"adj_trd"} if sub=="in" and o.get("tr") else {"adj_vfxa","adj_vfxs"} if sub=="combo" and o.get("vfx") else set())     # chua chon muc nao thi chua hien thanh
         keys=self.CLIP_TAB_KEYS.get(tab,set())
+        if not o.get("flt"):keys=keys-{"adj_flta"}          # thanh cuong do chi hien khi da chon bo loc (kieu CapCut)
         if tab=="basic" and self.sel and self.sel[0]=="layers":keys=keys|{"gain","rot"}    # video chong: am luong ngay o tab Video; anh / video chong: xoay
         return set(allowed)&keys
     CANIM=(("in","Vào"),("out","Ra"),("combo","Kết hợp"))
@@ -2140,7 +2146,7 @@ class Page(tk.Frame):
         """Tab «Hiệu ứng động» cua clip kieu CapCut: Vào | Ra | Kết hợp, o tim, chip nhom (★, Thinh hanh...), luoi o co hinh mau, ⊘ bo, thanh thoi luong / toc do."""
         import edit_catalog
         box=self.canim_box=tk.Frame(pane,bg=PANEL);self._canim="in";self.canim_group={"in":edit_catalog.ALL,"out":edit_catalog.ALL,"combo":edit_catalog.ALL}
-        st=tk.Frame(box,bg=PANEL2);st.pack(fill="x",pady=(2,4));self.canim_tabs={}
+        st=self.canim_head=tk.Frame(pane,bg=PANEL2);self.canim_tabs={}                       # Vào | Ra | Kết hợp; thanh chinh nam giua hang nay va luoi o
         for k,lab in self.CANIM:
             lb=tk.Label(st,text=lab,bg=PANEL2,fg=MUTED,font=FONTS,pady=4,cursor="hand2");lb.pack(side="left",fill="x",expand=True)
             lb.bind("<Button-1>",lambda e,k=k:self._canim_set(k));self.canim_tabs[k]=lb
@@ -2959,8 +2965,9 @@ class Page(tk.Frame):
                 self.mask_box.pack(fill="x",padx=10,pady=(2,4),before=self.rows_end);self._paint_mask()
             else:self.mask_box.pack_forget()
             if ctab=="fx" and self.sel[0]=="clips":
-                self.canim_box.pack(fill="x",padx=10,pady=(2,4),after=self.clip_tabs);self.draw_clip_anim()
-            else:self.canim_box.pack_forget()
+                self.canim_head.pack(fill="x",padx=10,pady=(4,4),after=self.clip_tabs)
+                self.canim_box.pack(fill="x",padx=10,pady=(2,4),before=self.rows_end);self.draw_clip_anim()          # luoi o nam DUOI thanh cuong do / toc do / thoi luong
+            else:self.canim_head.pack_forget();self.canim_box.pack_forget()
             if ctab=="audio" and self.sel[0]=="clips":self.clip_audio_box.pack(fill="x",padx=10,pady=(2,4),before=self.rows_end)
             else:self.clip_audio_box.pack_forget()
             if ctab=="speed" and self.sel[0]=="clips" and Path(o["path"]).suffix.lower() not in core.PICTURE:
@@ -2971,7 +2978,7 @@ class Page(tk.Frame):
                     except tk.TclError:pass
             else:self.curve_box.pack_forget()
         else:
-            self.clip_tabs.pack_forget();self.clip_sub.pack_forget();self.mask_box.pack_forget();self.curve_box.pack_forget();self.clip_audio_box.pack_forget();self.canim_box.pack_forget()
+            self.clip_tabs.pack_forget();self.clip_sub.pack_forget();self.mask_box.pack_forget();self.curve_box.pack_forget();self.clip_audio_box.pack_forget();self.canim_box.pack_forget();self.canim_head.pack_forget()
             self.align_box.pack_forget();self.smooth_box.pack_forget();self.bgtab_box.pack_forget()
         if self.sel and self.sel[0]=="clips" and o and not o.get("gap") and ctab=="basic":
             self.xform_buttons.pack(anchor="w",padx=7,pady=(2,4),before=self.rows_end)
@@ -5761,7 +5768,7 @@ class Page(tk.Frame):
         if self.tvy:lay=[(yy-self.tvy,hh) for yy,hh in lay]
         self._lanes=lay                                             # (y, cao) tung hang: con tro cua ✨ Tu dung tha clip dung hang
         view_bottom=H-bar_h-TLm.TRACK_BOTTOM_GAP
-        bottom=min(view_bottom,lay[-1][0]+lay[-1][1])
+        bottom=view_bottom                                          # vach phat / vach ranh gioi chay het khung nhu CapCut
         self._track_bounds=(track_top,view_bottom)
         self.tscale=width/span
         origin=self.tleft;edge=TL_X+width
@@ -5873,7 +5880,7 @@ class Page(tk.Frame):
                 if key==self.sel:picked=(key,gx0,top,gx1,bot,a,b)
                 text_x=gx0+(11 if grip else 6)
                 band=0 if r!=0 or dual else 18 if bot-top>=50 else 13 if bot-top>=30 else 0       # dai ten tren thanh video
-                clip_wave=18 if r==0 and band and bot-top>=56 and o.get("audio") and Path(o["path"]).suffix.lower() not in core.PICTURE and o["path"] not in getattr(store,"failed",()) else 0      # song tieng cua clip duoi dai hinh
+                clip_wave=14 if r==0 and band and bot-top>=54 and o.get("audio") and Path(o["path"]).suffix.lower() not in core.PICTURE and o["path"] not in getattr(store,"failed",()) else 0      # song tieng cua clip duoi dai hinh
                 if y-x>8 and (not dual or r==4):
                     if r==0 and store and not dual and not dimmed:                 # dai hinh thu nho cua clip
                         pic=Path(o["path"]).suffix.lower() in core.PICTURE

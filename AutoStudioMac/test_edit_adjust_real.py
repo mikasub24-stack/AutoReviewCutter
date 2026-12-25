@@ -100,12 +100,25 @@ class RealTk(unittest.TestCase):
         pg = self.page
         for k in self.edit_tab.ADJ_FIELDS:
             self.assertIn(k, pg.fields)
-            if k in ("adj_vfx", "adj_tr", "adj_vfxa", "adj_vfxs"):        # 2.6.39: tab «Hoạt ảnh» chon bang luoi o (Vào / Ra / Kết hợp)
+            if k in ("adj_vfx", "adj_tr", "adj_vfxa", "adj_vfxs", "adj_flta", "adj_trd"):        # 2.6.39: tab «Hoạt ảnh» chon bang luoi o; thanh cuong do loc chi hien khi co bo loc
                 continue
             self.assertTrue(self.row_shown(k), k)
         pg._clip_tab = "fx"; pg._canim = "combo"; pg.inspect()
-        self.assertTrue(pg.inspect_rows["adj_vfxa"].winfo_manager())
         self.assertTrue(pg.canim_box.winfo_manager())
+        self.assertFalse(pg.inspect_rows["adj_vfxa"].winfo_manager())       # chua chon hieu ung: chua co thanh
+        pg.pick_look("Rung", kind="vfx")                                     # chon tu kho ben trai: ben phai hien ngay thanh Cuong do / Toc do
+        self.assertEqual((pg._clip_tab, pg._canim), ("fx", "combo"))
+        for k in ("adj_vfxa", "adj_vfxs"):
+            self.assertTrue(pg.inspect_rows[k].winfo_manager(), k)
+        pg.pick_look("Cổ điển", kind="flt")
+        self.assertEqual(pg._clip_tab, "adjust")
+        self.assertTrue(pg.inspect_rows["adj_flta"].winfo_manager())
+        import edit_vfx
+        pg.pick_look(edit_vfx.TRANS_NAMES[1], kind="tr")
+        self.assertEqual((pg._clip_tab, pg._canim), ("fx", "in"))
+        self.assertTrue(pg.inspect_rows["adj_trd"].winfo_manager())
+        pg.pick_look("Không", kind="tr"); pg.pick_look("Không", kind="flt"); pg.pick_look("Không", kind="vfx")
+        self.assertNotIn("flta", pg.p["clips"][0])
         pg._clip_tab = "basic"; pg._canim = "in"; pg.inspect()
         self.assertEqual(pg.fields["adj_flt"].get(), "Không")
         self.assertEqual(pg.fields["adj_turn"].get(), "0")

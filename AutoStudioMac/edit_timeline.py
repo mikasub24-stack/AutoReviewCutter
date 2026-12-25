@@ -17,9 +17,8 @@ from PIL import Image, ImageOps
 import edit_render as R
 
 RULER = 22                                    # thuoc thoi gian cao nhu CapCut: de bam vao de nhay / luot vach phat
-WEIGHTS = (3.0, .4, .2, .35, 1.7)          # Video, Anh/logo, Che mo, Chu/SRT, Am thanh
-MINS = (86, 30, 24, 30, 52)          # hang cao va thoang nhu CapCut: video = ten + dai hinh + song tieng; tieng = ten + song
-COMPACT_MINS = (42, 22, 19, 22, 30)   # khung timeline thap (man laptop): cac hang co dan lai cho du hien, khong khuat hang video / tieng
+MINS = (60, 30, 24, 30, 42)          # Video, Anh/logo, Che mo, Chu/SRT, Am thanh: cao co dinh kieu CapCut, hang video chi cao hon mot chut
+COMPACT_MINS = (30, 22, 19, 22, 30)   # khung timeline thap (man laptop): cac hang co dan lai cho du hien, khong khuat hang video / tieng
 COMPACT_STEP = 24
 LANE_ORDER = (1, 3, 2, 0, 4)  # Lớp phủ ở trên video chính, tiếng ở dưới; ID của hàng giữ nguyên.
 LANE_GAP = 5
@@ -51,7 +50,7 @@ def _lane_mins(audio_rows, image_rows, blur_rows, text_rows, full=1.0):
 
 
 def lane_layout(height, audio_rows=1, image_rows=1, blur_rows=1, text_rows=1, *, ruler=RULER):
-    """[(y, cao)] cho 5 hang, chia deu phan con lai theo ti le; hang video va am thanh cao hon de thay hinh / song am.
+    """[(y, cao)] cho 5 hang: cao co dinh (khong gian ra theo khung), ca cum nam giua khung nhu CapCut.
     Lop chong nhau xep nhieu hang con (am thanh, anh / video chong, che mo, chu) thi hang do cao them cho moi hang con (ROW_STEP)."""
     rows = (audio_rows, image_rows, blur_rows, text_rows)
     room = int(height) - ruler - RULER_GAP - TRACK_BOTTOM_GAP - LANE_GAP * (len(LANE_ORDER) - 1)
@@ -59,12 +58,8 @@ def lane_layout(height, audio_rows=1, image_rows=1, blur_rows=1, text_rows=1, *,
     if room < sum(mins):                                    # khung thap: co hang lai truoc khi phai cuon
         low = sum(_lane_mins(*rows, full=0.))
         mins = _lane_mins(*rows, full=(room - low) / max(1, sum(mins) - low))
-    avail = max(sum(mins), room)
-    extra = avail - sum(mins)
-    total = sum(WEIGHTS)
-    hs = [mins[i] + int(extra * WEIGHTS[i] / total) for i in range(5)]
-    hs[0] += avail - sum(hs)
-    out, y = [(0, 0)] * len(hs), ruler + RULER_GAP
+    hs = mins
+    out, y = [(0, 0)] * len(hs), ruler + RULER_GAP + (max(sum(hs), room) - sum(hs)) // 2
     for i in LANE_ORDER:
         out[i] = y, hs[i]
         y += hs[i] + LANE_GAP

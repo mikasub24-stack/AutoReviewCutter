@@ -11,11 +11,16 @@ if os.environ.get("AUTOSTUDIO_REQUIRE_FFMPEG") and not FF:
 
 
 class Layout(unittest.TestCase):
-    def test_lanes_fill_height_without_overlap(self):
+    def test_lanes_keep_their_height_and_sit_centred(self):
         for h in (120, 148, 176, 260, 400):
             lay = TL.lane_layout(h)
             self.assertEqual(len(lay), 5)
-            y = TL.TRACK_TOP
+            y = lay[TL.LANE_ORDER[0]][0]
+            self.assertGreaterEqual(y, TL.TRACK_TOP)
+            if h > TL.min_height():                                  # du cho: cao co dinh, cum hang o giua
+                self.assertEqual([hh for _, hh in lay], list(TL.MINS))
+                below = h - TL.TRACK_BOTTOM_GAP - (lay[TL.LANE_ORDER[-1]][0] + lay[TL.LANE_ORDER[-1]][1])
+                self.assertLessEqual(abs((y - TL.TRACK_TOP) - below), 1, h)
             for r in TL.LANE_ORDER:
                 top, hh = lay[r]
                 self.assertEqual(top, y)

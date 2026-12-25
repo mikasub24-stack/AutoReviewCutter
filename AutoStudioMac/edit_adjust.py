@@ -142,6 +142,11 @@ def filter_name(c):
     return n if n in FILTERS and n != "Không" else ""
 
 
+def filter_amount(c):
+    """Cuong do bo loc 0..1 (clip cu khong co khoa «flta» = 100 %)."""
+    return _num(c, "flta", 0.0, 100.0, 100.0) / 100.0
+
+
 def turn_of(c):
     try:
         v = int(round(float(c.get("turn", 0)))) % 360
@@ -161,7 +166,7 @@ def fade_out(c):
 def has_color(c):
     if c.get("gap"):
         return False
-    return bool(filter_name(c)) or any(abs(_num(c, k, -100, 100)) >= 0.5 for k in ("br", "ct", "sa", "wm", "hu"))
+    return bool(filter_name(c) and filter_amount(c) > 0.004) or any(abs(_num(c, k, -100, 100)) >= 0.5 for k in ("br", "ct", "sa", "wm", "hu"))
 
 
 def has_fade(c):
@@ -179,6 +184,10 @@ def is_default(c):
 def color_params(c):
     """(M, C, K): ma tran 3x3, he so tuong phan C, do lech moi kenh K=(kr,kg,kb) o thang 0..1 - dung cho CA khung xem lan xuat."""
     m0, c0, b0 = FILTERS.get(filter_name(c) or "Không")
+    a = filter_amount(c)
+    if a < 0.999:                                             # cuong do bo loc: pha dan tu hinh goc toi bo loc du
+        m0 = [[e + (v - e) * a for v, e in zip(row, one)] for row, one in zip(m0, _eye())]
+        c0, b0 = 1.0 + (c0 - 1.0) * a, b0 * a
     sa = _num(c, "sa", -100, 100) / 100.0
     s = 1.0 + sa                                              # -100 -> 0 (den trang), +100 -> 2
     m = _mul(sat_matrix(s), m0)
@@ -325,13 +334,13 @@ def describe(c):
 
 # ---- o nhap cua bang thuoc tinh (edit_tab) -----------------------------------------------------------------------------------
 
-KEYS = ("flt", "br", "ct", "sa", "wm", "hu", "fi", "fo", "turn") + edit_fx.KEYS + ("vfx", "vfxa", "vfxs", "tr", "trd")
+KEYS = ("flt", "flta", "br", "ct", "sa", "wm", "hu", "fi", "fo", "turn") + edit_fx.KEYS + ("vfx", "vfxa", "vfxs", "tr", "trd")
 
 
 def field_values(c):
     """Gia tri hien tren o nhap («adj_...»): mac dinh la «Không» / 0."""
     g = lambda k: "%g" % round(_num(c, k, -100, 100), 2)
-    return {"adj_flt": filter_name(c) or "Không", "adj_br": g("br"), "adj_ct": g("ct"), "adj_sa": g("sa"), "adj_wm": g("wm"), "adj_hu": g("hu"),
+    return {"adj_flt": filter_name(c) or "Không", "adj_flta": "%g" % round(filter_amount(c) * 100, 1) if filter_name(c) else "100", "adj_br": g("br"), "adj_ct": g("ct"), "adj_sa": g("sa"), "adj_wm": g("wm"), "adj_hu": g("hu"),
             "adj_fi": "%g" % round(fade_in(c), 2), "adj_fo": "%g" % round(fade_out(c), 2), "adj_turn": str(turn_of(c)),
             **{"adj_" + k: "%g" % round(edit_fx.value(c, k), 1) for k in edit_fx.KEYS}, **edit_vfx.field_values(c)}
 
@@ -357,6 +366,8 @@ def apply_fields(o, f, total):
     if name not in FILTERS:
         raise ValueError("Bộ lọc màu không có trong danh sách.")
     new["flt"] = name if name != "Không" else None
+    amt = 100.0 if str(f.get("flta", "") if f.get("flta") is not None else "").strip() == "" else _read(f, "flta", 0, 100, "Cường độ bộ lọc")
+    new["flta"] = round(amt, 1) if new["flt"] and amt < 99.5 else None
     for k, label in (("br", "Độ sáng"), ("ct", "Tương phản"), ("sa", "Bão hòa"), ("wm", "Độ ấm"), ("hu", "Sắc độ")):
         v = _read(f, k, -100, 100, label)
         new[k] = round(v, 1) if abs(v) >= 0.5 else None
