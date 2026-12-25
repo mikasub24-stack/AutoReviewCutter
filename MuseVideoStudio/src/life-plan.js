@@ -1538,14 +1538,20 @@
     if (w.battle === 'quiet' || w.battle === 'march' || w.enemy === 'none') return 0;
     return /^(ambush|flank|delay|counter|relief|meeting)$/.test(String(w.tactic || '')) ? 36 : w.enemy === 'close' || /^(infantry|shelling|siege|armor)$/.test(String(w.battle || '')) ? 30 : 0;
   }
-  function compile(script, { durations = [], fps = FPS, style = 'flat', envs = [] } = {}) {
+  // Chiến tranh 2D: cảnh đánh nhau chỉ cần đủ giờ cho máy bay bổ nhào, bom rơi, nổ (không dài 30 giây như trận 3D)
+  function toonFloor(sc) {
+    const w = sc && sc.war; if (!w || typeof w !== 'object') return 0;
+    if (/^(camp|quiet|march)$/.test(String(w.battle || '')) || w.enemy === 'none' || w.action === 'rest') return 0;
+    return w.battle === 'air' || /^(armor|shelling|siege)$/.test(String(w.battle || '')) ? 10 : 8;
+  }
+  function compile(script, { durations = [], fps = FPS, style = 'flat', envs = [], look = '' } = {}) {
     const CAM_CYCLE = ['push', 'pan_r', 'pull', 'push', 'pan_l', 'pull'];
     const scenes = [], eras = [];
     const film = isFilm(script), timing = film ? filmTiming(script.scenes, durations, fps, script.minutes) : [];
     let t = 0, auto = 0;
     script.scenes.forEach((sc, i) => {
       const spoken = film ? timing[i].spoken : durations[i] > 0 ? durations[i] : estimateSpoken(sc.narration);
-      const dur = film ? timing[i].dur : Math.max(LEAD + spoken + TAIL, battleFloor(sc)), lead = film ? timing[i].lead : LEAD;   // cảnh đánh nhau cần đủ giờ cho các giai đoạn của trận: lời kể ngắn thì nới thời lượng (phần thừa là tiếng trận, không phải im lặng)
+      const dur = film ? timing[i].dur : Math.max(LEAD + spoken + TAIL, look === 'toon' ? toonFloor(sc) : battleFloor(sc)), lead = film ? timing[i].lead : LEAD;   // cảnh đánh nhau cần đủ giờ cho các giai đoạn của trận: lời kể ngắn thì nới thời lượng (phần thừa là tiếng trận, không phải im lặng)
       const sentences = film && !sc.narration ? [] : splitSentences(sc.narration), times = sentenceTimes(sentences, spoken);
       const captions = [];
       sentences.forEach((sen, k) => {
@@ -1586,6 +1592,8 @@
         scene.sounds = sc.sounds;
       }
       const details = film ? [] : detailShots(sentences, times, t, spoken, script.title);
+      // hình giải thích trùng giờ (hai thẻ số cùng một câu): chia đôi khoảng giờ để thẻ sau cũng hiện, không bị thẻ trước che mất
+      if (scene.explain && scene.explain.length > 1) { const ex = scene.explain.slice().sort((a, b) => a.f0 - b.f0); for (let k = 1; k < ex.length; k++) { const a = ex[k - 1], b = ex[k]; if (b.f0 < a.f1) { const mid = +Math.max(b.f0, a.f0 + (Math.max(a.f1, b.f1) - a.f0) / 2).toFixed(4); a.f1 = mid; b.f0 = mid; b.f1 = +Math.min(.99, Math.max(b.f1, mid + .15)).toFixed(4); } } scene.explain = ex; }
       if (details.length) scene.details = details;
       scene.coverage = i % 4;
       if (!film && i === 0) scene.opening = true;

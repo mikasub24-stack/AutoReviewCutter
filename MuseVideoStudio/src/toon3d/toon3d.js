@@ -49,8 +49,8 @@ export function rock(o) {
 }
 // Vách đèo: dãy đá to chồng lên nhau dọc một đường, cao dần ra xa lối đi.
 export function cliffRange(o) {
-  const { x0, z0, z1, side = 1, seed = 1, h = 22, col = '#8a7f74' } = o, G = new THREE.Group(), R = rng(seed);
-  for (let z = z0; z < z1; z += 6 + R() * 4) for (let j = 0; j < 3; j++) { const r = 5 + R() * 3, sx = 1 + R() * .4, k = rock({ r, sx, sy: (h / (2 * r)) * (.55 + j * .3) * (.8 + R() * .35), sz: 1.1 + R() * .4, seed: seed * 97 + z * 13 + j, col, detail: 1 });
+  const { x0, z0, z1, side = 1, seed = 1, h = 22, col = '#8a7f74', snowy = false } = o, G = new THREE.Group(), R = rng(seed);
+  for (let z = z0; z < z1; z += 6 + R() * 4) for (let j = 0; j < 3; j++) { const r = 5 + R() * 3, sx = 1 + R() * .4, k = rock({ r, sx, sy: (h / (2 * r)) * (.55 + j * .3) * (.8 + R() * .35), sz: 1.1 + R() * .4, seed: seed * 97 + z * 13 + j, col, snowUp: snowy ? .8 : 2, detail: 1 });   // vách đá chỉ có tuyết trên đỉnh khi cảnh có tuyết
     k.position.set(x0 + side * (r * sx * .75 + j * 9 + R() * 2), -1.5, z); k.rotation.y = R() * 6; G.add(k); }
   return G;
 }
@@ -231,7 +231,8 @@ export function drawChibi(c, o, t) {
     c.beginPath(); c.moveTo(-60, -10); c.quadraticCurveTo(-58, -42, -30, -46); c.quadraticCurveTo(-50, -26, -52, -6); c.closePath(); c.fillStyle = k.hair || '#4a3324'; c.fill(); }
   else if (k.hat === 'tanker') { const lc = k.helmetCol || '#4b3a2c'; c.beginPath(); c.moveTo(-68, 18); c.quadraticCurveTo(-72, -80, 0, -80); c.quadraticCurveTo(72, -80, 68, 18); c.lineTo(52, 22); c.quadraticCurveTo(52, -30, 0, -32); c.quadraticCurveTo(-52, -30, -52, 22); c.closePath(); fillStroke(lc, 5);
     c.lineWidth = 4; c.strokeStyle = 'rgba(20,14,10,.55)'; for (const x of [-26, 0, 26]) { c.beginPath(); c.moveTo(x, -78); c.quadraticCurveTo(x * 1.3, -56, x * 1.5, -32); c.stroke(); } }
-  else if (k.helmet === 'helmet' && !k.hat) { c.beginPath(); c.moveTo(-72, 0); c.quadraticCurveTo(-70, -78, 0, -78); c.quadraticCurveTo(70, -78, 72, 0); c.quadraticCurveTo(0, -18, -72, 0); fillStroke(k.helmetCol || '#5d6b45', 6); c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.ellipse(-24, -52, 22, 9, -.3, 0, 7); c.fill(); }
+  else if (k.helmet === 'helmet' && !k.hat) { c.beginPath(); c.moveTo(-72, 0); c.quadraticCurveTo(-70, -78, 0, -78); c.quadraticCurveTo(70, -78, 72, 0); c.quadraticCurveTo(0, -18, -72, 0); fillStroke(k.helmetCol || '#5d6b45', 6); c.fillStyle = 'rgba(255,255,255,.18)'; c.beginPath(); c.ellipse(-24, -52, 22, 9, -.3, 0, 7); c.fill();
+    if (k.medic) { c.beginPath(); c.arc(0, -40, 17, 0, 7); c.fillStyle = '#f4f1ea'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#2a2420'; c.stroke(); c.fillStyle = '#c8352b'; c.fillRect(-4, -51, 8, 22); c.fillRect(-11, -44, 22, 8); } }   // quân y: chữ thập đỏ trên mũ sắt
   if (k.helmet === 'cap' && !k.hat) { c.beginPath(); c.moveTo(-62, -18); c.quadraticCurveTo(-60, -70, 0, -70); c.quadraticCurveTo(60, -70, 62, -18); c.closePath(); fillStroke(k.helmetCol || '#5d6b45', 6); c.beginPath(); c.moveTo(-10, -20); c.quadraticCurveTo(50, -26, 74, -8); c.quadraticCurveTo(40, -6, -10, -14); fillStroke(shadeHex(k.helmetCol || '#5d6b45', -.3), 4); }
   if ((k.helmet === 'hair' || !k.helmet) && !k.hat) { c.beginPath(); c.moveTo(-64, -2); c.quadraticCurveTo(-70, -72, 0, -70); c.quadraticCurveTo(70, -72, 64, -2); c.quadraticCurveTo(40, -44, 0, -40); c.quadraticCurveTo(-40, -44, -64, -2); fillStroke(k.hair || '#4a3324', 5); }
   if (k.helmet === 'tiara') { c.beginPath(); c.moveTo(-68, 34); c.quadraticCurveTo(-74, -78, 0, -76); c.quadraticCurveTo(74, -78, 68, 34); c.lineTo(52, 40); c.quadraticCurveTo(50, -18, 0, -24); c.quadraticCurveTo(-50, -18, -52, 40); c.closePath(); fillStroke(k.capCol, 6); c.strokeStyle = 'rgba(120,90,40,.45)'; c.lineWidth = 3; c.beginPath(); c.moveTo(-58, -26); c.quadraticCurveTo(0, -42, 58, -26); c.stroke(); }
@@ -311,7 +312,7 @@ export function createStage(canvas, W, H, auto = null) {
     const sun = new THREE.DirectionalLight(sky.sun, sky.key); sun.position.set(-30, 50, 25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = sc2.bottom = -60; sc2.right = sc2.top = 60; sc2.near = 1; sc2.far = 200; sun.shadow.bias = -.0006; sun.shadow.radius = 4; scene.add(sun);
     S = { scene, sc, onStep: null, snow: null, sky, skyKey: key }; if (SCENES[sc.draw]) SCENES[sc.draw](S); else if (auto) auto(S, curStory); else SCENES.persianGate(S);
     // Lớp nét vẽ: mây vẽ tay, đồi xa (ngoài trời), tô cel.
-    if (!S.indoor) { clouds(scene, { ...sky, name: key }, 7, (sc.nativeStage?.seed || 3)); farHills(scene, sky.hill || new THREE.Color(sky.fog).lerp(new THREE.Color(sky.top), .35).multiplyScalar(.92).getStyle()); }
+    if (!S.indoor) { clouds(scene, { ...sky, name: key }, 7, (sc.nativeStage?.seed || 3)); farHills(scene, sky.hill || new THREE.Color(sky.fog).lerp(new THREE.Color(sky.top), snowy ? .35 : .6).multiplyScalar(snowy ? .92 : .8).getStyle());   /* núi xa ngày thường xám xanh, không trắng như phủ tuyết */ }
     toonify(scene); return S;
   }
   let curStory = null;
@@ -334,6 +335,21 @@ export function createStage(canvas, W, H, auto = null) {
     for (const p of S.props) { const dx = p.position.x - cam.position.x, dz = p.position.z - cam.position.z; p.visible = dx * dx + dz * dz > ((p.userData.tree + 1.2) * p.scale.x) ** 2; }   // cây sát máy quay thì bỏ (không lọt vào trong cây)
     for (const g of S.scene.userData.blasts || []) if (g.visible && g.position.distanceTo(cam.position) < 9 * Math.max(.5, g.userData.big)) g.visible = false;
     for (const [g, r] of S.scene.userData.near || []) { const close = g.position.distanceTo(cam.position) < r; if (close && g.visible) { g.visible = false; g.userData.nearHid = true; } else if (!close && g.userData.nearHid) { g.visible = true; g.userData.nearHid = false; } }   // khói xả / xe sát ống kính thì bỏ, không che nửa khung   // khói nổ trùm lên máy quay thì bỏ
+    // Người to sát ống kính bị mép khung cắt (chỉ còn cái đầu nhô lên từ mép dưới, hay nửa mặt ở mép bên) thì bỏ khỏi cú máy; nhân vật chính của cú máy luôn giữ.
+    if (c) { const fnShot = !!c.posFn; cam.updateMatrixWorld(); const keep = new Set([...(c.focus || []), c.who].filter(Boolean)), pv = new THREE.Vector3();
+      for (const g of S.scene.userData.figs || []) { if (g.userData.nearHid) continue; let cut = false;
+        if (!fnShot && !keep.has(g)) { const hh = (g.userData.o && g.userData.o.h) || 1.9; pv.copy(g.position); pv.y += hh * .97; pv.project(cam); const hy = pv.y, hx = pv.x, front = pv.z < 1; pv.copy(g.position).project(cam);
+          cut = front && hy - pv.y > .5 && ((pv.y < -1.02 && hy < .2) || Math.abs(hx) > (hy - pv.y > .8 ? .6 : .8)); }
+        if (cut && g.visible) { g.visible = false; g.userData.cutHid = true; } else if (!cut && g.userData.cutHid) { g.visible = true; g.userData.cutHid = false; } }
+      // Hai người đứng gần như thẳng hàng với máy quay: đầu người sau nhô lên trên đầu người trước. Bỏ người sau (hoặc người trước nếu người sau là nhân vật chính của cú máy).
+      if (!fnShot) { const box = []; for (const g of S.scene.userData.figs || []) { if (!g.visible) continue; const hh = (g.userData.o && g.userData.o.h) || 1.9; pv.copy(g.position); pv.y += hh * .97; pv.project(cam); if (pv.z >= 1) continue; const hy = pv.y, hx = pv.x; pv.copy(g.position).project(cam); const ht = hy - pv.y; if (ht < .3) continue; box.push({ g, x: hx, top: hy, ht, w: ht * .64 * cam.aspect ** -1 * .9, d: cam.position.distanceTo(g.position) }); }
+        box.sort((p, q) => p.d - q.d);
+        for (let i = 0; i < box.length; i++) for (let j = i + 1; j < box.length; j++) { const A = box[i], B = box[j]; if (!A.g.visible || !B.g.visible) continue; const ov = Math.min(A.x + A.w / 2, B.x + B.w / 2) - Math.max(A.x - A.w / 2, B.x - B.w / 2);
+          if (ov > .45 * Math.min(A.w, B.w) && B.top > A.top - A.ht * .45 && B.top < A.top + B.ht * .5) { const hideB = !keep.has(B.g) || keep.has(A.g), v = hideB ? B.g : A.g; if (hideB || !keep.has(A.g)) { v.visible = false; v.userData.cutHid = true; } } } }
+      // cận một người mà xe chạy vào giữa máy quay và người đó thì bỏ xe khỏi cú máy đó
+      const subj = (c.focus && c.focus[0]) || c.who; for (const g of S.scene.userData.gveh || []) { let cut = false;
+        if (!fnShot && subj && /close|low|two|ots|group/.test(c.kind || '')) { const ds = cam.position.distanceTo(subj.position), was = g.visible; g.visible = true; const dv = (S._bx ||= new THREE.Box3()).setFromObject(g).distanceToPoint(cam.position); g.visible = was; pv.copy(g.position).project(cam); cut = dv < ds - .3 && Math.abs(pv.x) < 1.6 && pv.z < 1; }
+        if (cut && g.visible) { g.visible = false; g.userData.cutHid = true; } else if (!cut && g.userData.cutHid) { g.visible = true; g.userData.cutHid = false; } } }
     { const sh = (S.scene.userData.flashes || []).map(t0 => lt - t0).filter(d => d >= 0 && d < .6); if (sh.length) { const a = .22 * (1 - Math.min(...sh) / .6); cam.position.x += Math.sin(lt * 71) * a; cam.position.y += Math.sin(lt * 53 + 1) * a * .7; } }   // rung máy quay khi nổ gần
     S.snow && S.snow.userData.step(dt, lt);
     S.scene.traverse(o => o.userData && o.userData.step && o !== S.snow && o.userData.step(lt, cam));

@@ -14,7 +14,7 @@
   const live = Object.assign(document.createElement('img'), { className: 'restoreLive', alt: 'Khung hình đang vẽ' });
   let liveAt = 0, category = Plan.categoryOf(saved.category) ? saved.category : '', music = saved.music || '', titlesBusy = '', thumbBusy = '', thumbDrawer = null, runsKey = '', shownVoiceKey = '', listening = false, audio = null, lastState = null, advancedShown = false;
   const refresh = async () => { runsKey = ''; const st = await call('state'); if (st) render(st); };
-  const remember = () => { saved = { ...saved, toonKind: $('lifeToonKind')?.value ?? saved.toonKind, nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engineAuto ? saved.engine : engine(), musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
+  const remember = () => { saved = { ...saved, toonKind: $('lifeToonKind')?.value ?? saved.toonKind, nativeStage: $('lifeNativeStage')?.checked === true, topic: $('lifeTopic').value, category, era: $('lifeEra').value, warKind: $('lifeWarKind').value, mode: $('lifeMode').value, minutes: $('lifeMinutes').value, narrator: $('lifeNarrator').value, style: $('lifeStyle').value, tempo: tempo(), voiceVolume: voiceVolume(), engine: engineAuto ? saved.engine : engine(), engineChosen: saved.engineChosen, musicVolume: musicVolume(), workers: $('lifeWorkers').value, quality: $('lifeQuality').value, subFont: $('lifeSubFont').value, subSize: $('lifeSubSize').value, subPos: $('lifeSubPos').value, music, emotion: emotion(), auto: $('lifeAuto').checked }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const tempo = () => Math.min(1.3, Math.max(0.7, Number($('lifeTempo').value) || 1));
   const voiceVolume = () => { const n = Number($('lifeVoiceVol').value); return Number.isFinite(n) ? Math.min(2, Math.max(0.3, n)) : 1; };
   const engine = () => ($('lifeEngine').value === 'edge' ? 'edge' : 'chatterbox');
@@ -74,7 +74,7 @@
   // ---- giọng đọc (tiếng Anh; giọng Microsoft miễn phí dùng chung bộ làm giọng của Muse Studio)
   function renderVoice(s) {
     const v = (s && s.story && s.story.voice) || {}, ready = v.ready || {};
-    if (engineAuto && v.ready) { engineAuto = false; $('lifeEngine').value = ready.chatterbox ? 'chatterbox' : 'edge'; }
+    if (engineAuto && v.ready) { engineAuto = false; $('lifeEngine').value = 'chatterbox'; }   // mặc định Chatterbox; chưa cài thì ô giọng báo «Cài Chatterbox»
     const edge = (v.edgeVoices || []).filter(x => x.lang === 'en' || x.lang === '*');
     const cb = ready.chatterbox ? ((v.chatterbox && v.chatterbox.voices) || []) : [];
     const eng = engine(), cbAll = (v.chatterbox && v.chatterbox.voices) || [];
@@ -642,7 +642,7 @@
   $('lifeVoiceVol').value = String(saved.voiceVolume || 1);
   // Chưa từng chọn bộ giọng: lấy theo giọng đã lưu, nếu cũng chưa có thì đợi trạng thái máy (đã cài Chatterbox thì Chatterbox, chưa thì Microsoft).
   engineAuto = !saved.engine && !saved.voice;
-  $('lifeEngine').value = saved.engine === 'edge' || (saved.engine !== 'chatterbox' && saved.voice && !isCb(saved.voice)) ? 'edge' : 'chatterbox';
+  $('lifeEngine').value = saved.engine === 'edge' && saved.engineChosen ? 'edge' : 'chatterbox';   // chỉ dùng Microsoft khi chính bạn đã chọn Microsoft; giọng Microsoft lưu từ bản cũ không làm ẩn Chatterbox
   $('lifeMusicVol').value = String(saved.musicVolume == null ? 0.18 : saved.musicVolume);
   $('lifeWorkers').value = String(saved.workers || 0);
   $('lifeQuality').value = ['photo720', 'live1080', 'unreal'].includes(saved.quality) ? saved.quality : 'photo720';   // bản thử: 3 mức (Live3D 720p, Live3D 1080p, Unreal); mức cũ đã lưu chuyển sang Ảnh thật 720p
@@ -683,7 +683,7 @@
   $('lifeTopic').oninput = () => { remember(); renderGroups(); };
   $('lifeTempo').oninput = () => { showTempo(); remember(); };
   $('lifeVoiceVol').oninput = () => { showTempo(); remember(); };
-  $('lifeEngine').onchange = () => { engineAuto = false; shownVoiceKey = ''; shownListKey = ''; remember(); renderVoice(lastState); saved = { ...saved, voice: $('lifeVoice').value }; remember(); };
+  $('lifeEngine').onchange = () => { engineAuto = false; saved = { ...saved, engineChosen: true }; shownVoiceKey = ''; shownListKey = ''; remember(); renderVoice(lastState); saved = { ...saved, voice: $('lifeVoice').value }; remember(); };
   $('lifeCloneAdd').onclick = async () => {
     const name = $('lifeCloneName').value.trim();
     if (!name) { toast('Đặt tên cho giọng clone trước.'); $('lifeCloneName').focus(); return; }
@@ -740,7 +740,7 @@
     if (tn) { if (sum.dataset.text0 == null) sum.dataset.text0 = tn.textContent; tn.textContent = t ? TOON_TEXT.title : sum.dataset.text0; }
     const idle = keep($('lifeIdleHint')); if (idle) idle.textContent = t ? TOON_TEXT.hint : idle.dataset.text0;
     const intro = keep($('lifePanel')?.querySelector('.adIntro')); if (intro) intro.textContent = t ? TOON_TEXT.intro : intro.dataset.text0;
-    for (const el of [$('lifeMode')?.closest('label'), $('lifeQuality')?.closest('label'), $('lifeWorkers')?.closest('label'), nativeLabel, nativeHint, $('lifeBlender')?.parentElement]) if (el) el.classList.toggle('toonHide', t);
+    for (const el of [$('lifeMode')?.closest('label'), $('lifeQuality')?.closest('label'), nativeLabel, nativeHint, $('lifeBlender')?.parentElement]) if (el) el.classList.toggle('toonHide', t);
     const war = $('lifeWar')?.querySelector('p.hint'); if (keep(war)) war.textContent = t ? 'Không đồ họa (không máu, không cảnh bị bắn trước mắt). Chuyện có thật: người, nơi, ngày tháng đúng như sử ghi.' : war.dataset.text0;
     fillSelects($('lifeMinutes').value); updateTopicField(); renderGroups(); renderCount();
   }

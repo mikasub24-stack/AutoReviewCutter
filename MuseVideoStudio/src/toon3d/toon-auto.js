@@ -3,7 +3,7 @@
 // Không dựng gì giả làm thật: chỉ là tranh minh họa đơn giản theo đúng phe, thời kỳ, nơi chốn mà kịch bản đã ghi.
 import * as THREE from 'three';
 import { rng, ground, rock, cliffRange, pine, wall, snowfall, chibi, dropOn, KITS, tank, truck, plane, bomb, strafe, blast, fxSprite } from './toon3d.js';
-import { jet, fighter, hangar, tower, interior, tank2, cutOpen, birch, izba, ju87 } from './toon-look.js';
+import { jet, fighter, hangar, tower, interior, tank2, cutOpen, birch, izba, ju87, glider } from './toon-look.js';
 
 const ease = k => k < 0 ? 0 : k > 1 ? 1 : k * k * (3 - 2 * k);
 const POSE = { signal: 'point', point: 'point', wave: 'point', hold_spear: 'stand', stand: 'stand', march: 'walk', walk: 'walk', run: 'run', charge: 'run', advance: 'walk', retreat: 'run', flee: 'run',
@@ -37,10 +37,10 @@ const SKIN = { fair: '#fbe9d6', light: '#fbe9d6', olive: '#f0d6b8', tan: '#e9c7a
 // Hai phe: bộ đồ của lính thường từ các «kit», người có tên lấy theo phe; không có kit thì màu theo phe a / b.
 function sidesOf(sc, timeline) {
   const items = sc.nativeStage?.period?.items || [], kits = items.filter(i => i.kind === 'kit' && i.parts), units = sc.nativeStage?.battle?.units || [];
-  const kitOf = side => { const u = units.find(u => u.side === side && kits.some(k => k.unit === u.id)); return u ? kits.find(k => k.unit === u.id) : null; };
+  const kitOf = side => { const u = units.find(u => u.side === side && kits.some(k => k.unit === u.id)); if (u) return kits.find(k => k.unit === u.id); const used = new Set(units.map(x => x.id)); const free = kits.filter(k => !used.has(k.unit)); return (side === 'a' ? free[0] || kits[0] : free[1] || kits[1]) || null; };   /* đơn vị không khớp kit: kit thứ nhất là phe a, thứ hai là phe b */
   const modern = (sc.nativeStage?.period?.year || -1e4) > 1700 || /ww1|ww2|modern|vietnam|korea|cold/.test(String(timeline?.era || ''));
   const uni = (timeline?.sides || []).map(x => x && x.uniform && '#' + String(x.uniform[0]).replace('#', ''));
-  const A = kitFrom(kitOf('a')?.parts, { ...KITS.per, modern, beard: !modern, skin: modern ? '#f7ebe0' : '#f3dcc3', tunic: uni[0] || KITS.per.tunic, tunic2: shade(uni[0] || KITS.per.tunic, -.25), helmet: 'hair' }), B = kitFrom(kitOf('b')?.parts, { ...KITS.mac, ...(modern ? { shield: null, spear: 0, rifle: true, helmet: 'helmet', helmetCol: '#5b5f5a' } : {}), modern, beard: KITS.mac.beard && !modern, skin: modern ? '#f7ebe0' : KITS.mac.skin, tunic: uni[1] || KITS.mac.tunic, tunic2: shade(uni[1] || KITS.mac.tunic, -.25), helmet: modern ? 'helmet' : 'hair' });
+  const A = kitFrom(kitOf('a')?.parts, { ...KITS.per, ...(modern ? { shield: null, spear: 0, rifle: true, helmet: 'helmet', helmetCol: '#5d6b45' } : {}), modern, beard: !modern, skin: modern ? '#f7ebe0' : '#f3dcc3', tunic: uni[0] || KITS.per.tunic, tunic2: shade(uni[0] || KITS.per.tunic, -.25), helmet: modern ? 'helmet' : 'hair' }), B = kitFrom(kitOf('b')?.parts, { ...KITS.mac, ...(modern ? { shield: null, spear: 0, rifle: true, helmet: 'helmet', helmetCol: '#5b5f5a' } : {}), modern, beard: KITS.mac.beard && !modern, skin: modern ? '#f7ebe0' : KITS.mac.skin, tunic: uni[1] || KITS.mac.tunic, tunic2: shade(uni[1] || KITS.mac.tunic, -.25), helmet: modern ? 'helmet' : 'hair' });
   const count = side => units.filter(u => u.side === side).reduce((n, u) => n + (Number(u.count) || 0), 0);
   const moving = side => units.some(u => u.side === side && (u.keys || []).some(k => /advance|attack|charge|move|assault|march/.test(k.do || '')));
   const back = side => units.some(u => u.side === side && (u.keys || []).some(k => /retreat|flee|withdraw/.test(k.do || '')));
@@ -48,35 +48,51 @@ function sidesOf(sc, timeline) {
 }
 
 // Nơi chốn → nền cảnh.
-function landscape(S, sc, R) {
+// Truyện ở vùng nhiệt đới (Thái Bình Dương, Đông Nam Á): không nhà gỗ kiểu Nga, không bạch dương, không tuyết. Đọc tên nơi trong tựa, tên chương và lời đọc của cả truyện.
+const TROPIC = /okinawa|iwo ?jima|guadalcanal|saipan|peleliu|tarawa|tinian|guam|leyte|luzon|philippin|bataan|corregidor|burma|imphal|kohima|malaya|singapore|new guinea|kokoda|solomon|bougainville|midway|pearl harbor|hawaii|vietnam|viet nam|indochina|dien bien|khe sanh|ia drang|plei me|jungle|tropic|pacific/i;
+function tropicOf(t) { if (!t) return false; if (t.__tropic == null) { const caps = (t.scenes || []).flatMap(q => (q.captions || []).map(c => c.text || '')).join(' '); t.__tropic = TROPIC.test([t.title, ...(t.eras || []).map(e => e.title), caps].join(' ')) && !/snow|winter|blizzard|frozen|chosin/i.test(caps + (t.title || '')); } return t.__tropic; }
+function landscape(S, sc, R, tropic = false) {
   const { scene } = S, w = sc.war || {}, ter = sc.nativeStage?.terrain || {}, weather = String(w.weather || sc.weather || '');
-  const snowy = /snow|blizzard|winter/.test(weather) || (ter.snow || 0) > .3 || /snow|winter/.test(sc.place || '');
+  const snowy = !tropic && (/snow|blizzard|winter/.test(weather) || (ter.snow || 0) > .3 || /snow|winter/.test(sc.place || ''));
   const desert = /desert|sand|dune/.test((sc.place || '') + (w.terrain || '') + (ter.texture || ''));
   const place = String(sc.place || 'battlefield'), path = z => Math.sin(z * .05) * 2;
   const col = snowy ? '#f2f5f9' : desert ? '#e4cfa0' : /jungle|forest|hamlet|river|airfield/.test(place) ? '#9cbf6b' : '#c9b98f';
   const pathCol = snowy ? '#d9dde3' : desert ? '#d2b884' : '#bfa57a';
-  scene.add(ground({ snow: snowy, col, pathCol, path, seed: 3 + (sc.nativeStage?.seed || 0) }));
+  const river = /river|canal|bridge/.test(place) || /riverbank/.test(String(w.terrain || '')) || !!w.cross || /bridge/.test(String(w.demolish || '')), wz = -21, ww = 9;   // kênh nằm sau lưng nhân vật chính, làm phông cho các cú máy
+  const ease = k => k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k), channel = river ? (x, z) => -1.9 * (1 - ease((Math.abs(z - wz) - (ww / 2 - 1)) / 2)) : null;   // lòng kênh thấp hơn mặt đất
+  scene.add(ground({ snow: snowy, col, pathCol, path, seed: 3 + (sc.nativeStage?.seed || 0), height: channel }));
   const ridge = /ridge|pass|gorge|valley/.test(String(ter.landform || '') + JSON.stringify(ter.features || [])) || /mountain/.test(place);
-  if (ridge) { scene.add(cliffRange({ x0: -15, z0: -70, z1: 40, side: -1, seed: 3, h: 18, col: '#a59b8f' })); scene.add(cliffRange({ x0: 15, z0: -70, z1: 40, side: 1, seed: 7, h: 18, col: '#9d9387' })); }
+  if (ridge) { scene.add(cliffRange({ x0: -15, z0: -70, z1: 40, side: -1, seed: 3, h: 18, col: '#a59b8f', snowy })); scene.add(cliffRange({ x0: 15, z0: -70, z1: 40, side: 1, seed: 7, h: 18, col: '#9d9387', snowy })); }
   else if (/hills|rolling|ridge/.test(String(w.terrain || ''))) for (let i = 0; i < 7; i++) { const m = rock({ r: 14 + R() * 10, sy: .35, seed: 50 + i, col: snowy ? '#e9eef4' : '#9fb07a', snowUp: snowy ? .3 : 2, detail: 2 }); m.position.set(-80 + i * 27 + R() * 8, -6, -70 - R() * 30); scene.add(m); }
   // Phông xa: chỉ vẽ núi đá khi nơi đó thật có núi; còn lại là hàng thông nối nhau chạy ngang như tranh của phim mẫu.
   if (!(ridge || /mountain|hill|pass|valley|desert/.test(place + String(w.terrain || '')))) { for (let i = 0; i < 90; i++) { const x = -150 + i * 3.4 + R() * 1.5, z = -70 - R() * 14; const t = pine({ h: 6 + R() * 4, seed: 300 + i, snow: snowy, col: '#2f6a4d' }); dropOn(scene, t, x, z, -.3); scene.add(t); } }
   else for (const [x, z, s] of [[-40, -120, 3], [0, -135, 3.6], [40, -122, 3.2], [80, -100, 2.6], [-80, -105, 2.8]]) { const m = rock({ r: 10 * s, sy: 1.2, seed: x * 7 + z, col: desert ? '#c9a777' : '#8f8a9e', snowUp: snowy ? .45 : 2, detail: 2 }); m.position.set(x, -4, z); scene.add(m); }
   const trees = /forest|jungle|hamlet|river|warcamp/.test(place + JSON.stringify(w.cover || [])) ? 60 : desert ? 0 : 22;
-  const birchy = !/jungle|desert/.test(place) && (sc.year || 1941) >= 1900 ? .3 + R() * .25 : 0;   // trộn bạch dương với thông, tỉ lệ đổi theo cảnh
+  const birchy = !tropic && !/jungle|desert/.test(place) && (sc.year || 1941) >= 1900 ? .3 + R() * .25 : 0;   // trộn bạch dương với thông, tỉ lệ đổi theo cảnh
   for (let i = 0; i < trees; i++) { const side = i % 2 ? 1 : -1, x = side * (14 + R() * 50), z = -90 + R() * 130; const t = R() < birchy ? birch({ h: 6 + R() * 3, seed: i, snow: snowy }) : pine({ h: 4 + R() * 4, seed: i + 11, snow: snowy, col: /jungle/.test(place) ? '#2f7a3d' : '#2f6a4d' }); dropOn(scene, t, x, z, -.3); scene.add(t); }
   // Làng / trại: nhà gỗ, hàng rào, đống củi; chiến trường: hàng rào gãy, cột điện, ụ tuyết — mỗi cảnh đặt khác nhau.
-  if (!desert && !/jungle|airfield/.test(place)) { const nH = /warcamp|camp|village|hamlet|town/.test(place) ? 3 : 1;
+  if (!desert && !tropic && !/jungle|airfield/.test(place)) { const nH = /warcamp|camp|village|hamlet|town/.test(place) ? 3 : 1;
     for (let i = 0; i < nH; i++) { const side = (i + Math.floor(R() * 2)) % 2 ? 1 : -1, hx = side * (18 + R() * 14), hz = -30 - i * 12 - R() * 10; const hs = izba({ snow: snowy, w: 5 + R() * 2 }); dropOn(scene, hs, hx, hz); hs.rotation.y = (R() - .5) * .8; scene.add(hs); }
-    const fz = -12 - R() * 10; for (let i = 0; i < 9; i++) { if (R() < .2) continue; const px = (R() < .5 ? -1 : 1) * (10 + i * 2.4), post = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.3, .18), new THREE.MeshLambertMaterial({ color: '#6b4a33' })); dropOn(scene, post, px, fz + (R() - .5) * .6, .55); post.rotation.z = (R() - .5) * .25; scene.add(post);
+    const fz = -12 - R() * 10; for (let i = 0; i < 9; i++) { if (R() < .2 || river) continue; const px = (R() < .5 ? -1 : 1) * (10 + i * 2.4), post = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.3, .18), new THREE.MeshLambertMaterial({ color: '#6b4a33' })); dropOn(scene, post, px, fz + (R() - .5) * .6, .55); post.rotation.z = (R() - .5) * .25; scene.add(post);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(2.4, .12, .1), new THREE.MeshLambertMaterial({ color: '#7a5a3e' })); rail.position.set(px + 1.2, post.position.y + .3, post.position.z); rail.rotation.z = (R() - .5) * .2; scene.add(rail); }
     if (!/warcamp|camp/.test(place)) for (let i = 0; i < 7; i++) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.1, .13, 6, 6), new THREE.MeshLambertMaterial({ color: '#5a4636' })); dropOn(scene, pole, -60 + i * 18, -45 - R() * 4, 3); scene.add(pole); const bar = new THREE.Mesh(new THREE.BoxGeometry(1.4, .1, .1), new THREE.MeshLambertMaterial({ color: '#5a4636' })); bar.position.set(pole.position.x, pole.position.y + 2.6, pole.position.z); scene.add(bar); }
     if (snowy) for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshLambertMaterial({ color: '#f4f7fb' })); m.scale.set(2 + R() * 3, .5 + R() * .5, 1.5 + R() * 2); dropOn(scene, m, (R() - .5) * 70, -50 + R() * 40, -.3); scene.add(m); } }
 
+  // Bờ sông / kênh: dải nước chạy ngang khung và một cây cầu thép bắc qua (cảnh «river», «riverbank», qua sông, phá cầu).
+  if (river) {
+    const wat = new THREE.Mesh(new THREE.PlaneGeometry(400, ww), new THREE.MeshLambertMaterial({ color: snowy ? '#9fb6c6' : '#5f8fb0' })); wat.rotation.x = -Math.PI / 2; wat.position.set(0, -.55, wz); wat.receiveShadow = true; scene.add(wat);
+    for (const sd of [-1, 1]) { const bank = new THREE.Mesh(new THREE.BoxGeometry(400, .35, .7), new THREE.MeshLambertMaterial({ color: snowy ? '#cfd6de' : '#8a7a5c' })); bank.position.set(0, -.2, wz + sd * (ww / 2 + .1)); scene.add(bank); }
+    for (let i = 0; i < 14; i++) { const r = new THREE.Mesh(new THREE.PlaneGeometry(2 + R() * 3, .12), new THREE.MeshBasicMaterial({ color: '#d7e6ef', transparent: true, opacity: .7 })); r.rotation.x = -Math.PI / 2; r.position.set(-60 + R() * 120, -.52, wz + (R() - .5) * (ww - 2)); r.userData.noInk = true; scene.add(r); }
+    if (!/bridge/.test(String(w.demolish || '')) || true) { const B = new THREE.Group(), steel = new THREE.MeshLambertMaterial({ color: '#5d6266' }), deck = new THREE.MeshLambertMaterial({ color: '#7a7268' }), L2 = ww + 4;
+      const dk = new THREE.Mesh(new THREE.BoxGeometry(4.2, .4, L2), deck); dk.position.y = 1.0; B.add(dk);
+      for (const sd of [-1, 1]) { const g = new THREE.Mesh(new THREE.BoxGeometry(.3, 1.6, L2), steel); g.position.set(sd * 2.25, 1.9, 0); B.add(g); for (let k = 0; k < 7; k++) { const v = new THREE.Mesh(new THREE.BoxGeometry(.18, 1.6, .18), steel); v.position.set(sd * 2.25, 1.9, -L2 / 2 + .6 + k * (L2 - 1.2) / 6); v.rotation.x = k % 2 ? .5 : -.5; B.add(v); } }
+      for (const sd of [-1, 1]) { const pier = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.2, 1.2), new THREE.MeshLambertMaterial({ color: '#9a9184' })); pier.position.set(0, .5, sd * (ww / 2 + .2)); B.add(pier); }
+      B.traverse(q => { if (q.isMesh) q.castShadow = q.receiveShadow = true; }); B.position.set(4, 0, wz); scene.add(B); }
+  }
   if (/fortress|siege|wall|gate/.test(place + (w.battle || ''))) scene.add(wall({ x: 0, z: -18, w: ridge ? 32 : 44, h: 5.5, d: 3, seed: 21, snowTop: snowy }));
   if (/warcamp|camp/.test(place)) for (let i = 0; i < 6; i++) { const tent = new THREE.Mesh(new THREE.ConeGeometry(2.2, 2.6, 4), new THREE.MeshLambertMaterial({ color: '#d9c9a3', flatShading: true })); tent.castShadow = true; dropOn(scene, tent, (i % 2 ? 1 : -1) * (13 + (i >> 1) * 4 + R() * 2), -4 - (i >> 1) * 7, 1.3); tent.rotation.y = .78; scene.add(tent); }
   if (snowy || /rain/.test(weather)) scene.add(S.snow = snowfall(snowy ? 1600 : 2200, 80));
-  return { snowy, desert, ridge, path, wall: /fortress|siege/.test(place + (w.battle || '')) };
+  return { snowy, desert, ridge, path, river, wall: /fortress|siege/.test(place + (w.battle || '')) };
 }
 
 // Máy bay theo thời kỳ: sau 1950 là phản lực mũi nhọn, 1930–1950 là tiêm kích cánh quạt mũi nhọn; dấu hiệu là vòng tròn màu của phe (không vẽ cờ thật).
@@ -87,6 +103,7 @@ export function aircraft(sc, timeline, side, o = {}) {
   o = { nation: (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', ...o };
   const yr = sc.nativeStage?.period?.year || (/ww2/.test(String(timeline?.era || '')) ? 1942 : /modern|cold|vietnam|korea/.test(String(timeline?.era || '')) ? 1967 : 1940);
   if (yr >= 1950) return jet({ mark: MARK[side] || MARK.a, col: '#f3f1ec', ...o });
+  if (o.glider && yr >= 1939 && yr < 1950) return glider(o);   // tàu lượn chở quân: không động cơ
   if (o.dive && yr >= 1936 && yr < 1950 && (o.nation === 'de' || !o.nation)) return ju87(o);   // Stuka thật: cánh gãy ngược, càng ốp, buồng kính dài
   if (yr >= 1930) return fighter({ mark: MARK[side] || MARK.a, col: side === 'b' ? '#7b8279' : '#6f7d55', ...o });
   return plane({ col: '#a7a58b' });
@@ -141,22 +158,25 @@ function banner(scene, x, z, col) {
 export function buildAuto(S, timeline) {
   const sc = S.sc, R = rng((sc.nativeStage?.seed || 7) + Math.round(sc.t0 * 10)), w = sc.war || {}, SD = sidesOf(sc, timeline), { a, b } = SD;
   const snowyIn = /snow|blizzard|winter/.test(String(sc.war?.weather || '')) || (sc.nativeStage?.terrain?.snow || 0) > .3;
-  const L = sc.view === 'inside' ? (interior(S.scene, { snowy: snowyIn, sleeve: SD.a.tunic }), { indoor: true, inside: true }) : /warroom|tent|office|bunker|hq/.test(sc.place || '') ? warroom(S) : /airfield|airbase|airport|runway|sân bay/.test(sc.place || '') ? airfield(S, sc, R, timeline) : landscape(S, sc, R); S.indoor = !!L.indoor;
+  const L = sc.view === 'inside' ? (interior(S.scene, { snowy: snowyIn, sleeve: SD.a.tunic }), { indoor: true, inside: true }) : /warroom|tent|office|bunker|hq|museum|home|classroom|library|clinic|kitchen|bedroom|cafe/.test(sc.place || '') ? warroom(S) : /airfield|airbase|airport|runway|sân bay/.test(sc.place || '') ? airfield(S, sc, R, timeline) : landscape(S, sc, R, tropicOf(timeline)); S.indoor = !!L.indoor;
   const { scene } = S, crowd = [], dur = Math.max(.5, sc.t1 - sc.t0), anim = [];
+  const peace = !sc.war && !/battle|trench|ruins|fortress|camp|jungle|sea|landing|desert|snow|river|mountain|sky|airfield/.test(String(sc.place || ''));   // hậu phương (công viên, phố, nhà…): không thêm đám lính, không tiếng súng
   const action = String(w.action || ''), many = /many|lots|huge|army/.test(w.troops || '') ? 1 : /few|some/.test(w.troops || '') ? .45 : .25;
   const quiet = /quiet|wait|rest|camp/.test(action + (w.battle || '')) || /evening|night/.test(sc.tod || ''), fight = /attack|assault|charge|defend|siege|fight|hold/.test(action + (w.battle || ''));
   const walkB = SD.nA || SD.nB ? SD.moveB : /march|advance|attack|assault|charge/.test(action + (w.battle || ''));
+  const combat = !peace && (fight || walkB || SD.moveA || (SD.nA > 0 && SD.nB > 0) || /advance|attack|assault|charge|raid|ambush|fire|shell|bomb|tank/.test(action + (w.battle || '') + JSON.stringify(sc.nativeStage?.battle?.units || []))) && !/rest|camp/.test(action);   // đang đánh (kể cả ban đêm): không cười, không ngồi, mắt nhìn về phía địch chứ không nhìn ống kính
+  const eyeC = () => combat ? [4 + R() * 2.5, (R() - .5) * 2] : undefined;
   const kitSide = s => (s === 'b' ? b : a);
   const add = (ac, arr = crowd) => { scene.add(ac); arr.push(ac); return ac; };
   // Phe a giữ chỗ phía xa (trên tường nếu có), phe b là khối chính ở giữa khung, đi lên khi được lệnh tiến.
-  if (!L.indoor && !L.airfield) {
+  if (!L.indoor && !L.airfield && !peace) {
     const known = SD.nA || SD.nB, nA = Math.min(26, known ? SD.nA : Math.round(6 + 16 * many)), nB = Math.min(30, known ? SD.nB : Math.round(8 + 20 * many));
     for (let i = 0; i < nA; i++) { const onWall = L.wall && i < 12, x = onWall ? -13 + (i % 12) * 2.4 : (R() - .5) * 26, z = onWall ? -18.9 : -24 - R() * 8;
-      const ac = chibi({ kitDef: a, face: ['grim', 'shout', 'angry', 'calm', 'smile'][i % 5], pose: fight ? ['throw', 'stand', 'guard', 'point', 'aim', 'cheer'][i % 6] : ['stand', 'point', 'stand', 'sit'][i % 4], phase: R() * 3, tilt: (R() - .5) * .25, h: 1.55 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
+      const ac = chibi({ kitDef: a, face: (combat ? ['grim', 'shout', 'angry', 'grim', 'worry'] : ['grim', 'shout', 'angry', 'calm', 'smile'])[i % 5], eye: eyeC(), pose: fight ? ['throw', 'stand', 'guard', 'point', 'aim', 'cheer'][i % 6] : ['stand', 'point', 'stand', 'sit'][i % 4], phase: R() * 3, tilt: (R() - .5) * .25, h: 1.55 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
       if (onWall) ac.position.set(x, 6.7, z); else dropOn(scene, ac, x, z); add(ac); }
     for (let i = 0; i < nB; i++) { const r = Math.floor(i / 5), c = i % 5, z = 2 + r * 2.3 + R() * .6, dx = -4 + c * 2 + (r % 2) * .7 + (R() - .5) * .6;
-      const pose = walkB ? (/charge|assault/.test(action) ? 'run' : 'walk') : /retreat/.test(action) ? 'run' : quiet ? ['stand', 'sit', 'point', 'stand', 'cheer'][i % 5] : ['stand', 'guard', 'aim', 'point'][i % 4];
-      const ac = chibi({ kitDef: b, face: ['worry', 'calm', 'scared', 'grim', 'angry', 'smile'][(r * 4 + c * 3) % 6], pose, look: R() < .5 ? 1 : -1, phase: R() * 3, tilt: (R() - .5) * .3, h: 1.6 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
+      const pose = walkB ? (/charge|assault/.test(action) ? 'run' : 'walk') : /retreat/.test(action) ? 'run' : quiet && !combat ? ['stand', 'sit', 'point', 'stand', 'cheer'][i % 5] : ['stand', 'guard', 'aim', 'point'][i % 4];
+      const ac = chibi({ kitDef: b, face: (combat ? ['worry', 'grim', 'scared', 'grim', 'angry', 'shout'] : ['worry', 'calm', 'scared', 'grim', 'angry', 'smile'])[(r * 4 + c * 3) % 6], eye: eyeC(), pose, look: R() < .5 ? 1 : -1, phase: R() * 3, tilt: (R() - .5) * .3, h: 1.6 + R() * .25, mus: R() < .3, musCol: R() < .5 ? '#3a2a20' : '#6b4a2c' });
       ac.userData.z0 = z; ac.userData.dx = dx; dropOn(scene, ac, L.path(z) + dx, z); add(ac); }
   }
   // Người có tên: đứng thành nhóm cùng phe, quay vào nhau khi có hai người, có lính đi kèm và đồ vật quanh (lửa trại khi nghỉ, cờ, thùng).
@@ -167,18 +187,18 @@ export function buildAuto(S, timeline) {
     const list = groups[side]; if (!list.length) continue;
     const [gx, gz] = spots[side], kitS = kitSide(side);
     list.forEach((x, i) => {
-      const kit = { ...kitS, skin: SKIN[x.skin] || kitS.skin, beard: /beard/.test(x.facial || '') || kitS.beard, cape: !kitS.modern && /officer|general|king|leader|commander/.test(x.role || '') ? '#3d2a68' : null, strap: kitS.strap || (kitS.modern && /officer|sergeant|commander|leader|captain|lieutenant/.test(x.role || '')) };
+      const kit = { ...kitS, skin: SKIN[x.skin] || kitS.skin, beard: /beard/.test(x.facial || '') || kitS.beard, cape: !kitS.modern && /officer|general|king|leader|commander/.test(x.role || '') ? '#3d2a68' : null, strap: kitS.strap || (kitS.modern && /officer|sergeant|commander|leader|captain|lieutenant/.test(x.role || '')), ...(/medic|nurse|corpsman|doctor/.test(x.role || '') ? { rifle: false, spear: 0, shield: null, medic: true } : {}) };   // quân y không cầm vũ khí
       const keys = (x.keys || x.beats || []).map(k => ({ f: k.f ?? (k.s != null ? k.s / Math.max(1, dur) : 0), pose: poseOf(k.pose), face: faceOf(k.face), look: k.look }));
       const ac = chibi({ kitDef: kit, pose: keys[0]?.pose || 'stand', face: keys[0]?.face || 'calm', h: 1.95, phase: i * 1.3, mus: /mustache|moustache/.test(String(x.facial || '') + (x.look || '')) || (!x.facial && (x.id || '').length % 3 === 1) });
       const off = list.length > 1 ? (i - (list.length - 1) / 2) * 1.7 : 0;
       if (L.indoor) ac.position.set(gx + off, 0, gz); else dropOn(scene, ac, gx + off, gz + (i % 2) * .4);
       ac.userData.keys = keys; ac.userData.o.look = list.length > 1 ? (i === 0 ? 1 : -1) : (gx < 0 ? 1 : -1); ac.userData.id = x.id; ac.userData.side = side; scene.add(ac); leads.push(ac);
     });
-    if (!L.indoor) {
+    if (!L.indoor && !peace) {
       for (let k = 0; k < 5; k++) { const ang = (k / 5) * Math.PI * 2 + R(), rr = 2.6 + R() * 2.2, cx = gx + Math.cos(ang) * rr, cz = gz - Math.abs(Math.sin(ang)) * rr - .5;
-        const ac = chibi({ kitDef: kitS, face: ['calm', 'worry', 'grim', 'smile', 'scared'][k], pose: quiet ? ['sit', 'stand', 'sit', 'point', 'stand'][k] : ['stand', 'point', 'guard', 'stand', 'aim'][k], look: cx < gx ? 1 : -1, phase: R() * 3, mus: R() < .35, h: 1.6 + R() * .2 });
+        const ac = chibi({ kitDef: kitS, face: (combat ? ['grim', 'worry', 'grim', 'shout', 'scared'] : ['calm', 'worry', 'grim', 'smile', 'scared'])[k], eye: eyeC(), pose: quiet && !combat ? ['sit', 'stand', 'sit', 'point', 'stand'][k] : ['stand', 'point', 'guard', 'stand', 'aim'][k], look: cx < gx ? 1 : -1, phase: R() * 3, mus: R() < .35, h: 1.6 + R() * .2 });
         dropOn(scene, ac, cx, cz); add(ac); }
-      if (quiet && !L.wall) anim.push(campfire(scene, gx + (gx < 0 ? 2.4 : -2.4), gz - 2.8, R));
+      if (quiet && !L.wall && !L.river && (/camp|snow/.test(String(sc.place || '')) || /rest/.test(action))) anim.push(campfire(scene, gx + (gx < 0 ? 2.4 : -2.4), gz - 2.8, R));
       anim.push(banner(scene, gx + (gx < 0 ? -2.6 : 2.6), gz - 2.4, kitS.tunic));
       for (let k = 0; k < 2; k++) crate(scene, gx + (R() - .5) * 5, gz - 2 - R() * 2, R);
     }
@@ -188,23 +208,28 @@ export function buildAuto(S, timeline) {
   if (!L.indoor) {
     const units = sc.nativeStage?.battle?.units || [], vlist = [];
     for (const u of units) { const k = String(u.kind || ''); if (/tank|halftrack|assault|spg/.test(k)) vlist.push(['tank', u.side, Math.min(5, Number(u.count) || 2)]); else if (/truck|jeep/.test(k)) vlist.push(['truck', u.side, Math.min(4, Number(u.count) || 2)]); else if (/plane|aircraft|fighter|bomber/.test(k)) vlist.push(['plane', u.side, Math.min(4, Number(u.count) || 2)]); }
-    if (!vlist.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
+    if (!vlist.length && !units.length) for (const v of (w.vehicles || [])) vlist.push([/plane|air/.test(v) ? 'plane' : /truck|jeep/.test(v) ? 'truck' : 'tank', 'b', 2]);
     let lane = 0;
     for (const [kind, side, n] of vlist) { const kit = kitSide(side), col = kit.helmet === 'helmet' && kit.helmetCol ? kit.helmetCol : kit.tunic;
-      for (let i = 0; i < n; i++) { const nat = (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', v = kind === 'tank' ? tank({ col: TANK_COL[nat] || col, nation: nat }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5) + (i % 2 ? 4.2 : -1.2) + (R() - .5) * 1.6, z = (side === 'b' ? 0 : -24) + i * 9.5 + (R() - .5) * 2.4;
+      for (let i = 0; i < n; i++) { const nat = (timeline?.sides || [])[side === 'b' ? 1 : 0]?.id || '', v = kind === 'tank' ? tank({ col: TANK_COL[nat] || col, nation: nat }) : kind === 'truck' ? truck({ col }) : aircraft(sc, timeline, side, { gear: false, bombs: /bomb/.test(JSON.stringify(units)), dive: units.some(u => u.side === side && /stuka|dive|ju.?87|sbd|dauntless|val\b/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))), glider: units.some(u => u.side === side && /glider|horsa|hamilcar|waco|gotha/i.test(String(u.id || '') + ' ' + String(u.kind || '') + ' ' + String(u.type || ''))) }); const x = (lane % 2 ? 1 : -1) * (6.5 + (lane >> 1) * 4.5) + (i % 2 ? 4.2 : -1.2) + (R() - .5) * 1.6, z = (side === 'b' ? 0 : -24) + i * 9.5 + (R() - .5) * 2.4;
         if (kind === 'plane') { v.position.set((i - (n - 1) / 2) * 13, 17 + i * 2.5, 48 + i * 10); /* đội hình bậc thang, cánh không chạm nhau */ v.rotation.y = Math.PI; v.userData.fly = -11; v.userData.side = side; v.userData.i = i; v.scale.setScalar(1.15); } else { dropOn(scene, v, x, z); v.rotation.y = Math.PI + (R() - .5) * .35; v.userData.side = side; v.userData.drive = (side === 'b' ? walkB : SD.moveA) ? -1.1 : 0; }
         if (kind !== 'plane') { const bl = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({ color: '#3a3833', transparent: true, opacity: .28, depthWrite: false })); bl.rotation.x = -Math.PI / 2; bl.scale.set(kind === 'tank' ? 2.3 : 1.6, kind === 'tank' ? 4 : 3, 1); bl.position.y = .05; bl.userData.noInk = true; v.add(bl); }   // bóng tiếp đất dưới xe
         v.userData.z0 = v.position.z; scene.add(v); vehicles.push(v); }
       lane++; }
   }
-  for (const v of vehicles) if (!v.userData.fly) (scene.userData.near ||= []).push([v, 4.2]);   // xe khác đứng sát máy quay thì bỏ khỏi khung
+  for (const v of vehicles) if (!v.userData.fly) (scene.userData.near ||= []).push([v, 4.2]);
+  for (const c of crowd) (scene.userData.near ||= []).push([c, 2.6]);   // lính phụ chạy sát ống kính thì bỏ khỏi khung, không để mép khung cắt ngang người   // xe khác đứng sát máy quay thì bỏ khỏi khung
   // Không cho người đứng lọt vào xe: ai ở trong khung xe (rộng 3,6 × dài 7,4, theo hướng xe) thì đẩy ra ngoài hông xe gần nhất.
   { const people = []; scene.traverse(q => { if (q.userData && q.userData.cv && !(q.parent && q.parent.userData && q.parent.userData.turret) && q.parent === scene) people.push(q); });
     for (const v of vehicles) { if (v.userData.fly || v.visible === false) continue; const ca = Math.cos(v.rotation.y), sa = Math.sin(v.rotation.y), hw = v.userData.turret ? 2.3 : 1.7, hl = v.userData.turret ? 4.1 : 3.4;
       for (const ac of people) { const dx = ac.position.x - v.position.x, dz = ac.position.z - v.position.z, lx = dx * ca - dz * sa, lz = dx * sa + dz * ca; if (Math.abs(lx) < hw + .6 && Math.abs(lz) < hl + .6) {
         const nx = (lx < 0 ? -1 : 1) * (hw + 1.1), wx = nx * ca + lz * sa, wz = -nx * sa + lz * ca; const ox = ac.position.x; dropOn(scene, ac, v.position.x + wx, v.position.z + wz); if (ac.userData.dx != null) ac.userData.dx += ac.position.x - ox; if (ac.userData.z0 != null) ac.userData.z0 = ac.position.z; } } } }
+  // Kênh / sông: không ai đứng trên mặt nước; ai lọt vào lòng kênh (trừ trên cầu) thì đưa lên bờ gần nhất.
+  if (L.river) { const items = []; scene.traverse(q => { if (q.parent === scene && ((q.userData && q.userData.cv) || (vehicles.includes(q) && !q.userData.fly))) items.push(q); });
+    for (const ac of items) { const onBridge = Math.abs(ac.position.x - 4) < 2.0 && !vehicles.includes(ac), dz = ac.position.z - (-21); if (!onBridge && Math.abs(dz) < 6.2) { const ox = ac.position.x, nz = -21 + (dz < 0 ? -1 : 1) * (6.6 + (Math.abs(Math.sin(ac.position.x * 12.9898)) % 1) * 1.5); dropOn(scene, ac, ac.position.x, nz); if (ac.userData.z0 != null) ac.userData.z0 = ac.position.z; if (ac.userData.dx != null) ac.userData.dx += ac.position.x - ox; } } }
   // Máy bay trên đầu: bóng trên mặt đất; kịch bản nói ném bom / bắn phá thì bom rơi, đạn quét, nổ tung đất quanh phe bị đánh (không trúng người).
   const planes = vehicles.filter(v => v.userData.fly), airWhat = JSON.stringify(sc.nativeStage?.battle?.units || []) + ' ' + (w.battle || '') + ' ' + action + ' ' + (sc.fx || '');
+  if (planes.length && planes.length === vehicles.length && !/bomb|air|raid|strafe|gun|attack/.test(airWhat)) for (const p of planes) p.userData.fly = -Math.min(11, 85 / Math.max(1, dur));   // chỉ bay qua (không ném bom): bay chậm hơn để cả cảnh đội hình vẫn ở trên vùng đất có cảnh, không bay ra mép thế giới
   for (const p of planes) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .16, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.visible = false; scene.add(sh); p.userData.shadow = sh;
     const foes = vehicles.filter(v => !v.userData.fly && v.userData.side && v.userData.side !== p.userData.side), fc = foes.length ? foes.reduce((m, v) => m.add(v.position), new THREE.Vector3()).multiplyScalar(1 / foes.length) : null;
     const target = fc ? { x: fc.x, z: fc.z } : p.userData.side === 'b' ? { x: 0, z: -24 } : { x: 0, z: 10 };
@@ -223,7 +248,7 @@ export function buildAuto(S, timeline) {
   // Lửa đầu nòng (sprite vàng, không viền mực) dùng chung cho pháo xe tăng và súng trường.
   const flashMat = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'); c.translate(64, 64); c.fillStyle = '#ffd36b'; c.strokeStyle = '#2a2420'; c.lineWidth = 5; c.beginPath(); for (let i = 0; i < 16; i++) { const r = i % 2 ? 22 : 58, a = i * Math.PI / 8; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff6d8'; c.beginPath(); c.arc(0, 0, 16, 0, 7); c.fill(); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return new THREE.SpriteMaterial({ map: t, depthWrite: false }); })();
   const sounds2 = [], RF = rng(911 + Math.round(dur * 37) + crowd.length);
-  const battleish = !L.indoor && !L.airfield && !quiet && sc.view !== 'cutaway';
+  const battleish = !L.indoor && !L.airfield && !peace && !quiet && sc.view !== 'cutaway';
   // Xe tăng bắn pháo: lửa đầu nòng, nòng giật lùi, khói nhỏ, đạn nổ ở xa phía trước, tiếng pháo thật.
   if (battleish) for (const v of vehicles.filter(q => q.userData.turret && !q.userData.fly && q.visible !== false).slice(0, 3)) {
     const tur = v.userData.turret, fl = new THREE.Sprite(flashMat.clone()); fl.scale.setScalar(2.2); fl.visible = false; scene.add(fl);
@@ -245,7 +270,8 @@ export function buildAuto(S, timeline) {
   if (!L.indoor) { const walkers = crowd.filter(ac => /walk|run/.test(ac.userData.o && ac.userData.o.pose || '')); if (walkers.length) { const run = walkers.some(ac => ac.userData.o.pose === 'run'); for (let t = .2; t < dur; t += run ? .32 : .5) sounds2.push({ kind: 'steps', t, pan: (RF() - .5) * .6, gain: Math.min(1.2, .5 + walkers.length * .04) }); if (run) for (let t = .6 + RF(); t < dur - .5; t += 3 + RF() * 3) sounds2.push({ kind: 'shout', t, pan: (RF() - .5), gain: 1 }); } }
   // Tiếng nền của cảnh (bản thu thật trong Muse): máy bay bay qua, động cơ xe tăng; trong khoang lái thì động cơ to, gần.
   { const snd = [], ground = vehicles.filter(v => !v.userData.fly && v.visible !== false), Rs = rng(7331 + Math.round(dur * 100) + (sc.place || '').length);
-    if (planes.length) { const pass = Math.max(.5, Math.min(dur, (planes[0].position.z + 20) / 11)); snd.push({ kind: 'plane', t: 0, seconds: Math.min(dur, pass + 1.8), pan: 0, gain: 1.6 + .15 * Math.min(3, planes.length) }); }
+    if (planes.length && planes.every(p => p.userData.glider)) snd.push({ kind: 'warbed', t: 0, seconds: dur, pan: 0, gain: .5 });   // tàu lượn: chỉ tiếng gió, không tiếng máy
+    else if (planes.length) { const pass = Math.max(.5, Math.min(dur, (planes[0].position.z + 20) / 11)); snd.push({ kind: 'plane', t: 0, seconds: Math.min(dur, pass + 1.8), pan: 0, gain: 1.6 + .15 * Math.min(3, planes.length) }); }
     if (ground.length) snd.push({ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: ground.some(v => v.userData.drive) ? 1.0 : .25 });
     if (ground.some(v => v.userData.drive)) snd.push({ kind: 'tracks', t: 0, seconds: dur, pan: 0, gain: .9 });   // tiếng xích khi xe chạy
     const divers = /stuka|dive|ju.?87|dauntless|sbd/i.test(JSON.stringify(sc.nativeStage?.battle?.units || [])) ? planes : [];   // máy bay bổ nhào: tiếng rít trước lúc thả bom
@@ -254,7 +280,7 @@ export function buildAuto(S, timeline) {
     if (L.airfield && !planes.length) snd.push({ kind: 'plane', t: 0, seconds: dur, pan: .3, gain: .5 });
     if (!L.indoor) snd.push({ kind: 'warbed', t: 0, seconds: dur, pan: 0, gain: 1.0 });
     // Súng xa nổ lẻ tẻ ở trận / trại tiền tuyến (không phải phòng họp, sân bay yên)
-    if (!L.indoor && !L.airfield) for (let t = .8 + Rs() * 1.5; t < dur - .4; t += 1.8 + Rs() * 2.6) snd.push({ kind: Rs() < .3 ? 'mg' : 'rifle', t, pan: (Rs() - .5) * 1.6, gain: .29 });   // < .3: bản thu tiếng súng ở xa
+    if (!L.indoor && !L.airfield && !peace) for (let t = .8 + Rs() * 1.5; t < dur - .4; t += 1.8 + Rs() * 2.6) snd.push({ kind: Rs() < .3 ? 'mg' : 'rifle', t, pan: (Rs() - .5) * 1.6, gain: .29 });   // < .3: bản thu tiếng súng ở xa
     // Sau khi bom nổ: lửa cháy tiếp đến hết cảnh
     const big = (S.scene.userData.sounds || []).filter(e => e.kind === 'boom'), firstBoom = big.length ? Math.min(...big.map(e => e.t)) : null;
     if (firstBoom != null && firstBoom < dur - 1) snd.push({ kind: 'fire', t: firstBoom + .4, seconds: dur - firstBoom - .4, pan: 0, gain: 1.4 });
@@ -265,7 +291,7 @@ export function buildAuto(S, timeline) {
     for (const ac of crowd) { const p = ac.userData.o && ac.userData.o.pose; if ((p === 'walk' || p === 'run') && ac.userData.z0 != null) { const v = p === 'run' ? 2.2 : .8; ac.position.z = ac.userData.z0 - T * v; ac.position.x = L.path(ac.position.z) + ac.userData.dx; } }
     for (const v of vehicles) { if (v.userData.drive) v.position.z = v.userData.z0 + v.userData.drive * T; if (v.userData.fly) { v.position.z = v.userData.z0 + v.userData.fly * T; if (v.userData.prop) v.userData.prop.rotation.z = T * 40; } }
     for (const g of anim) g.userData.flick && g.userData.flick(T);
-    for (const ac of leads) { const f = T / dur, ks = ac.userData.keys; let k = ks[0]; for (const q of ks) if (q.f <= f + 1e-6) k = q; if (k) { ac.userData.o.pose = k.pose; ac.userData.o.face = k.face; if (k.look === 'left') ac.userData.o.look = -1; else if (k.look === 'right') ac.userData.o.look = 1; else if (k.look) { const o = leads.find(q => q.userData.id === k.look); if (o) ac.userData.o.look = o.position.x > ac.position.x ? 1 : -1; } } }
+    for (const ac of leads) { const f = T / dur, ks = ac.userData.keys; let k = ks[0]; for (const q of ks) if (q.f <= f + 1e-6) k = q; if (k) { ac.userData.o.pose = k.pose; ac.userData.o.face = combat && (k.face === 'smile' || k.face === 'calm') && k.pose !== 'cheer' ? 'grim' : k.face; if (combat && !ac.userData.o.eye) ac.userData.o.eye = [3.5, 0]; if (k.look === 'left') ac.userData.o.look = -1; else if (k.look === 'right') ac.userData.o.look = 1; else if (k.look) { const o = leads.find(q => q.userData.id === k.look); if (o) ac.userData.o.look = o.position.x > ac.position.x ? 1 : -1; } } }
 
     // Hai người cùng nhóm thì nói qua lại (miệng mấp máy, tay ra hiệu), người nghe gật / nhìn; thỉnh thoảng đưa tay về phía nhau.
     // Miệng chỉ mấp máy khi đang có lời đọc (theo giờ câu của phụ đề / giọng); lúc ngắt câu thì ngậm lại.
@@ -280,7 +306,8 @@ export function buildAuto(S, timeline) {
   S.leads = leads; S.kitA = a; S.kitB = b;
   S.kitOf = id => { const x = (sc.actors || []).find(q => q.id === id); return x ? kitSide(x.side) : a; };
   const idx = (timeline?.scenes || []).indexOf(sc), prev = idx > 0 ? timeline.scenes[idx - 1] : null;
-  S.shots = shotsFor(sc, L, leads, R, { walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
+  scene.userData.figs = [...leads, ...crowd]; scene.userData.gveh = vehicles.filter(v => !v.userData.fly);   // người to bị mép khung cắt (đầu nhô lên từ mép dưới, mặt nửa ở mép bên) thì bỏ khỏi cú máy đó
+  S.shots = shotsFor(sc, L, leads, R, { people: [...leads, ...crowd], walkers: crowd.filter(q => /walk|run/.test(q.userData.o?.pose || '')), far: crowd.filter(q => q.position.z < -15), walking: walkB && crowd.length > 0, vehicles, wallSide: L.wall, opener: !prev || prev.place !== sc.place || R() < .3 });
   if (L.inside) S.sounds = [{ kind: 'engine', t: 0, seconds: dur, pan: 0, gain: 2 }, { kind: 'tracks', t: 0, seconds: dur, pan: 0, gain: 1.2 }];
   if (L.inside) {   // khoang lái: góc nhìn người lái, cận khe nhìn, cận đồng hồ, cận tay kéo cần — đổi góc mỗi ~2 giây như phim mẫu
     const A = [
@@ -317,7 +344,7 @@ export function buildAuto(S, timeline) {
 function shotsFor(sc, L, leads, R, ctx) {
   const dur = Math.max(.5, sc.t1 - sc.t0), n = Math.max(2, Math.min(8, Math.round(dur / 2.3))), out = [], V = (x, y, z) => [x, y, z], sky = ctx.vehicles.filter(v => v.userData.fly);
   const kinds = sky.length ? ['sky', 'chase', ...(ctx.vehicles.some(q => !q.userData.fly) ? ['vehicle'] : [])] : [ctx.opener ? 'wide' : 'group'];
-  const pool = sky.length ? ['sky', 'chase', ...(ctx.vehicles.some(q => !q.userData.fly) ? ['vehicle', 'vehicle'] : []), ...(leads.length ? ['group', 'close', 'low'] : ['track', 'wide'])] : !leads.length ? ['wide', ...(ctx.walking ? ['track', 'track'] : []), 'enemy', ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])] : L.indoor ? ['group', 'close', 'ots', 'close', ...(leads.length > 1 ? ['two', 'two'] : [])] : ['group', 'close', 'close', 'close', ...(leads.length > 1 ? ['two', 'two', 'two', 'ots'] : ['group']), 'low', ...(ctx.walking ? ['track'] : []), ...(ctx.wallSide ? ['enemy'] : []), ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])];
+  const pool = sky.length ? ['sky', 'chase', ...(ctx.vehicles.some(q => !q.userData.fly) ? ['vehicle', 'vehicle'] : []), ...(leads.length ? ['group', 'close', 'low'] : ctx.walking ? ['track', 'chase'] : ['chase', 'sky'])]   /* cảnh trên trời không có ai dưới đất: máy luôn thấy đội hình bay, không quay mặt đất trống */ : !leads.length ? ['wide', ...(ctx.walking ? ['track', 'track'] : []), 'enemy', ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])] : L.indoor ? ['group', 'close', 'ots', 'close', ...(leads.length > 1 ? ['two', 'two'] : [])] : ['group', 'close', 'close', 'close', ...(leads.length > 1 ? ['two', 'two', 'two', 'ots'] : ['group']), 'low', ...(ctx.walking ? ['track'] : []), ...(ctx.wallSide ? ['enemy'] : []), ...(ctx.vehicles.length ? ['vehicle', 'vehicle'] : [])];
   let last = kinds[kinds.length - 1]; for (let i = kinds.length; i < n; i++) { let k; do { k = pool[Math.floor(R() * pool.length)]; } while (k === last && pool.length > 1); kinds.push(k); last = k; }
   if (L.indoor) kinds[0] = 'group';
   if (sky.length && ctx.vehicles.some(q => !q.userData.fly)) kinds[kinds.length - 1] = 'vehicle';   // cảnh không kích kết bằng xe tăng đang bị đánh, không bỏ trống khung
@@ -326,30 +353,52 @@ function shotsFor(sc, L, leads, R, ctx) {
   for (let i = 1; i < n; i++) { const want = i / n, near = capF.reduce((b, x) => Math.abs(x - want) < Math.abs(b - want) ? x : b, want); edges.push(Math.abs(near - want) < .12 && near > edges[edges.length - 1] + .08 ? near : want); }
   edges.push(1);
   kinds.forEach((kind, i) => {
-    const who = leads.length ? leads[Math.floor(R() * leads.length)] : null, t = who ? who.position.clone() : new THREE.Vector3(0, 0, 10), s = R() < .5 ? -1 : 1, h = t.y;
+    if (kind === 'enemy' && !ctx.wallSide && !(ctx.far || []).length) kind = 'wide';   // không có ai ở phía kia thì không quay khoảng đất trống
+    if ((kind === 'two' || kind === 'ots') && leads.length > 1 && leads[0].position.distanceTo(leads[1].position) > 6) kind = 'close';   // hai người đứng xa nhau: cú máy giữa hai người chỉ thấy đất trống   // không có ai ở phía kia thì không quay khoảng đất trống
+    const who = leads.length ? leads[Math.floor(R() * leads.length)] : null, t = who ? who.position.clone() : new THREE.Vector3(0, 0, 10), h = t.y - (who && who.userData.o.pose === 'sit' ? .6 : 0);   // người đang ngồi: hạ máy theo, không để đầu tụt xuống mép dưới khung
+    // xe đứng sát máy quay hoặc chắn giữa máy và người được quay thì quay từ phía bên kia (không để thân xe che kín khung)
+    const gnd = ctx.vehicles.filter(q => !q.userData.fly), blocked = (cx, cz) => gnd.some(v => { const px = v.position.x - cx, pz = v.position.z - cz, dx = t.x - cx, dz = t.z - cz, L2 = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)); return Math.hypot(px, pz) < 6 || Math.hypot(px - k * dx, pz - k * dz) < 3; });
+    let s = R() < .5 ? -1 : 1, flipC = 1; if (who && gnd.length && /group|low|close/.test(kind)) { const off = kind === 'group' ? [4.4, 6.8] : kind === 'low' ? [2, 4.2] : [1.1, 3.3], lk0 = who.userData.o.look || 1; if (kind === 'close') { if (blocked(t.x + lk0 * off[0], t.z + off[1]) && !blocked(t.x - lk0 * off[0], t.z + off[1])) flipC = -1; } else if (blocked(t.x + s * off[0], t.z + off[1])) s = -s; }
     let p0, p1, l0, l1, fov = 36, dof = 0, focus = null;
     if (kind === 'wide' && leads.length && !L.indoor) { const c = leads.reduce((m, q) => m.add(q.position), new THREE.Vector3()).multiplyScalar(1 / leads.length), sx = (R() - .5) * 6; p0 = V(c.x + sx, c.y + 4.2, c.z + 12); p1 = V(c.x + sx * .7, c.y + 3.6, c.z + 10); l0 = V(c.x, c.y + 1, c.z - 2); l1 = V(c.x, c.y + 1, c.z - 2); fov = 40; }
     else if (kind === 'wide') { const lz = L.indoor ? 0 : ctx.wallSide ? -8 : 2, sx = (R() - .5) * 10; p0 = V(sx, L.indoor ? 3.2 : (leads.length ? 5.2 : 7.5), lz + (L.indoor ? 6.5 : leads.length ? 15 : 24)); p1 = V(sx * .6, L.indoor ? 2.9 : (leads.length ? 4.6 : 6.5), lz + (L.indoor ? 5.8 : leads.length ? 12 : 19)); l0 = V(0, 1.5, lz - 2); l1 = V(0, 2, lz - 4); }
     else if (kind === 'group' && who) { const k = L.indoor ? .55 : 1; p0 = V(t.x + s * 4.4 * k, h + 2.3 * k + .4, t.z + 6.8 * k); p1 = V(t.x + s * 3.8 * k, h + 2.1 * k + .4, t.z + 6 * k); l0 = V(t.x, h + 1.1, t.z - 1); l1 = V(t.x, h + 1.2, t.z - 1); fov = 34; }
-    else if (kind === 'two' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, m = A.clone().add(B).multiplyScalar(.5), d = new THREE.Vector3().subVectors(B, A).setY(0), w = Math.max(1.2, d.length()), nrm = new THREE.Vector3(-d.z, 0, d.x).normalize(); if (nrm.z < 0) nrm.negate(); const dist = .95 + w * .8;
-      p0 = V(m.x + nrm.x * dist, m.y + 1.6, m.z + nrm.z * dist); p1 = V(m.x + nrm.x * (dist - .3), m.y + 1.58, m.z + nrm.z * (dist - .3)); l0 = V(m.x, m.y + 1.5, m.z); l1 = V(m.x, m.y + 1.52, m.z); fov = 36; dof = 6; focus = [leads[0], leads[1]]; }
-    else if (kind === 'close' && who) { const lk = who.userData.o.look || 1; p0 = V(t.x + lk * 1.1, h + 1.55, t.z + 3.3); p1 = V(t.x + lk * .9, h + 1.52, t.z + 2.9); l0 = V(t.x, h + 1.35, t.z); l1 = V(t.x, h + 1.38, t.z); fov = 30; dof = 7; focus = [who]; }
-    else if (kind === 'ots' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, d = new THREE.Vector3().subVectors(A, B).setY(0).normalize(); p0 = V(B.x - d.x * 2.4 + 1.2, B.y + 2.1, B.z - d.z * 2.4 + 3); p1 = V(B.x - d.x * 2.2 + 1, B.y + 2, B.z - d.z * 2.2 + 2.8); l0 = V(A.x, A.y + 1.3, A.z); l1 = V(A.x, A.y + 1.3, A.z); fov = 32; dof = 6; focus = [leads[0], leads[1]]; }
+    else if (kind === 'two' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, m = A.clone().add(B).multiplyScalar(.5), d = new THREE.Vector3().subVectors(B, A).setY(0), w = Math.max(1.2, d.length()), nrm = new THREE.Vector3(-d.z, 0, d.x).normalize(); if (nrm.z < 0) nrm.negate(); const dist = Math.max(3.4, 1.8 + w * .9);   // đủ xa để thấy hai người tới ngực, không còn hai cái đầu to bị mép dưới cắt
+      p0 = V(m.x + nrm.x * dist, m.y + 1.75, m.z + nrm.z * dist); p1 = V(m.x + nrm.x * (dist - .8) - nrm.z * .9, m.y + 1.68, m.z + nrm.z * (dist - .8) + nrm.x * .9); l0 = V(m.x, m.y + 1.3, m.z); l1 = V(m.x, m.y + 1.32, m.z); fov = 36; dof = 6; focus = [leads[0], leads[1]]; }
+    else if (kind === 'close' && who) { const lk = (who.userData.o.look || 1) * flipC; p0 = V(t.x + lk * 1.4, h + 1.6, t.z + 3.6); p1 = V(t.x + lk * .6, h + 1.5, t.z + 2.8);   /* trôi rõ hơn: cận người đứng yên vẫn thấy máy chuyển động */ l0 = V(t.x, h + 1.35, t.z); l1 = V(t.x, h + 1.38, t.z); fov = 30; dof = 7; focus = [who]; }
+    else if (kind === 'ots' && leads.length > 1) { const A = leads[0].position, B = leads[1].position, d = new THREE.Vector3().subVectors(A, B).setY(0).normalize(); p0 = V(B.x - d.x * 3 + 1.8, B.y + 2.5, B.z - d.z * 3 + 4.2); p1 = V(B.x - d.x * 2.8 + 1.6, B.y + 2.4, B.z - d.z * 2.8 + 3.9);   /* qua vai từ cao và xa hơn: vai người trước chỉ ở góc khung */ l0 = V(A.x, A.y + 1.3, A.z); l1 = V(A.x, A.y + 1.3, A.z); fov = 32; dof = 6; focus = [leads[0], leads[1]]; }
     else if (kind === 'low' && who) { p0 = V(t.x + s * 2, h + .35, t.z + 4.2); p1 = V(t.x + s * 1.6, h + .4, t.z + 3.6); l0 = V(t.x, h + 1.7, t.z); l1 = V(t.x, h + 1.8, t.z); fov = 38; dof = 4; focus = [who]; }
+    else if (kind === 'track' && (ctx.walkers || []).length) {
+      // Đi theo đoàn quân đang tiến: máy bám theo tâm đoàn từ bên hông, không quay chỗ đất đoàn đã đi qua.
+      const wk = ctx.walkers, mid = () => { const m = new THREE.Vector3(); for (const q of wk) m.add(q.position); return m.multiplyScalar(1 / wk.length); }, m0 = mid();
+      const shot = { a: edges[i], b: edges[i + 1], p0: V(m0.x + s * 7, 1.8, m0.z + 3), p1: V(m0.x + s * 7, 1.8, m0.z + 1), l0: V(m0.x, 1.2, m0.z - 1), l1: V(m0.x, 1.2, m0.z - 1), fov: 34, kind };
+      shot.posFn = k => { const m = mid(); return new THREE.Vector3(m.x + s * (7.5 - k * 1.5), 1.8, m.z + 3.5 - k * 2.5); }; shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, 1.2, m.z - 1); };
+      out.push(shot); return; }
     else if (kind === 'track') { const z = 8 + R() * 6; p0 = V(-8, 1.8, z + 2); p1 = V(-8, 1.8, z - 4); l0 = V(0, 1.2, z - 2); l1 = V(0, 1.2, z - 8); fov = 34; }
+    else if (kind === 'enemy' && !ctx.wallSide) { const f = ctx.far, c = f.reduce((m, q) => m.add(q.position), new THREE.Vector3()).multiplyScalar(1 / f.length); p0 = V(c.x + s * 3.5, 2, c.z + 13); p1 = V(c.x + s * 2.5, 2.2, c.z + 10); l0 = V(c.x, 1.3, c.z); l1 = V(c.x, 1.4, c.z - 1); fov = 34; }
     else if (kind === 'enemy') { const z = ctx.wallSide ? -18 : -26; p0 = V(s * 3, 1.6, z + 16); p1 = V(s * 2.2, 1.9, z + 13); l0 = V(0, ctx.wallSide ? 6 : 1.6, z); l1 = V(0, ctx.wallSide ? 6.5 : 1.8, z); fov = 34; }
-    else if (kind === 'vehicle' && ctx.vehicles.length) { const gnd = ctx.vehicles.filter(q => !q.userData.fly), pickV = gnd.length ? gnd : ctx.vehicles, v = pickV[Math.floor(R() * pickV.length)].position, up = ctx.vehicles.find(q => q.userData.fly) ? 0 : 0; p0 = V(v.x + s * 7, Math.max(2.4, v.y - 1), v.z + 8); p1 = V(v.x + s * 6, Math.max(2.2, v.y - 1.2), v.z + 6); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34; }
+    else if (kind === 'vehicle' && ctx.vehicles.length) { const gnd = ctx.vehicles.filter(q => !q.userData.fly), pickV = gnd.length ? gnd : ctx.vehicles, vv = pickV[Math.floor(R() * pickV.length)], v = vv.position.clone(), up = ctx.vehicles.find(q => q.userData.fly) ? 0 : 0;
+      /* phía máy quay có ít người đứng gần hơn; người vẫn sát ống kính thì lùi máy ra, không để người bị mép khung cắt ngang */
+      const gap = (sx, back) => { const cx = v.x + sx * 6, cz = v.z + 6 + back, dx = v.x - cx, dz = v.z - cz, L2 = dx * dx + dz * dz; let m = 99;
+        for (const q of ctx.people || []) { const px = q.position.x - cx, pz = q.position.z - cz, k = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)), d = Math.hypot(px - k * dx, pz - k * dz), along = Math.sqrt(L2) * k;   /* người đứng giữa máy quay và xe, gần máy */
+          m = Math.min(m, Math.hypot(px, pz) < 6.5 ? Math.hypot(px, pz) : along < 7 && d < 2.2 ? d + 3 : 99); } return m; };
+      let ss = gap(s, 0) >= gap(-s, 0) ? s : -s, back = 0; while (back < 12 && gap(ss, back) < 6.5) back += 2;
+      p0 = V(v.x + ss * 7, Math.max(2.4, v.y - 1) + back * .2, v.z + 8 + back); p1 = V(v.x + ss * 6, Math.max(2.2, v.y - 1.2) + back * .2, v.z + 6 + back); l0 = V(v.x, v.y + 1.2 + up, v.z - 1); l1 = V(v.x, v.y + 1.2, v.z - 2); fov = 34;
+      if (vv.userData.drive) { /* xe đang chạy: máy giữ khoảng cách với xe, không để xe chạy tới che kín khung */ const o0 = new THREE.Vector3(...p0).sub(v), o1 = new THREE.Vector3(...p1).sub(v), shot = { a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, kind };
+        shot.posFn = k => vv.position.clone().add(o0.clone().lerp(o1, k)); shot.lookFn = k => vv.position.clone().add(new THREE.Vector3(0, 1.2, -1 - k)); out.push(shot); return; } }
     else if ((kind === 'sky' || kind === 'chase') && sky.length) {
       // Máy quay bám theo đội hình máy bay: «sky» đứng dưới đất ngước lên, «chase» bay phía sau trên cao nhìn xuống thấy cả lính dưới đất.
       const mid = () => { const m = new THREE.Vector3(); for (const v of sky) m.add(v.position); return m.multiplyScalar(1 / sky.length); }, gx = s * 16;
       p0 = V(gx, 1.6, 0); p1 = p0; l0 = V(0, 12, 0); l1 = l0; fov = 42;
       const shot = { a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, kind };
-      if (kind === 'sky') { shot.posFn = () => { const m = mid(); return new THREE.Vector3(gx, 1.6, Math.max(-30, Math.min(30, m.z - 10))); }; shot.lookFn = () => mid(); }
-      else { shot.posFn = () => { const m = mid(); return new THREE.Vector3(m.x + s * 9, m.y + 3, m.z + 30); }; shot.lookFn = () => { const m = mid(); return new THREE.Vector3(m.x, m.y - 4, m.z - 20); }; shot.fov = 44; }   // bay theo sau gần ngang tầm: thấy đường chân trời, máy bay rõ là đang bay
+      const chaseAt = (m, k) => new THREE.Vector3(m.x + 4 + s * 2.5 * k, m.y + 4.5 - 2 * k, m.z + 48 - 12 * k), chaseLook = m => new THREE.Vector3(m.x + 3, m.y - 2, m.z - 6);   /* bay theo sau, dần áp lại: không bay cùng tốc độ đội hình nên khung không đứng yên */
+      const z0 = mid().z + (sky[0].userData.fly || 0) * edges[i] * dur, back = 12 + 5 * (sky.length - 1), far = m => Math.abs(m.z - back) > 45;   // đội hình bay quá xa chỗ máy đứng dưới đất: chuyển sang bay theo sau, không để máy bay chỉ còn chấm nhỏ ở chân trời
+      if (kind === 'sky') { shot.posFn = k => { const m = mid(); return far(m) ? chaseAt(m, k) : new THREE.Vector3(gx, 1.6, z0 + (m.z - z0) * .45 - back); };   /* máy dưới đất chỉ dời theo một nửa: đội hình bay ngang qua khung */ shot.lookFn = () => { const m = mid(); return far(m) ? chaseLook(m) : m; }; }
+      else { shot.posFn = k => chaseAt(mid(), k);   shot.lookFn = () => chaseLook(mid()); shot.fov = 44; }   // bay theo sau gần ngang tầm: thấy đường chân trời, máy bay rõ là đang bay
       out.push(shot); return; }
     else { p0 = V(4, 10, 32); p1 = V(3, 9, 27); l0 = V(0, 1.5, 0); l1 = V(0, 2, -2); }
     const move = kind === 'wide' || kind === 'enemy' ? (R() < .6 ? 'reveal' : 'drift') : kind === 'group' || kind === 'vehicle' ? (R() < .5 ? 'orbit' : 'reveal') : kind === 'ots' ? 'drift' : R() < .35 ? 'reveal' : 'drift';
-    out.push({ a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, dof, focus, kind, move, orbit: .4 + R() * .4 });
+    out.push({ a: edges[i], b: edges[i + 1], p0, p1, l0, l1, fov, dof, focus, who: kind === 'group' || kind === 'close' || kind === 'low' ? who : null, kind, move, orbit: .4 + R() * .4 });
   });
   return out;
 }
