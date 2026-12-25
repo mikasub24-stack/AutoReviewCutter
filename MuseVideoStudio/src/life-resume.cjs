@@ -93,7 +93,8 @@ function openSegment(ffmpeg, args, signal) {
     child.once('error', e => { spawnError = e; });
     child.once('close', (code, sig) => { closed = true; resolve({ code, sig }); });
   });
-  const abort = () => { try { child.kill(); } catch { /* đã thoát */ } };
+  // Dừng: đóng đầu vào và tắt ffmpeg; ffmpeg còn chờ đọc tiếp thì sau 1,5 giây tắt hẳn (đoạn đang dở sẽ bỏ, các đoạn xong vẫn giữ).
+  const abort = () => { try { child.stdin.destroy(); } catch { /* đã đóng */ } try { child.kill(); } catch { /* đã thoát */ } const t = setTimeout(() => { if (!closed) try { child.kill('SIGKILL'); } catch { /* đã thoát */ } }, 1500); t.unref?.(); };
   signal?.addEventListener('abort', abort, { once: true });
   const fail = async cause => {
     const r = await exited;
