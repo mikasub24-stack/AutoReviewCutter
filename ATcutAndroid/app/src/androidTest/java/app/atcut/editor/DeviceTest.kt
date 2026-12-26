@@ -365,6 +365,8 @@ class ScreenTest {
         rule.runOnUiThread { vm.setLayer { it.copy(y = 0.42f, h = 0.06f, cover = Cover.SOLID) } }
         Thread.sleep(5000)
         shot("4-cover")
+        // The panel covers the toolbar until it is closed.
+        back()
         rule.runOnUiThread { vm.selectedId = vm.project.clips[0].id }
         rule.onNodeWithText("Remove BG").performScrollTo().performClick()
         rule.onNodeWithText("Person").performClick()

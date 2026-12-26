@@ -86,7 +86,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Test on an Android emulator
-        timeout-minutes: 34      # an emulator that will not shut down must not keep the screenshots back
+        timeout-minutes: 26      # an emulator that will not shut down must not keep the screenshots back
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
