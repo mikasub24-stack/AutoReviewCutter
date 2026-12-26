@@ -6,6 +6,9 @@ import java.net.URL
 import java.net.URLEncoder
 
 /* Translates caption lines with Google Translate's public web endpoint. Only the text of the captions is sent. */
+/** The server refused: usually too many requests from one address. */
+class TranslateRefused(val code: Int) : Exception("HTTP $code")
+
 object Translator {
     private const val BATCH = 1500
 
@@ -40,7 +43,7 @@ object Translator {
             connection.connectTimeout = 15_000
             connection.readTimeout = 20_000
             connection.setRequestProperty("User-Agent", "Mozilla/5.0")
-            check(connection.responseCode == 200) { "HTTP ${connection.responseCode}" }
+            if (connection.responseCode != 200) throw TranslateRefused(connection.responseCode)
             return parse(connection.inputStream.use { it.readBytes().decodeToString() })
         } finally {
             connection.disconnect()

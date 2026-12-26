@@ -452,8 +452,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 // The wording of the online services' own errors is for the log, not for the screen.
                 val online = e is CapCutException || e is java.net.UnknownHostException || e is java.net.SocketException ||
                     e is java.net.SocketTimeoutException || e is javax.net.ssl.SSLException
-                if (online) android.util.Log.w("ATCut", "online service", e)
-                message = if (online) {
+                if (online || e is TranslateRefused) android.util.Log.w("ATCut", "online service", e)
+                message = if (e is TranslateRefused) {
+                    tr("Máy chủ dịch đang bận. Thử lại sau vài phút.", "The translation server is busy. Try again in a few minutes.")
+                } else if (online) {
                     tr("Không xử lý được. Kiểm tra mạng rồi thử lại.", "It did not work. Check your connection and try again.")
                 } else e.message ?: e.javaClass.simpleName
             } finally {
