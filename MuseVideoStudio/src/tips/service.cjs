@@ -145,7 +145,7 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
       const settings = getSettings();
       const tools = await checkTools(settings.ffmpeg || 'ffmpeg').catch(() => { throw Error('Cần FFmpeg để dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».'); });
       // Kiểm giọng đọc TRƯỚC khi tốn lượt Muse.
-      if (!voice.status().ready?.chatterbox) throw Error('Chưa cài giọng Chatterbox. Bấm «Cài Chatterbox» ở tab Mẹo vặt rồi bấm lại.');
+      if (!voice.status().ready?.chatterbox) throw Error('Chưa cài giọng Chatterbox. Bấm «Cài Chatterbox» rồi bấm lại.');
 
       let dir = resumeDir, project = null;
       if (dir) project = JSON.parse(await fs.readFile(path.join(dir, 'meo.json'), 'utf8').catch(() => { throw Error('Không đọc được video dang dở. Bấm «Làm video mới».'); }));

@@ -80,3 +80,4 @@ require('./life-blender-parallel.test.cjs');
 require('./zoom.test.cjs');
 require('./flow-runner.test.cjs');
 require('./flow-driver.test.cjs');
+require('./tips.test.cjs');
