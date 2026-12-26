@@ -89,7 +89,13 @@ fun Preview(vm: EditorViewModel, modifier: Modifier = Modifier, onEmpty: () -> U
         val size = with(density) { Modifier.size(w.toDp(), h.toDp()) }
         Box(size.clipToBounds()) {
             if (project.clips.isNotEmpty()) {
-                AndroidView(factory = { SurfaceView(it).also(vm::attach) }, modifier = Modifier.fillMaxSize())
+                val (bufferW, bufferH) = vm.previewSize
+                // Without a fixed buffer the paused picture jumps out of place when a panel makes the view smaller.
+                AndroidView(
+                    factory = { SurfaceView(it).also(vm::attach) },
+                    update = { it.holder.setFixedSize(bufferW, bufferH) },
+                    modifier = Modifier.fillMaxSize(),
+                )
                 Overlay(vm)
             } else {
                 Box(

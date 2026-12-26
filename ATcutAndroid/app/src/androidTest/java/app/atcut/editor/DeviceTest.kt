@@ -195,6 +195,17 @@ class ExportTest {
         }
         assertTrue(report.toString(), failures == 0)
 
+        // A black box above the middle must be black there in the exported file, and nowhere near its mirror place.
+        val black = one(a).copy(layers = listOf(Layer(LayerKind.BLUR, 0, 60_000, y = 0.42f, w = 0.6f, h = 0.08f, cover = Cover.SOLID)))
+        val covered = export("black-box", black, 0)
+        val retriever = MediaMetadataRetriever().apply { setDataSource(covered.absolutePath) }
+        val middle = retriever.getFrameAtTime(1_000_000, MediaMetadataRetriever.OPTION_CLOSEST)!!
+        retriever.release()
+        fun light(y: Float) = middle.getPixel(middle.width / 2, (middle.height * y).toInt()).let { Color.red(it) + Color.green(it) + Color.blue(it) }
+        assertTrue("box not drawn: ${light(0.42f)}", light(0.42f) < 90)
+        assertTrue("box drawn upside down: ${light(0.58f)}", light(0.58f) > 90)
+        covered.delete()
+
         val levels = Audio.levels(app, a.uri, 0, a.durationMs, 30) { false }
         assertTrue("levels ${levels.size}", levels.size > 50 && levels.any { it > 0.01f })
         val frame = stillFrame(app, one(a).copy(layers = covers), 500)
@@ -274,7 +285,9 @@ class ScreenTest {
         back()
         rule.onNodeWithText("Hide").performScrollTo().performClick()
         rule.waitUntil(10_000) { vm.project.layers.any { it.kind == LayerKind.BLUR } }
-        Thread.sleep(3000)
+        // Over the picture, so that the screenshot shows what the box does to it.
+        rule.runOnUiThread { vm.setLayer { it.copy(y = 0.42f, h = 0.06f, cover = Cover.SOLID) } }
+        Thread.sleep(5000)
         shot("4-cover")
         rule.runOnUiThread {
             assertEquals(null, vm.message)

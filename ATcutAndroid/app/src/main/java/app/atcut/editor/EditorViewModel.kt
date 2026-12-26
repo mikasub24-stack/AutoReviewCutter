@@ -633,6 +633,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     // ----- preview
 
+    /** The size the preview is rendered at; the surface keeps it however big the view on screen is. */
+    val previewSize: Pair<Int, Int> get() = project.outputSize(previewShortSide)
+
     fun attach(view: SurfaceView) {
         surface = view
         player?.setVideoSurfaceView(view)
