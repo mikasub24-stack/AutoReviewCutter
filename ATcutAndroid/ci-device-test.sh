@@ -4,6 +4,9 @@ set -o pipefail
 # After a failed run the emulator sometimes refuses to shut down and holds the job until it times out.
 stop_emulator() { timeout 30 adb emu kill >/dev/null 2>&1; sleep 5; pkill -9 -f qemu-system >/dev/null 2>&1; true; }
 trap stop_emulator EXIT
+# The emulator's own launcher sometimes stops answering, and its dialog then covers the app under test.
+timeout 30 adb shell settings put global hide_error_dialogs 1 || true
+timeout 30 adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 adb logcat -G 4M || true
 adb logcat -c || true
 timeout 1200 gradle --no-daemon :app:connectedDebugAndroidTest 2>&1 | tee device.log
@@ -27,6 +30,8 @@ for f in glob.glob('app/build/outputs/androidTest-results/**/*.xml', recursive=T
 PY
   trace=$(timeout 60 adb logcat -d -s ATCUT:* | grep -o "preview.*" | cut -c1-160 | tail -30 | tr '\n' ';')
   echo "::warning title=preview::${trace:-nothing}"
+  broke=$(timeout 60 adb logcat -d -s ATCUT:* | grep -A40 "preview failed" | sed -E 's/^.* ATCUT *: ?//' | grep -E "Exception|Error|Caused by|at androidx.media3|at app.atcut" | head -24 | tr '\n' ' ' | cut -c1-1700)
+  [ -n "$broke" ] && echo "::warning title=preview-error::$broke"
   timeout 60 adb logcat -d | grep -E "FATAL EXCEPTION|ExportException|MuxerWrapper|TransformerInternal|Caused by|VideoFrameProcessingException|GlException|MediaCodec.*(rror|xception)" | head -12 | cut -c1-600 | while IFS= read -r line; do echo "::warning::$line"; done
   exit 1
 fi

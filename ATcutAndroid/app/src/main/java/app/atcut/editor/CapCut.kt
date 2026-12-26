@@ -30,6 +30,20 @@ class CapCutException(message: String) : IOException(message)
 
 data class Voice(val name: String, val type: String, val resource: String, val language: String)
 
+/** A short line in the voice's own language, to hear it by. */
+fun voiceSample(language: String): String = when (language.take(2)) {
+    "vi" -> "Xin chào, đây là giọng đọc của tôi."
+    "zh" -> "你好，这是我的声音。"
+    "ja" -> "こんにちは、これが私の声です。"
+    "es" -> "Hola, así suena mi voz."
+    "pt" -> "Olá, é assim que soa a minha voz."
+    "fr" -> "Bonjour, voici comment sonne ma voix."
+    "de" -> "Hallo, so klingt meine Stimme."
+    "th" -> "สวัสดี นี่คือเสียงของฉัน"
+    "id" -> "Halo, beginilah suara saya."
+    else -> "Hello, this is how my voice sounds."
+}
+
 class CapCut(private val cancelled: () -> Boolean = { false }) {
     private var host = 0
 

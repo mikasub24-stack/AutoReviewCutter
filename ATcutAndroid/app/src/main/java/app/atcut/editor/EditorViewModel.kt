@@ -6,6 +6,7 @@ import android.content.Context
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
+import android.media.MediaPlayer
 import android.util.Log
 import android.view.SurfaceView
 import androidx.annotation.OptIn
@@ -429,7 +430,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val index = project.clips.indexOfFirst { it.id == c.id }
-        val sound = Sound(c.uri, tr("Tiếng đã tách", "Extracted sound"), c.sourceMs, project.startOf(index), c.startMs, c.endMs, c.speed)
+        val sound = Sound(
+            c.uri, tr("Tiếng đã tách", "Extracted sound"), c.sourceMs, project.startOf(index), c.startMs, c.endMs, c.speed,
+            pitch = c.pitch, voiceFx = c.voiceFx, denoise = c.denoise,
+        )
         edit { p -> p.update(c.id) { it.copy(volume = 0f) }.copy(sounds = p.sounds + sound) }
         selectedId = sound.id
     }
@@ -561,6 +565,52 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 audio.delete()
             }
         }
+    }
+
+    /** The voice whose sample is being fetched, for the picker to say so. */
+    var previewing by mutableStateOf("")
+        private set
+    private var sample: MediaPlayer? = null
+    private var sampleJob: Job? = null
+
+    /** Lets a voice be heard before anything is made with it. Each sample is fetched once. */
+    fun previewVoice(voice: Voice) {
+        stopVoicePreview()
+        sampleJob = viewModelScope.launch {
+            previewing = voice.type
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "voices").apply { mkdirs() }
+                    val cached = File(dir, voice.type.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".mp3")
+                    if (cached.length() < 300) {
+                        val bytes = runInterruptible { CapCut().speak(voiceSample(voice.language), voice) }
+                        cached.writeBytes(bytes)
+                    }
+                    cached
+                }
+                pause()
+                sample = MediaPlayer().apply {
+                    setDataSource(file.absolutePath)
+                    setOnCompletionListener { stopVoicePreview() }
+                    prepare()
+                    start()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ATCUT", "voice sample", e)
+                message = tr("Không nghe thử được giọng này. Kiểm tra mạng.", "This voice could not be played. Check your connection.")
+            } finally {
+                previewing = ""
+            }
+        }
+    }
+
+    fun stopVoicePreview() {
+        sampleJob?.cancel()
+        sample?.release()
+        sample = null
+        previewing = ""
     }
 
     /** Reads [text] with a CapCut voice and puts the sound at [atMs]. */
@@ -780,13 +830,17 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun exportSrt() {
+    fun exportSubtitles(plain: Boolean) {
         val lines = project.timedCaptions()
-        if (lines.isEmpty()) return
+        if (lines.isEmpty()) {
+            message = tr("Chưa có phụ đề để xuất", "There are no captions to export")
+            return
+        }
         viewModelScope.launch {
             message = try {
-                withContext(Dispatchers.IO) { saveSrt(context, toSrt(lines)) }
-                tr("Đã lưu tệp .srt vào Download/ATCut", "Saved the .srt file to Download/ATCut")
+                withContext(Dispatchers.IO) { saveSubtitles(context, if (plain) toTxt(lines) else toSrt(lines), plain) }
+                if (plain) tr("Đã lưu tệp .txt vào Download/ATCut", "Saved the .txt file to Download/ATCut")
+                else tr("Đã lưu tệp .srt vào Download/ATCut", "Saved the .srt file to Download/ATCut")
             } catch (e: Exception) {
                 e.message
             }
@@ -1026,6 +1080,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         recorder?.release()
+        stopVoicePreview()
         releasePlayer()
     }
 }

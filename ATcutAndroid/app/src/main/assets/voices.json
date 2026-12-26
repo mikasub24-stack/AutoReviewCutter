@@ -1,1 +1,764 @@
-[{"n": "Nhỏ Ngọt Ngào", "v": "BV421_vivn_streaming", "r": "7252594014782755330", "l": "vi"}, {"n": "Giọng Nữ Phổ Thông", "v": "vi_female_huong", "r": "7264854897953083905", "l": "vi"}, {"n": "Giọng Bé", "v": "BV074_streaming_dsp", "r": "7550087831092251920", "l": "vi"}, {"n": "Cô Gái Hoạt Ngôn", "v": "BV074_streaming", "r": "7102355709945188865", "l": "vi"}, {"n": "Hoai My", "v": "vi-VN-HoaiMyNeural", "r": "7371666434650280464", "l": "vi"}, {"n": "Nam Minh", "v": "vi-VN-NamMinhNeural", "r": "7371666524727153168", "l": "vi"}, {"n": "Việt Méo", "v": "BV075_streaming_vibrato_dsp", "r": "7569450639810465040", "l": "vi"}, {"n": "Mai", "v": "BV562_streaming", "r": "7483736254694035984", "l": "vi"}, {"n": "Ban Mai", "v": "multi_female_yangguangnv_uranus_bigtts", "r": "7637456432522218773", "l": "vi"}, {"n": "Review Phim new", "v": "multi_female_richgirl_uranus_bigtts", "r": "7637460351541447956", "l": "vi"}, {"n": "Bản Tin 1", "v": "multi_female_quanweinv_uranus_bigtts", "r": "7637458743197732117", "l": "vi"}, {"n": "Review Phim 4", "v": "multi_female_stokie_uranus_bigtts", "r": "7637456729696996628", "l": "vi"}, {"n": "Bản Tin nữ", "v": "multi_female_sisi_uranus_bigtts", "r": "7637455857285860629", "l": "vi"}, {"n": "Review Phim 3", "v": "multi_female_daqi_uranus_bigtts", "r": "7637451983389019409", "l": "vi"}, {"n": "Review Phim 2", "v": "multi_female_xyf04auto_uranus_bigtts", "r": "7637458743197732117", "l": "vi"}, {"n": "Sunny Idol", "v": "multi_female_kiwi_uranus_bigtts", "r": "7637457995882089749", "l": "vi"}, {"n": "Kenny Đại Đế", "v": "BV075_streaming_demon_dsp", "r": "7569442422665661712", "l": "vi"}, {"n": "EN US 2", "v": "en_us_006", "r": "7114563482518819329", "l": "en"}, {"n": "EN US", "v": "en_us_002", "r": "7130515992936976897", "l": "en"}, {"n": "Janeamber", "v": "en_female_janeamber_mars_bigtts", "r": "7538652405005700369", "l": "en"}, {"n": "Emotional", "v": "en_female_emotional_moon_bigtts", "r": "7114563483257016833", "l": "en"}, {"n": "Vũ hán", "v": "BV452_streaming", "r": "7543766515837848833", "l": "zh"}, {"n": "旅遊主播", "v": "zh_female_xiaonan_lv_clone2", "r": "7554226531451833617", "l": "zh"}, {"n": "Lovely Idol", "v": "ICL_ja_female_zhiyu", "r": "7579078759446285584", "l": "ja"}, {"n": "Xinggan", "v": "ICL_ja_male_xinggan", "r": "7522965008020540688", "l": "ja"}, {"n": "Rap", "v": "ICL_ja_male_rap", "r": "7573959040657591553", "l": "ja"}, {"n": "電視廣告", "v": "BV433_streaming", "r": "7436608032152228353", "l": "zh"}, {"n": "Male China", "v": "zh_female_xiaonan_lv_clone2", "r": "7554226531451833617", "l": "zh"}, {"n": "マネージャー", "v": "ICL_ja_female_kuaizui02", "r": "7522976550736678145", "l": "ja"}, {"n": "Robot VN", "v": "BV075_streaming_robot_dsp", "r": "7538698409633516816", "l": "vi"}, {"n": "Giọng Nam Trầm", "v": "multi_male_felipe_uranus_bigtts", "r": "7637456729696996628", "l": "vi"}, {"n": "Giọng Gái Mới Lớn", "v": "multi_female_peiqi_uranus_bigtts", "r": "7637458789033151751", "l": "vi"}, {"n": "Nam bản tin", "v": "multi_female_xinwenjieshuo_uranus_bigtts", "r": "7637455039719640327", "l": "vi"}, {"n": "Thanh Niên Tự Tin", "v": "BV075_streaming", "r": "7102355803792740865", "l": "vi"}, {"n": "Alex Đại Đế", "v": "BV560_streaming", "r": "7483736167565758992", "l": "vi"}]
+[
+{
+"n": "Nhỏ Ngọt Ngào",
+"v": "BV421_vivn_streaming",
+"r": "7252594014782755330",
+"l": "vi"
+},
+{
+"n": "Giọng Nữ Phổ Thông",
+"v": "vi_female_huong",
+"r": "7264854897953083905",
+"l": "vi"
+},
+{
+"n": "Giọng Bé",
+"v": "BV074_streaming_dsp",
+"r": "7550087831092251920",
+"l": "vi"
+},
+{
+"n": "Cô Gái Hoạt Ngôn",
+"v": "BV074_streaming",
+"r": "7102355709945188865",
+"l": "vi"
+},
+{
+"n": "Hoai My",
+"v": "vi-VN-HoaiMyNeural",
+"r": "7371666434650280464",
+"l": "vi"
+},
+{
+"n": "Nam Minh",
+"v": "vi-VN-NamMinhNeural",
+"r": "7371666524727153168",
+"l": "vi"
+},
+{
+"n": "Việt Méo",
+"v": "BV075_streaming_vibrato_dsp",
+"r": "7569450639810465040",
+"l": "vi"
+},
+{
+"n": "Mai",
+"v": "BV562_streaming",
+"r": "7483736254694035984",
+"l": "vi"
+},
+{
+"n": "Ban Mai",
+"v": "multi_female_yangguangnv_uranus_bigtts",
+"r": "7637456432522218773",
+"l": "vi"
+},
+{
+"n": "Review Phim new",
+"v": "multi_female_richgirl_uranus_bigtts",
+"r": "7637460351541447956",
+"l": "vi"
+},
+{
+"n": "Bản Tin 1",
+"v": "multi_female_quanweinv_uranus_bigtts",
+"r": "7637458743197732117",
+"l": "vi"
+},
+{
+"n": "Review Phim 4",
+"v": "multi_female_stokie_uranus_bigtts",
+"r": "7637456729696996628",
+"l": "vi"
+},
+{
+"n": "Bản Tin nữ",
+"v": "multi_female_sisi_uranus_bigtts",
+"r": "7637455857285860629",
+"l": "vi"
+},
+{
+"n": "Review Phim 3",
+"v": "multi_female_daqi_uranus_bigtts",
+"r": "7637451983389019409",
+"l": "vi"
+},
+{
+"n": "Review Phim 2",
+"v": "multi_female_xyf04auto_uranus_bigtts",
+"r": "7637458743197732117",
+"l": "vi"
+},
+{
+"n": "Sunny Idol",
+"v": "multi_female_kiwi_uranus_bigtts",
+"r": "7637457995882089749",
+"l": "vi"
+},
+{
+"n": "Kenny Đại Đế",
+"v": "BV075_streaming_demon_dsp",
+"r": "7569442422665661712",
+"l": "vi"
+},
+{
+"n": "EN US 2",
+"v": "en_us_006",
+"r": "7114563482518819329",
+"l": "en"
+},
+{
+"n": "EN US",
+"v": "en_us_002",
+"r": "7130515992936976897",
+"l": "en"
+},
+{
+"n": "Janeamber",
+"v": "en_female_janeamber_mars_bigtts",
+"r": "7538652405005700369",
+"l": "en"
+},
+{
+"n": "Emotional",
+"v": "en_female_emotional_moon_bigtts",
+"r": "7114563483257016833",
+"l": "en"
+},
+{
+"n": "Vũ hán",
+"v": "BV452_streaming",
+"r": "7543766515837848833",
+"l": "zh"
+},
+{
+"n": "旅遊主播",
+"v": "zh_female_xiaonan_lv_clone2",
+"r": "7554226531451833617",
+"l": "zh"
+},
+{
+"n": "Lovely Idol",
+"v": "ICL_ja_female_zhiyu",
+"r": "7579078759446285584",
+"l": "ja"
+},
+{
+"n": "Xinggan",
+"v": "ICL_ja_male_xinggan",
+"r": "7522965008020540688",
+"l": "ja"
+},
+{
+"n": "Rap",
+"v": "ICL_ja_male_rap",
+"r": "7573959040657591553",
+"l": "ja"
+},
+{
+"n": "電視廣告",
+"v": "BV433_streaming",
+"r": "7436608032152228353",
+"l": "zh"
+},
+{
+"n": "マネージャー",
+"v": "ICL_ja_female_kuaizui02",
+"r": "7522976550736678145",
+"l": "ja"
+},
+{
+"n": "Robot VN",
+"v": "BV075_streaming_robot_dsp",
+"r": "7538698409633516816",
+"l": "vi"
+},
+{
+"n": "Giọng Nam Trầm",
+"v": "multi_male_felipe_uranus_bigtts",
+"r": "7637456729696996628",
+"l": "vi"
+},
+{
+"n": "Giọng Gái Mới Lớn",
+"v": "multi_female_peiqi_uranus_bigtts",
+"r": "7637458789033151751",
+"l": "vi"
+},
+{
+"n": "Nam bản tin",
+"v": "multi_female_xinwenjieshuo_uranus_bigtts",
+"r": "7637455039719640327",
+"l": "vi"
+},
+{
+"n": "Thanh Niên Tự Tin",
+"v": "BV075_streaming",
+"r": "7102355803792740865",
+"l": "vi"
+},
+{
+"n": "Alex Đại Đế",
+"v": "BV560_streaming",
+"r": "7483736167565758992",
+"l": "vi"
+},
+{
+"n": "ThaiLand 3",
+"v": "th",
+"r": "7371666742055014913",
+"l": "th"
+},
+{
+"n": "Icathian",
+"v": "id_female_icha_uranus_bigtts",
+"r": "7587328219989249296",
+"l": "id"
+},
+{
+"n": "English",
+"v": "BV510_streaming",
+"r": "7081169180120060418",
+"l": "en"
+},
+{
+"n": "Wit",
+"v": "DiT_fr_male_wit",
+"r": "7573964692587023617",
+"l": "fr"
+},
+{
+"n": "Sherry",
+"v": "en_female_sherry",
+"r": "7278146554844680706",
+"l": "en"
+},
+{
+"n": "クールな青年",
+"v": "ICL_jp_male_wutiaowu",
+"r": "7527837025815334161",
+"l": "ja"
+},
+{
+"n": "Señor entusiasta",
+"v": "DiT_es_male_bilunan",
+"r": "7597943534309690641",
+"l": "es"
+},
+{
+"n": "Agenting",
+"v": "DiT_es_male_agenting",
+"r": "7597890302053010704",
+"l": "es"
+},
+{
+"n": "Koubo",
+"v": "DiT_de_male_koubo",
+"r": "7584344912276114704",
+"l": "de"
+},
+{
+"n": "Chrming Male",
+"v": "en_us_010",
+"r": "7114563482359435778",
+"l": "en"
+},
+{
+"n": "Hatunemiku",
+"v": "ICL_jp_female_hatunemiku",
+"r": "749455601346334",
+"l": "ja"
+},
+{
+"n": "Ơaoxiao",
+"v": "ICL_ja_male_paoxiao",
+"r": "7584702432115019009",
+"l": "ja"
+},
+{
+"n": "Wenrou",
+"v": "DiT_pt_male_wenrou",
+"r": "7576131428711255297",
+"l": "pt"
+},
+{
+"n": "Tanhua",
+"v": "ICL_jp_female_tanhua",
+"r": "7522976550736760065",
+"l": "ja"
+},
+{
+"n": "Deadpool",
+"v": "en_male_deadpool",
+"r": "7231025912261644802",
+"l": "en"
+},
+{
+"n": "ThaiLand 2",
+"v": "BV421_thth_streaming_vibrato_dsp",
+"r": "7569439521352338689",
+"l": "th"
+},
+{
+"n": "Jenny",
+"v": "en-US-JennyMultilingualNeural",
+"r": "7569439521352338689",
+"l": "en"
+},
+{
+"n": "Male Eng",
+"v": "en",
+"r": "7337657863390630401",
+"l": "en"
+},
+{
+"n": "Classical Music",
+"v": "en_male_m03_classical",
+"r": "7245192458206712322",
+"l": "en"
+},
+{
+"n": "Dramaaa",
+"v": "en_male_dramaqueen_zachk",
+"r": "733719524381032",
+"l": "en"
+},
+{
+"n": "Dramaaa",
+"v": "BV213_streaming",
+"r": "7372474337594446337",
+"l": "zh"
+},
+{
+"n": "Energetic Famale",
+"v": "BV503_streaming",
+"r": "7081168775646548482",
+"l": "en"
+},
+{
+"n": "Hantuperempuan",
+"v": "ICL_id_female_hantuperempuan",
+"r": "7469006620379320848",
+"l": "id"
+},
+{
+"n": "Guaiqiaogirl",
+"v": "zh_female_guaiqiaogirl",
+"r": "7473014336223449616",
+"l": "zh"
+},
+{
+"n": "Artist",
+"v": "en_female_nail_artist",
+"r": "7393228944540963344",
+"l": "en"
+},
+{
+"n": "Female Bilunv",
+"v": "DiT_es_female_bilunv",
+"r": "7598080655146192144",
+"l": "es"
+},
+{
+"n": "Tangsengdsp",
+"v": "zh_male_tangsengdsp",
+"r": "7520150587619478801",
+"l": "zh"
+},
+{
+"n": "TieFE Dozen",
+"v": "DiT_de_female_jiangshi",
+"r": "7584344912292777232",
+"l": "de"
+},
+{
+"n": "Naying",
+"v": "zh_female_naying",
+"r": "7436607833887478289",
+"l": "zh"
+},
+{
+"n": "Cute Girl",
+"v": "ICL_en_female_little_cute_dsp",
+"r": "7605129105306111233",
+"l": "en"
+},
+{
+"n": "Douce",
+"v": "DiT_fr_female_soothing",
+"r": "7573961077009042689",
+"l": "fr"
+},
+{
+"n": "Trickster",
+"v": "en_male_trickster_stream",
+"r": "7189462618589893121",
+"l": "en"
+},
+{
+"n": "conversation",
+"v": "multi_male_M092_conversation_wvae_bigtts_cc",
+"r": "7483453668117713425",
+"l": "zh"
+},
+{
+"n": "Mentor",
+"v": "en_male_artistic_layne",
+"r": "7337195454980952577",
+"l": "en"
+},
+{
+"n": "穏やかな声優",
+"v": "ICL_ja_male_bobao2",
+"r": "7579090923636755729",
+"l": "ja"
+},
+{
+"n": "เด็กเสียง",
+"v": "BV567_streaming_dsp",
+"r": "7550069260152818960",
+"l": "th"
+},
+{
+"n": "Yangguang",
+"v": "ICL_jp_male_yangguang",
+"r": "752572180004351515",
+"l": "ja"
+},
+{
+"n": "Grim Rock",
+"v": "en_male_death_rock",
+"r": "7372472588859085313",
+"l": "en"
+},
+{
+"n": "女性AI",
+"v": "ICL_ja_female_lengjingnv",
+"r": "7571602819283701009",
+"l": "ja"
+},
+{
+"n": "Diablomalo",
+"v": "ICL_es_male_emo",
+"r": "7568807675337723137",
+"l": "es"
+},
+{
+"n": "Narrator",
+"v": "ICL_en_male_philosopher_dsp",
+"r": "7525722920161725712",
+"l": "en"
+},
+{
+"n": "Male Profess",
+"v": "en_us_007",
+"r": "7114563482472681986",
+"l": "en"
+},
+{
+"n": "Creepy female",
+"v": "ICL_en_female_ditie_dsp",
+"r": "7572089965652315393",
+"l": "en"
+},
+{
+"n": "Female Teacher",
+"v": "en_female_soothing_mars_bigtts",
+"r": "7526754143369760016",
+"l": "en"
+},
+{
+"n": "Suaraaa",
+"v": "BV072_streaming",
+"r": "7028847457089884674",
+"l": "en"
+},
+{
+"n": "Male Jiqiren",
+"v": "ICL_es_male_jiqiren",
+"r": "7568807473923099920",
+"l": "es"
+},
+{
+"n": "少年ヒーロー",
+"v": "ICL_jp_male_zhenfennan",
+"r": "7538698409633516816",
+"l": "ja"
+},
+{
+"n": "Quên Tên Tự Test",
+"v": "multi_female_tianmeijieshuo_uranus_bigtts",
+"r": "7637460417295469832",
+"l": "vi"
+},
+{
+"n": "Empresário Frio",
+"v": "DiT_pt_male_shangren",
+"r": "7576131970103643408",
+"l": "pt"
+},
+{
+"n": "天真爛漫な娘",
+"v": "ICL_jp_female_araisan",
+"r": "7527796800649055489",
+"l": "ja"
+},
+{
+"n": "Dashu",
+"v": "ICL_jp_male_dashu",
+"r": "7527814111502077201",
+"l": "ja"
+},
+{
+"n": "Jessie",
+"v": "DiT_en_female_jessie",
+"r": "7564325260414160129",
+"l": "en"
+},
+{
+"n": "Xiaoyue",
+"v": "zh_female_xiaoyue",
+"r": "7543792542727425281",
+"l": "zh"
+},
+{
+"n": "暗夜蘿莉",
+"v": "zh_female_angela",
+"r": "7473014770862395905",
+"l": "zh"
+},
+{
+"n": "Rizki",
+"v": "multi_zh_male_youyoujunzi_moon_bigtts_cc",
+"r": "7501234950042030608",
+"l": "zh"
+},
+{
+"n": "Desti",
+"v": "BV540_streaming",
+"r": "7477925128651674113",
+"l": "en"
+},
+{
+"n": "XiaoChao",
+"v": "DiT_zh_male_xionger",
+"r": "7564318793716059409",
+"l": "zh"
+},
+{
+"n": "Deep God",
+"v": "ICL_id_male_deep_god_dsp",
+"r": "7605123605034208513",
+"l": "id"
+},
+{
+"n": "溫柔姐姐",
+"v": "zh_female_inspirational",
+"r": "7473013595417088528",
+"l": "zh"
+},
+{
+"n": "Robaa",
+"v": "en_female_loba_apex",
+"r": "7360986396594541057",
+"l": "en"
+},
+{
+"n": "厳しい先生",
+"v": "ICL_ja_male_reborn",
+"r": "7573954050379566337",
+"l": "ja"
+},
+{
+"n": "Sanfte Führerin",
+"v": "DiT_de_female_qingsong",
+"r": "7584344912292760848",
+"l": "de"
+},
+{
+"n": "Contra",
+"v": "ICL_br_male_212M_LuizS",
+"r": "7501618011829178896",
+"l": "pt"
+},
+{
+"n": "Trickster 2",
+"v": "DiT_en_male_trickster",
+"r": "7564317234814848273",
+"l": "en"
+},
+{
+"n": "Excited",
+"v": "en_female_caroline_clone2",
+"r": "7232136837861478913",
+"l": "en"
+},
+{
+"n": "Tinn",
+"v": "ICL_en_male_305M_JamieTr",
+"r": "7501615071068426768",
+"l": "en"
+},
+{
+"n": "Mischief",
+"v": "ICL_en_male_kevin2",
+"r": "7438551246824280592",
+"l": "en"
+},
+{
+"n": "Dolly famle",
+"v": "en_us_002_dsp",
+"r": "7519722328935140624",
+"l": "en"
+},
+{
+"n": "語音助理",
+"v": "zh_female_sistermango",
+"r": "7588056140685036817",
+"l": "zh"
+},
+{
+"n": "Cute Boy",
+"v": "BV507_streaming",
+"r": "7081168994673103362",
+"l": "en"
+},
+{
+"n": "American Female",
+"v": "BV029_streaming",
+"r": "6898240012404396546",
+"l": "en"
+},
+{
+"n": "Bluetooth",
+"v": "ICL_en_female_cc_bluetooth",
+"r": "7427072447129588225",
+"l": "en"
+},
+{
+"n": "Youya",
+"v": "DiT_pt_female_youya",
+"r": "7576144104547945729",
+"l": "pt"
+},
+{
+"n": "Lisa",
+"v": "ICL_en_female_lisa",
+"r": "7491194157852004881",
+"l": "en"
+},
+{
+"n": "爽やかメンズ",
+"v": "ICL_ja_male_huolinan2",
+"r": "7510072022672624913",
+"l": "ja"
+},
+{
+"n": "Thailand",
+"v": "BV567_streaming_demon_dsp",
+"r": "7569443462295178512",
+"l": "th"
+},
+{
+"n": "นภา",
+"v": "BV568_streaming",
+"r": "7569443462295178512",
+"l": "th"
+},
+{
+"n": "สุนิสา",
+"v": "multi_female_zendaya_uranus_bigtts",
+"r": "7569443462295178512",
+"l": "th"
+},
+{
+"n": "BrianJW",
+"v": "ICL_en_male_317M_BrianJW",
+"r": "7501615796456526352",
+"l": "en"
+},
+{
+"n": "sharp",
+"v": "DiT_fr_female_sharp",
+"r": "7573963007588371728",
+"l": "fr"
+},
+{
+"n": "Kai",
+"v": "ICL_en_male_310M_CoreyK",
+"r": "7501615396093432337",
+"l": "en"
+},
+{
+"n": "Captain",
+"v": "ICL_en_male_captain",
+"r": "7510080106199665937",
+"l": "en"
+},
+{
+"n": "narrator",
+"v": "ICL_ja_female_narrator",
+"r": "7573956962279361809",
+"l": "ja"
+},
+{
+"n": "Daiana",
+"v": "multi_female_wenjingmaomao_moon_bigtts_cc",
+"r": "7501234865447113233",
+"l": "en"
+},
+{
+"n": "paoxiaoge",
+"v": "DiT_zh_male_paoxiaoge",
+"r": "7564296190074948865",
+"l": "zh"
+},
+{
+"n": "gaoxiao",
+"v": "ICL_ja_male_gaoxiao",
+"r": "7522976550736661761",
+"l": "ja"
+},
+{
+"n": "cute",
+"v": "ICL_ja_male_cute",
+"r": "7573955139086667009",
+"l": "ja"
+},
+{
+"n": "Lía",
+"v": "ICL_es_female_tt_Vivi",
+"r": "7501616990008644113",
+"l": "es"
+},
+{
+"n": "EdgarRu",
+"v": "ICL_es_male_tt_EdgarRu",
+"r": "7501616889173381633",
+"l": "es"
+},
+{
+"n": "Lina",
+"v": "ICL_es_female_tt_RosaW",
+"r": "75016171499039011",
+"l": "es"
+},
+{
+"n": "Lavana",
+"v": "ICL_es_male_shenchen",
+"r": "7568807534438468865",
+"l": "es"
+},
+{
+"n": "Oogie",
+"v": "ICL_en_male_oogie2",
+"r": "7438551608746578449",
+"l": "en"
+},
+{
+"n": "Uranus",
+"v": "id_male_putra_uranus_bigtts",
+"r": "7587328479071309073",
+"l": "id"
+}
+]

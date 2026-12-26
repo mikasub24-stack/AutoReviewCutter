@@ -124,11 +124,11 @@ fun saveImage(context: Context, bitmap: android.graphics.Bitmap): Uri {
     }
 }
 
-/** Writes subtitles to Download/ATCut. */
-fun saveSrt(context: Context, text: String): Uri {
+/** Writes subtitles to Download/ATCut, as timed .srt or as plain .txt. */
+fun saveSubtitles(context: Context, text: String, plain: Boolean): Uri {
     val values = ContentValues().apply {
-        put(MediaStore.Downloads.DISPLAY_NAME, "ATCut_${System.currentTimeMillis()}.srt")
-        put(MediaStore.Downloads.MIME_TYPE, "application/x-subrip")
+        put(MediaStore.Downloads.DISPLAY_NAME, "ATCut_${System.currentTimeMillis()}." + if (plain) "txt" else "srt")
+        put(MediaStore.Downloads.MIME_TYPE, if (plain) "text/plain" else "application/x-subrip")
         put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ATCut")
         put(MediaStore.Downloads.IS_PENDING, 1)
     }

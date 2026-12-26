@@ -14,6 +14,8 @@ import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.audio.GainProcessor
@@ -34,6 +36,7 @@ import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
+import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -266,6 +269,47 @@ private fun volumeProcessor(volume: Float): AudioProcessor = ChannelMixingAudioP
     }
 }
 
+/** Voice effects and noise reduction on the way through. */
+@OptIn(UnstableApi::class)
+private class VoiceProcessor(private val fx: VoiceFx, private val denoise: Boolean) : BaseAudioProcessor() {
+    private var dsp: VoiceDsp? = null
+    private var samples = FloatArray(0)
+
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
+            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        }
+        return inputAudioFormat
+    }
+
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        dsp = VoiceDsp(fx, denoise, inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val floats = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        val count = inputBuffer.remaining() / if (floats) 4 else 2
+        if (count == 0) return
+        if (samples.size < count) samples = FloatArray(count)
+        for (i in 0 until count) samples[i] = if (floats) inputBuffer.float else inputBuffer.short / 32768f
+        dsp?.process(samples, count)
+        val out = replaceOutputBuffer(count * if (floats) 4 else 2)
+        for (i in 0 until count) {
+            if (floats) out.putFloat(samples[i]) else out.putShort((samples[i] * 32767f).toInt().toShort())
+        }
+        out.flip()
+    }
+}
+
+/** Loudness, then pitch, then the voice effect. */
+@OptIn(UnstableApi::class)
+private fun voiceProcessors(volume: Float, pitch: Float, fx: VoiceFx, denoise: Boolean): List<AudioProcessor> = buildList {
+    add(volumeProcessor(volume))
+    val ratio = pitchRatio(pitch, fx)
+    if (ratio != 1f) add(SonicAudioProcessor().apply { setPitch(ratio) })
+    if (denoise || fx != VoiceFx.NONE && fx != VoiceFx.CHIPMUNK && fx != VoiceFx.DEEP) add(VoiceProcessor(fx, denoise))
+}
+
 /** Loudness rising over the first [fadeInUs] and falling over the last [fadeOutUs]. */
 @OptIn(UnstableApi::class)
 internal class Fade(durationUs: Long, fadeInUs: Long, fadeOutUs: Long, private val headUs: Long = 0, tailUs: Long = 0) : GainProcessor.GainProvider {
@@ -483,7 +527,7 @@ private fun clipItem(
 
     val builder = EditedMediaItem.Builder(mediaItem(clip))
         .setDurationUs((if (clip.image) clip.endMs - clip.startMs else clip.sourceMs) * 1000)
-        .setEffects(Effects(listOf(volumeProcessor(clip.volume)), video))
+        .setEffects(Effects(voiceProcessors(if (project.muted) 0f else clip.volume, clip.pitch, clip.voiceFx, clip.denoise), video))
     if (clip.image) builder.setFrameRate(if (fps > 0) fps else 30) else if (clip.speed != 1f) builder.setSpeed(ConstantSpeed(clip.speed))
     return builder.build()
 }
@@ -494,7 +538,7 @@ private fun soundItem(sound: Sound, outMs: Long): EditedMediaItem {
         .setUri(Uri.parse(sound.uri))
         .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(sound.inMs).setEndPositionMs(outMs).build())
         .build()
-    val processors = mutableListOf(volumeProcessor(sound.volume))
+    val processors = voiceProcessors(sound.volume, sound.pitch, sound.voiceFx, sound.denoise).toMutableList()
     if (sound.fadeInMs > sound.headMs || sound.fadeOutMs > sound.tailMs) {
         val length = ((outMs - sound.inMs) / sound.speed.toDouble() * 1000).toLong()
         processors += GainProcessor(Fade(length, sound.fadeInMs * 1000, sound.fadeOutMs * 1000, sound.headMs * 1000, sound.tailMs * 1000))

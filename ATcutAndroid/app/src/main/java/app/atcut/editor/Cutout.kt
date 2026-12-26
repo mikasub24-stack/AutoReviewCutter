@@ -68,7 +68,8 @@ private val still by lazy { finder(stream = false) }
 fun checkPersonFinder() {
     thread {
         val outcome = runCatching { still.look(Bitmap.createBitmap(LOOK, LOOK, Bitmap.Config.ARGB_8888)) }
-        Log.i("ATCUT", "person finder " + outcome.fold({ "works ${it.size}" }, { "FAILS $it" }))
+        // Asked for by the build's own start-up check only, so it is written even though the app otherwise keeps no log.
+        Log.println(Log.INFO, "ATCUT", "person finder " + outcome.fold({ "works ${it.size}" }, { "FAILS $it" }))
     }
 }
 

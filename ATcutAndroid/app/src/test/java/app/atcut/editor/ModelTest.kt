@@ -349,4 +349,60 @@ class ModelTest {
         val answer = JSONObject().put("data", JSONObject().put("cover", "https://x/y.png").put("payload", JSONObject().put("audio_url", "https://x/voice.mp3").toString()))
         assertEquals("https://x/voice.mp3", CapCut.findAudioUrl(answer))
     }
+
+    @Test
+    fun subtitlesComeOutAsPlainTextInSpokenOrder() {
+        val lines = listOf(TimedCap(1, 0, 2000, 3000, "sau", emptyList()), TimedCap(1, 1, 0, 1000, "trước\nđã ", emptyList()))
+        assertEquals("trước đã\nsau\n", toTxt(lines))
+    }
+
+    @Test
+    fun voiceEffectsChangeTheSoundAndStayInRange() {
+        val rate = 48000
+        val tone = FloatArray(rate) { (0.5 * kotlin.math.sin(2 * Math.PI * 220 * it / rate)).toFloat() }
+        for (fx in VoiceFx.entries) {
+            val out = tone.copyOf()
+            VoiceDsp(fx, false, rate, 1).process(out)
+            assertTrue("$fx out of range", out.all { it in -1f..1f })
+            val plain = fx == VoiceFx.NONE || fx == VoiceFx.CHIPMUNK || fx == VoiceFx.DEEP
+            val changed = out.indices.count { kotlin.math.abs(out[it] - tone[it]) > 0.02f }
+            assertTrue("$fx changed $changed samples", if (plain) changed == 0 else changed > 1000)
+        }
+    }
+
+    @Test
+    fun noiseReductionTakesHissAwayAndKeepsATone() {
+        val rate = 48000
+        val random = java.util.Random(7)
+        // Two seconds of hiss; a tone joins for the second one.
+        val sound = FloatArray(rate * 2) {
+            val hiss = (random.nextGaussian() * 0.02).toFloat()
+            if (it < rate) hiss else hiss + (0.4 * kotlin.math.sin(2 * Math.PI * 440 * it / rate)).toFloat()
+        }
+        val out = sound.copyOf()
+        VoiceDsp(VoiceFx.NONE, true, rate, 1).process(out)
+        fun loud(a: FloatArray, from: Int, to: Int) = kotlin.math.sqrt((from until to).sumOf { (a[it] * a[it]).toDouble() } / (to - from)).toFloat()
+        val before = loud(sound, rate / 2, rate)
+        val after = loud(out, rate / 2, rate)
+        assertTrue("hiss $before -> $after", after < before * 0.3f)
+        val kept = loud(out, rate + rate / 2, rate * 2) / loud(sound, rate + rate / 2, rate * 2)
+        assertTrue("tone kept $kept", kept > 0.85f && kept < 1.1f)
+    }
+
+    @Test
+    fun noiseReductionDelaysByOneFrame() {
+        val out = FloatArray(8192)
+        // With nothing quieter heard before it, a single click passes mostly untouched.
+        out[3000] = 0.9f
+        VoiceDsp(VoiceFx.NONE, true, 48000, 1).process(out)
+        val at = out.indices.maxBy { kotlin.math.abs(out[it]) }
+        assertEquals(3000 + 1024, at)
+    }
+
+    @Test
+    fun pitchIsCountedInSemitones() {
+        assertEquals(1f, pitchRatio(0f, VoiceFx.NONE), 0.0001f)
+        assertEquals(2f, pitchRatio(12f, VoiceFx.NONE), 0.0001f)
+        assertEquals(1f, pitchRatio(-7f, VoiceFx.CHIPMUNK), 0.0001f)
+    }
 }

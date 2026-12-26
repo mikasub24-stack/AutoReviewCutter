@@ -61,7 +61,7 @@ import kotlin.math.roundToInt
 
 /* The tool panels that take the place of the bottom toolbar. */
 
-enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE, CUTOUT, CAPTION_TEXT }
+enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE, CUTOUT, CAPTION_TEXT, SOUND_FX }
 
 /** What a panel may ask the screen to do (things that need a system dialog). */
 class PanelActions(
@@ -75,6 +75,11 @@ class PanelActions(
 )
 
 private fun name(vi: String, en: String) = tr(vi, en)
+
+private val VOICE_LANGUAGES = listOf(
+    "vi" to "Tiếng Việt", "en" to "English", "zh" to "中文", "ja" to "日本語", "es" to "Español",
+    "pt" to "Português", "fr" to "Français", "de" to "Deutsch", "th" to "ไทย", "id" to "Indonesia",
+)
 
 val CAPTION_LANGUAGES = listOf("auto" to ("Tự nhận diện" to "Auto detect"), "vi-VN" to ("Tiếng Việt" to "Vietnamese"), "en-US" to ("Tiếng Anh" to "English"), "zh-CN" to ("Tiếng Trung" to "Chinese"), "ja-JP" to ("Tiếng Nhật" to "Japanese"), "ko-KR" to ("Tiếng Hàn" to "Korean"))
 
@@ -125,6 +130,7 @@ fun ToolPanel(vm: EditorViewModel, tool: Tool, actions: PanelActions) {
             Tool.AUDIO -> AudioPanel(vm, actions)
             Tool.SPEED -> SpeedPanel(vm, actions)
             Tool.VOLUME -> VolumePanel(vm, actions)
+            Tool.SOUND_FX -> SoundFxPanel(vm, actions)
             Tool.FADE -> FadePanel(vm, actions)
             Tool.FILTER -> FilterPanel(vm, actions)
             Tool.ADJUST -> AdjustPanel(vm, actions)
@@ -220,6 +226,44 @@ private fun VolumePanel(vm: EditorViewModel, actions: PanelActions) {
         onDone = vm::commit,
         format = { "${(it * 100).roundToInt()}%" },
     )
+}
+
+/** Higher or lower, a voice effect and noise reduction, for a clip's own sound or for an added one. */
+@Composable
+private fun SoundFxPanel(vm: EditorViewModel, actions: PanelActions) {
+    val title = name("Giọng và cao độ", "Voice and pitch")
+    val sound = vm.sound
+    val clip = vm.current
+    if (sound == null && clip == null) return NeedClip(title, actions)
+    if (sound == null && (clip!!.image || !clip.hasAudio)) {
+        PanelHeader(title, actions.close)
+        Text(name("Đoạn này không có tiếng.", "This clip has no sound."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+        return
+    }
+    val pitch = sound?.pitch ?: clip!!.pitch
+    val effect = sound?.voiceFx ?: clip!!.voiceFx
+    val denoise = sound?.denoise ?: clip!!.denoise
+    fun set(value: Float = pitch, fx: VoiceFx = effect, clean: Boolean = denoise) {
+        if (sound != null) vm.edit { p -> p.updateSound(sound.id) { it.copy(pitch = value, voiceFx = fx, denoise = clean) } }
+        else vm.setClip { it.copy(pitch = value, voiceFx = fx, denoise = clean) }
+    }
+    PanelHeader(title, actions.close) {
+        ApplyAll {
+            if (sound != null) vm.edit { p -> p.copy(sounds = p.sounds.map { it.copy(pitch = pitch, voiceFx = effect, denoise = denoise) }) }
+            else vm.setClip(all = true) { it.copy(pitch = pitch, voiceFx = effect, denoise = denoise) }
+        }
+    }
+    SliderRow(
+        name("Cao độ", "Pitch"), pitch, -12f..12f,
+        onChange = { v ->
+            val value = v.roundToInt().toFloat()
+            if (sound != null) vm.live { p -> p.updateSound(sound.id) { it.copy(pitch = value) } } else vm.liveClip { it.copy(pitch = value) }
+        },
+        onDone = vm::commit,
+        format = { v -> v.roundToInt().let { if (it > 0) "+$it" else "$it" } },
+    )
+    ChipRow { VoiceFx.entries.forEach { f -> Chip(name(f.vi, f.en), effect == f) { set(fx = f) } } }
+    ChipRow { Chip(name("Giảm ồn", "Reduce noise"), denoise) { set(clean = !denoise) } }
 }
 
 @Composable
@@ -615,7 +659,8 @@ private fun CaptionsPanel(vm: EditorViewModel, actions: PanelActions) {
     PanelHeader(name("Phụ đề", "Captions"), actions.close) {
         if (lines.isNotEmpty()) {
             TextAction(name("Kiểu chữ", "Style"), { actions.open(Tool.CAPTION_STYLE) })
-            TextAction(name("Lưu .srt", "Save .srt"), vm::exportSrt)
+            TextAction("SRT", { vm.exportSubtitles(plain = false) })
+            TextAction("TXT", { vm.exportSubtitles(plain = true) })
         }
     }
     if (lines.isEmpty() || again) {
@@ -691,13 +736,28 @@ private fun CaptionStylePanel(vm: EditorViewModel, actions: PanelActions) {
 /** Language and voice chips; returns the chosen voice. */
 @Composable
 private fun voicePicker(vm: EditorViewModel): Voice? {
-    val languages = listOf("vi" to name("Việt", "Vietnamese"), "en" to name("Anh", "English"), "zh" to name("Trung", "Chinese"), "ja" to name("Nhật", "Japanese"))
+    // Each language is named in its own words, so that whoever speaks it finds it.
+    val languages = remember(vm.voices) {
+        VOICE_LANGUAGES.filter { (code, _) -> vm.voices.any { it.language.startsWith(code) } }
+    }
     var language by remember { mutableStateOf(languageCode().takeIf { code -> languages.any { it.first == code } } ?: "en") }
     var picked by remember { mutableStateOf<Voice?>(null) }
     val voices = vm.voices.filter { it.language.startsWith(language) }
     val voice = picked?.takeIf { it in voices } ?: voices.firstOrNull()
+    DisposableEffect(Unit) { onDispose { vm.stopVoicePreview() } }
     ChipRow { languages.forEach { (code, title) -> Chip(title, language == code) { language = code } } }
-    ChipRow { voices.forEach { v -> Chip(v.name, voice == v) { picked = v } } }
+    LazyVerticalGrid(
+        GridCells.Adaptive(132.dp), Modifier.height(132.dp).padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(voices, key = { it.type }) { v ->
+            // A tap picks the voice and lets you hear it.
+            Chip((if (vm.previewing == v.type) "… " else if (voice == v) "▶ " else "") + v.name, voice == v) {
+                picked = v
+                vm.previewVoice(v)
+            }
+        }
+    }
     return voice
 }
 

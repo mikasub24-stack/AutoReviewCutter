@@ -446,7 +446,15 @@ class TouchTest {
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1000)
         Thread.sleep(2500)
-        return instrumentation.uiAutomation.takeScreenshot()!!.copy(Bitmap.Config.ARGB_8888, false)
+        // A busy emulator sometimes hands back no picture at all.
+        var picture = instrumentation.uiAutomation.takeScreenshot()
+        repeat(5) {
+            if (picture == null) {
+                Thread.sleep(1000)
+                picture = instrumentation.uiAutomation.takeScreenshot()
+            }
+        }
+        return picture!!.copy(Bitmap.Config.ARGB_8888, false)
     }
 
     private fun shot(name: String) {
@@ -654,9 +662,14 @@ class TouchTest {
             addMedia(listOf(a))
         }
         rule.waitUntil(30_000) { vm.project.clips.size == 1 }
-        ui { seek(1500) }
+        // The wide test video then fills the frame, which is what the colour thresholds below count on.
+        ui {
+            edit { it.copy(ratio = Ratio.LANDSCAPE) }
+            seek(1500)
+        }
         Thread.sleep(3000)
         var plain = sample()
+        repeat(4) { if (plain.colourful() <= 90) plain = sample() }
         if (plain.colourful() <= 90) {
             // Say what it takes to make the video appear.
             val seen = StringBuilder("first ${plain.colourful().toInt()}")

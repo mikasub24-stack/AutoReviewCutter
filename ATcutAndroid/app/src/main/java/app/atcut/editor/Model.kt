@@ -1,6 +1,7 @@
 package app.atcut.editor
 
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.pow
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -59,6 +60,18 @@ enum class Anim(val vi: String, val en: String) {
     NONE("Không", "None"), FADE("Mờ dần", "Fade"), POP("Bật ra", "Pop"), SLIDE_UP("Trượt lên", "Slide up"), SLIDE_LEFT("Trượt ngang", "Slide in"),
     ZOOM("Phóng to", "Zoom"), BOUNCE("Nảy", "Bounce"), TYPE("Đánh máy", "Typewriter"), SHAKE("Rung", "Shake"), SWING("Lắc lư", "Swing"),
 }
+
+/** What can be done to a voice. [semitones] is how far the effect moves the pitch by itself. */
+enum class VoiceFx(val vi: String, val en: String, val semitones: Int = 0) {
+    NONE("Giọng gốc", "Original"), CHIPMUNK("Giọng chuột", "Chipmunk", 7), DEEP("Giọng trầm", "Deep", -6),
+    ROBOT("Người máy", "Robot"), ALIEN("Ngoài hành tinh", "Alien", 3), TREMBLE("Run rẩy", "Tremble"),
+    ECHO("Tiếng vang", "Echo"), HALL("Hội trường", "Hall"), TELEPHONE("Điện thoại", "Telephone"),
+    LOUDSPEAKER("Loa phường", "Loudspeaker"), RADIO("Đài radio", "Radio"), UNDERWATER("Dưới nước", "Underwater"),
+    BASS("Tăng bass", "Bass boost"), BRIGHT("Trong, rõ", "Clear"),
+}
+
+/** How fast the sound is read again to move it [semitones] up or down. */
+fun pitchRatio(pitch: Float, fx: VoiceFx): Float = 2f.pow((pitch + fx.semitones) / 12f)
 
 enum class Canvas(val vi: String, val en: String) {
     FIT("Nền đen", "Black bars"), BLUR("Nền mờ", "Blurred"), WHITE("Nền trắng", "White"), FILL("Lấp đầy", "Fill"),
@@ -146,6 +159,10 @@ data class Clip(
     val motionStrength: Float = 1f,
     val motionSpeed: Float = 1f,
     val transitionMs: Long = TRANSITION_MS,
+    /** Its own sound: higher or lower in semitones, through a voice effect, with steady noise taken away. */
+    val pitch: Float = 0f,
+    val voiceFx: VoiceFx = VoiceFx.NONE,
+    val denoise: Boolean = false,
     val id: Long = nextId(),
 ) {
     val placed: Boolean get() = zoom != 1f || panX != 0f || panY != 0f || tilt != 0f
@@ -255,6 +272,9 @@ data class Sound(
     /** For one piece of a repeated sound: how much of the whole run comes before and after it, so fades span the run. */
     val headMs: Long = 0,
     val tailMs: Long = 0,
+    val pitch: Float = 0f,
+    val voiceFx: VoiceFx = VoiceFx.NONE,
+    val denoise: Boolean = false,
 ) {
     val durationMs: Long get() = ((outMs - inMs) / speed.toDouble()).roundToLong().coerceAtLeast(1)
     val endMs: Long get() = startMs + durationMs
@@ -305,6 +325,10 @@ data class Project(
     val resolution: Int = 1080,
     val id: String = "p" + nextId(),
     val name: String = "",
+    /** All the video's own sound switched off, keeping each clip's volume for later. */
+    val muted: Boolean = false,
+    /** A picture shown as the very first frame of the exported video, so that it is the one seen in galleries. */
+    val cover: String = "",
 ) {
     val durationMs: Long get() = clips.sumOf { it.durationMs }
 
@@ -842,6 +866,9 @@ fun toSrt(lines: List<TimedCap>): String {
     fun stamp(ms: Long) = "%02d:%02d:%02d,%03d".format(java.util.Locale.ROOT, ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
     return lines.sortedBy { it.startMs }.mapIndexed { i, l -> "${i + 1}\n${stamp(l.startMs)} --> ${stamp(l.endMs)}\n${l.text}\n" }.joinToString("\n")
 }
+
+/** The words alone, one caption to a line, in the order they are spoken. */
+fun toTxt(lines: List<TimedCap>): String = lines.sortedBy { it.startMs }.joinToString("") { it.text.replace('\n', ' ').trim() + "\n" }
 
 /** Pixels per millisecond on the timeline. Long projects are squeezed: layouts have a size limit. */
 fun timelineScale(base: Float, zoom: Float, totalMs: Long): Float = minOf(base * zoom, MAX_TIMELINE_PX / totalMs.coerceAtLeast(1))

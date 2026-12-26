@@ -207,7 +207,7 @@ private fun TimeText(vm: EditorViewModel, modifier: Modifier) {
 }
 
 /** The panels that change one clip of the main track. */
-private val CLIP_TOOLS = setOf(Tool.FILTER, Tool.ADJUST, Tool.FX, Tool.MOTION, Tool.TRANSITION, Tool.FRAME, Tool.CUTOUT)
+private val CLIP_TOOLS = setOf(Tool.FILTER, Tool.ADJUST, Tool.FX, Tool.MOTION, Tool.TRANSITION, Tool.FRAME, Tool.CUTOUT, Tool.SOUND_FX)
 
 internal fun shortSideLabel(side: Int) = when (side) {
     1440 -> "2K"
@@ -232,6 +232,8 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_cutout, label("Xoá nền", "Remove BG"), { open(Tool.CUTOUT) }, active = clip.cutout != Cutout.NONE)
                 ToolButton(R.drawable.ic_speed, label("Tốc độ", "Speed"), { open(Tool.SPEED) }, enabled = !clip.image)
                 ToolButton(R.drawable.ic_volume, label("Âm lượng", "Volume"), { open(Tool.VOLUME) }, enabled = clip.hasAudio)
+                ToolButton(R.drawable.ic_voice, label("Đổi giọng", "Voice FX"), { open(Tool.SOUND_FX) }, enabled = clip.hasAudio && !clip.image,
+                    active = clip.voiceFx != VoiceFx.NONE || clip.pitch != 0f || clip.denoise)
                 ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) })
                 ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) })
                 ToolButton(R.drawable.ic_crop, label("Phóng, cắt", "Zoom, crop"), { open(Tool.FRAME) })
@@ -280,6 +282,8 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
             sound != null -> {
                 ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
                 ToolButton(R.drawable.ic_volume, label("Âm lượng", "Volume"), { open(Tool.VOLUME) })
+                ToolButton(R.drawable.ic_voice, label("Đổi giọng", "Voice FX"), { open(Tool.SOUND_FX) },
+                    active = sound.voiceFx != VoiceFx.NONE || sound.pitch != 0f || sound.denoise)
                 ToolButton(R.drawable.ic_speed, label("Tốc độ", "Speed"), { open(Tool.SPEED) })
                 ToolButton(R.drawable.ic_fade, label("Mờ dần", "Fade"), { open(Tool.FADE) })
                 ToolButton(R.drawable.ic_redo, label("Lặp lại", "Loop"), {
@@ -332,6 +336,12 @@ private fun ExportDialog(vm: EditorViewModel, onDone: () -> Unit) {
                 val (w, h) = vm.project.outputSize(vm.project.resolution)
                 val fps = Prefs.fps
                 Text("$w × $h" + (if (fps > 0) " · $fps fps" else "") + " · H.264 · MP4", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(label("Chỉ xuất phụ đề", "Captions only"), color = Muted, fontSize = 12.sp)
+                Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip(label("Tệp .srt", ".srt file"), false) { onDone(); vm.exportSubtitles(plain = false) }
+                    Chip(label("Tệp .txt", ".txt file"), false) { onDone(); vm.exportSubtitles(plain = true) }
+                }
             }
         },
         confirmButton = { BigButton(label("Xuất", "Export"), { onDone(); vm.export(quality) }, enabled = vm.project.clips.isNotEmpty()) },

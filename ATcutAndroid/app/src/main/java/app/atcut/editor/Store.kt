@@ -29,6 +29,7 @@ object Store {
             clips = p.clips.filter { Media.readable(context, it.uri) },
             layers = p.layers.filter { it.kind != LayerKind.IMAGE || Media.readable(context, it.uri) },
             sounds = p.sounds.filter { Media.readable(context, it.uri) },
+            cover = p.cover.takeIf { it.isNotEmpty() && Media.readable(context, it) }.orEmpty(),
         )
     }.getOrNull()
 
@@ -37,7 +38,8 @@ object Store {
             val f = File(dir, "project.json")
             val p = fromJson(JSONObject(f.readText()))
             val first = p.clips.firstOrNull()
-            ProjectInfo(p.id, p.name, p.durationMs, f.lastModified(), first?.uri.orEmpty(), first?.image == true)
+            val picture = p.cover.takeIf { it.isNotEmpty() && Media.readable(context, it) }
+            ProjectInfo(p.id, p.name, p.durationMs, f.lastModified(), picture ?: first?.uri.orEmpty(), picture != null || first?.image == true)
         }.getOrNull()
     }.sortedByDescending { it.modified }
 
@@ -108,6 +110,7 @@ object Store {
                 .put("zoom", c.zoom.toDouble()).put("panX", c.panX.toDouble()).put("panY", c.panY.toDouble()).put("tilt", c.tilt.toDouble())
                 .put("cutout", c.cutout.name).put("behind", c.behind.name).put("backColor", c.backColor).put("backUri", c.backUri)
                 .put("keyColor", c.keyColor).put("keyLevel", c.keyLevel.toDouble())
+                .put("pitch", c.pitch.toDouble()).put("voiceFx", c.voiceFx.name).put("denoise", c.denoise)
                 .put("fxSpeed", c.fxSpeed.toDouble()).put("motionStrength", c.motionStrength.toDouble()).put("motionSpeed", c.motionSpeed.toDouble()).put("transitionMs", c.transitionMs)
                 .put("crop", JSONArray(listOf(c.crop.left, c.crop.top, c.crop.right, c.crop.bottom).map { it.toDouble() }))
         }
@@ -121,12 +124,14 @@ object Store {
         val sounds = array(p.sounds) { s ->
             JSONObject().put("id", s.id).put("uri", s.uri).put("name", s.name).put("source", s.sourceMs).put("start", s.startMs).put("in", s.inMs).put("out", s.outMs)
                 .put("speed", s.speed.toDouble()).put("volume", s.volume.toDouble()).put("fadeInMs", s.fadeInMs).put("fadeOutMs", s.fadeOutMs).put("loop", s.loop).put("until", s.untilMs)
+                .put("pitch", s.pitch.toDouble()).put("voiceFx", s.voiceFx.name).put("denoise", s.denoise)
         }
         val cs = p.captionStyle
         val captionStyle = JSONObject().put("style", style(cs.style)).put("y", cs.y.toDouble()).put("size", cs.size.toDouble())
             .put("karaoke", cs.karaoke).put("highlight", cs.highlight).put("anim", cs.anim.name).put("x", cs.x.toDouble())
         return JSONObject().put("id", p.id).put("name", p.name).put("clips", clips).put("layers", layers).put("sounds", sounds)
             .put("captionStyle", captionStyle).put("ratio", p.ratio.name).put("canvas", p.canvas.name).put("resolution", p.resolution)
+            .put("muted", p.muted).put("cover", p.cover)
     }
 
     fun fromJson(root: JSONObject): Project {
@@ -149,6 +154,7 @@ object Store {
                 crop = o.optJSONArray("crop")?.let { Edges(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getDouble(2).toFloat(), it.getDouble(3).toFloat()) } ?: Edges(),
                 fxSpeed = o.float("fxSpeed", 1f), motionStrength = o.float("motionStrength", 1f), motionSpeed = o.float("motionSpeed", 1f),
                 transitionMs = o.optLong("transitionMs", TRANSITION_MS),
+                pitch = o.float("pitch"), voiceFx = enum(o, "voiceFx", VoiceFx.NONE), denoise = o.optBoolean("denoise"),
                 id = o.getLong("id"),
             )
         }
@@ -169,6 +175,7 @@ object Store {
                 // Saved before fades had a length of their own: they were one second.
                 o.optLong("fadeInMs", if (o.optBoolean("fadeIn")) 1000 else 0), o.optLong("fadeOutMs", if (o.optBoolean("fadeOut")) 1000 else 0),
                 o.getBoolean("loop"), o.getLong("id"), o.optLong("until"),
+                pitch = o.float("pitch"), voiceFx = enum(o, "voiceFx", VoiceFx.NONE), denoise = o.optBoolean("denoise"),
             )
         }
         clips.forEach { reserveId(it.id) }
@@ -179,6 +186,7 @@ object Store {
             clips, layers, sounds,
             CaptionStyle(style(cs.getJSONObject("style")), cs.float("y", 0.76f), cs.float("size", 1f), cs.getBoolean("karaoke"), cs.getInt("highlight"), enum(cs, "anim", Anim.NONE), cs.float("x", 0.5f)),
             enum(root, "ratio", Ratio.PORTRAIT), enum(root, "canvas", Canvas.FIT), root.optInt("resolution", 1080), root.getString("id"), root.optString("name"),
+            muted = root.optBoolean("muted"), cover = root.optString("cover"),
         )
     }
 }
