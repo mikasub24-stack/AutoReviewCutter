@@ -41,7 +41,11 @@ object Media {
     /** A picture no larger than [limit], upright (camera rotation applied). */
     fun loadBitmap(context: Context, uri: String, limit: Int): Bitmap? = runCatching {
         val parsed = Uri.parse(uri)
-        val source = if (parsed.scheme == "file") ImageDecoder.createSource(File(parsed.path!!)) else ImageDecoder.createSource(context.contentResolver, parsed)
+        val source = when (parsed.scheme) {
+            "asset" -> ImageDecoder.createSource(context.assets, assetPath(parsed))
+            "file" -> ImageDecoder.createSource(File(parsed.path!!))
+            else -> ImageDecoder.createSource(context.contentResolver, parsed)
+        }
         ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.isMutableRequired = false
@@ -76,8 +80,13 @@ object Media {
         runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
+    /** "asset:///sfx/ding.m4a" -> "sfx/ding.m4a". */
+    fun assetPath(uri: Uri): String = uri.path.orEmpty().trimStart('/')
+
     fun readable(context: Context, uri: String): Boolean = runCatching {
-        context.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.use { true } ?: false
+        val parsed = Uri.parse(uri)
+        if (parsed.scheme == "asset") context.assets.open(assetPath(parsed)).use { true }
+        else context.contentResolver.openFileDescriptor(parsed, "r")?.use { true } ?: false
     }.getOrDefault(false)
 
     fun displayName(context: Context, uri: Uri): String = runCatching {

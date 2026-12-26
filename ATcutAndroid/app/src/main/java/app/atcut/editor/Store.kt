@@ -88,11 +88,15 @@ object Store {
                     JSONArray(listOf(a.brightness, a.contrast, a.saturation, a.exposure, a.warmth, a.tint, a.fade, a.sharpen, a.vignette, a.grain).map { it.toDouble() }),
                 )
                 .put("captions", array(c.captions) { cap(it) })
+                .put("zoom", c.zoom.toDouble()).put("panX", c.panX.toDouble()).put("panY", c.panY.toDouble())
+                .put("crop", JSONArray(listOf(c.crop.left, c.crop.top, c.crop.right, c.crop.bottom).map { it.toDouble() }))
         }
         val layers = array(p.layers) { l ->
             JSONObject().put("id", l.id).put("kind", l.kind.name).put("start", l.startMs).put("duration", l.durationMs).put("text", l.text).put("uri", l.uri)
                 .put("x", l.x.toDouble()).put("y", l.y.toDouble()).put("scale", l.scale.toDouble()).put("rotation", l.rotation.toDouble())
                 .put("style", style(l.style)).put("anim", l.anim.name)
+                .put("w", l.w.toDouble()).put("h", l.h.toDouble()).put("cover", l.cover.name)
+                .put("keys", array(l.keys) { k -> JSONObject().put("t", k.t).put("x", k.x.toDouble()).put("y", k.y.toDouble()).put("scale", k.scale.toDouble()).put("rotation", k.rotation.toDouble()) })
         }
         val sounds = array(p.sounds) { s ->
             JSONObject().put("id", s.id).put("uri", s.uri).put("name", s.name).put("source", s.sourceMs).put("start", s.startMs).put("in", s.inMs).put("out", s.outMs)
@@ -117,7 +121,10 @@ object Store {
                 fx = enum(o, "fx", Fx.NONE), fxStrength = o.float("fxStrength", 0.6f),
                 motion = enum(o, "motion", Motion.NONE), transition = enum(o, "transition", Transition.NONE),
                 rotation = o.optInt("rotation"), mirror = o.optBoolean("mirror"),
-                captions = list(o.optJSONArray("captions")) { cap(it) }, id = o.getLong("id"),
+                captions = list(o.optJSONArray("captions")) { cap(it) },
+                zoom = o.float("zoom", 1f), panX = o.float("panX"), panY = o.float("panY"),
+                crop = o.optJSONArray("crop")?.let { Edges(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getDouble(2).toFloat(), it.getDouble(3).toFloat()) } ?: Edges(),
+                id = o.getLong("id"),
             )
         }
         val layers = list(root.optJSONArray("layers")) { o ->
@@ -125,6 +132,8 @@ object Store {
                 enum(o, "kind", LayerKind.TEXT), o.getLong("start"), o.getLong("duration"), o.getString("text"), o.getString("uri"),
                 o.float("x", 0.5f), o.float("y", 0.5f), o.float("scale", 1f), o.float("rotation"), style(o.getJSONObject("style")),
                 enum(o, "anim", Anim.NONE), o.getLong("id"),
+                o.float("w", 0.8f), o.float("h", 0.1f), enum(o, "cover", Cover.BLUR),
+                list(o.optJSONArray("keys")) { Key(it.getLong("t"), it.float("x"), it.float("y"), it.float("scale", 1f), it.float("rotation")) },
             )
         }
         val sounds = list(root.optJSONArray("sounds")) { o ->

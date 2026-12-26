@@ -41,9 +41,9 @@ jobs:
           n=$(cat app/build/test-results/testDebugUnitTest/*.xml | grep -c "<testcase ")
           echo "::notice::unit tests run: $n"
           test "$n" -gt 0
-          cp app/build/outputs/apk/release/app-release.apk ATCut-0.2.apk
+          cp app/build/outputs/apk/release/app-release.apk ATCut-0.3.apk
           signer="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
-          echo "::notice::signer $("$signer" verify --print-certs ATCut-0.2.apk | grep -m1 SHA-256 | awk '{print $NF}')"
+          echo "::notice::signer $("$signer" verify --print-certs ATCut-0.3.apk | grep -m1 SHA-256 | awk '{print $NF}')"
       - name: Captions and voice against the real server (does not block the build)
         continue-on-error: true
         env:
@@ -55,7 +55,7 @@ jobs:
           exit $status
       - uses: actions/upload-artifact@v7
         with:
-          path: ATcutAndroid/ATCut-0.2.apk
+          path: ATcutAndroid/ATCut-0.3.apk
           archive: false
   device:
     needs: apk
@@ -79,6 +79,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Test on an Android emulator
+        timeout-minutes: 34      # an emulator that will not shut down must not keep the screenshots back
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

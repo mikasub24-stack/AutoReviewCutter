@@ -48,7 +48,6 @@ fun EditorScreen(vm: EditorViewModel) {
     val context = LocalContext.current
     var tool by remember { mutableStateOf<Tool?>(null) }
     var caption by remember { mutableStateOf<TimedCap?>(null) }
-    var consent by remember { mutableStateOf<String?>(null) }
     var exportDialog by remember { mutableStateOf(false) }
 
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.addMedia(it) }
@@ -58,6 +57,7 @@ fun EditorScreen(vm: EditorViewModel) {
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) vm.startRecording() else vm.message = label("Cần quyền micro để ghi âm", "Recording needs the microphone permission")
     }
+    val replacement = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::replaceClip) }
     fun addClips() = media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
 
     val actions = PanelActions(
@@ -72,7 +72,7 @@ fun EditorScreen(vm: EditorViewModel) {
                 else -> microphone.launch(Manifest.permission.RECORD_AUDIO)
             }
         },
-        captions = { language -> if (vm.uploadAccepted) vm.autoCaptions(language) else consent = language },
+        captions = vm::autoCaptions,
         editCaption = { caption = it },
     )
 
@@ -116,27 +116,14 @@ fun EditorScreen(vm: EditorViewModel) {
 
         val open = tool
         if (open != null) ToolPanel(vm, open, actions)
-        else Toolbar(vm, open = { tool = it }, addPicture = { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+        else Toolbar(
+            vm, open = { tool = it },
+            addPicture = { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            replace = { replacement.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+        )
     }
 
     caption?.let { cap -> CaptionDialog(vm, cap) { caption = null } }
-
-    consent?.let { language ->
-        AlertDialog(
-            onDismissRequest = { consent = null },
-            title = { Text(label("Gửi tiếng video để làm phụ đề?", "Send the sound for captions?")) },
-            text = {
-                Text(
-                    label(
-                        "Tiếng của video được gửi lên máy chủ CapCut (ByteDance) để nhận dạng lời nói. Hình ảnh không được gửi.",
-                        "The sound of your video is sent to CapCut (ByteDance) servers to recognize speech. The picture is not sent.",
-                    ),
-                )
-            },
-            confirmButton = { TextAction(label("Đồng ý", "Agree"), { consent = null; vm.uploadAccepted = true; vm.autoCaptions(language) }) },
-            dismissButton = { TextAction(label("Huỷ", "Cancel"), { consent = null }, Muted) },
-        )
-    }
 
     if (exportDialog) ExportDialog(vm) { exportDialog = false }
 
@@ -174,14 +161,14 @@ private fun TimeText(vm: EditorViewModel, modifier: Modifier) {
     Text("${timeLabel(vm.positionMs)} / ${timeLabel(vm.project.durationMs)}", color = Muted, fontSize = 12.sp, modifier = modifier.padding(start = 10.dp))
 }
 
-private fun shortSideLabel(side: Int) = when (side) {
+internal fun shortSideLabel(side: Int) = when (side) {
     1440 -> "2K"
     2160 -> "4K"
     else -> "${side}p"
 }
 
 @Composable
-private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () -> Unit) {
+private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () -> Unit, replace: () -> Unit) {
     val clip = vm.clip
     val layer = vm.layer
     val sound = vm.sound
@@ -196,6 +183,8 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_volume, label("Âm lượng", "Volume"), { open(Tool.VOLUME) }, enabled = clip.hasAudio)
                 ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) })
                 ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) })
+                ToolButton(R.drawable.ic_crop, label("Phóng, cắt", "Zoom, crop"), { open(Tool.FRAME) })
+                ToolButton(R.drawable.ic_silence, label("Cắt lặng", "Cut silence"), { vm.cutSilence(all = false) }, enabled = clip.hasAudio && !clip.image)
                 ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { open(Tool.FX) })
                 ToolButton(R.drawable.ic_motion, label("Chuyển động", "Animate"), { open(Tool.MOTION) })
                 ToolButton(R.drawable.ic_transition, label("Chuyển cảnh", "Transition"), { open(Tool.TRANSITION) })
@@ -206,12 +195,18 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_freeze, label("Đóng băng", "Freeze"), vm::freeze, enabled = !clip.image)
                 ToolButton(R.drawable.ic_extract, label("Tách tiếng", "Extract"), vm::extractAudio, enabled = clip.hasAudio && !clip.image)
                 ToolButton(R.drawable.ic_duplicate, label("Nhân bản", "Copy"), { vm.edit { it.duplicate(clip.id) } })
+                ToolButton(R.drawable.ic_replace, label("Đổi tệp", "Replace"), replace)
+                ToolButton(R.drawable.ic_photo, label("Lưu ảnh", "Save frame"), vm::saveFrame)
                 ToolButton(R.drawable.ic_left, label("Sang trái", "Move left"), { vm.edit { it.move(clip.id, -1) } })
                 ToolButton(R.drawable.ic_right, label("Sang phải", "Move right"), { vm.edit { it.move(clip.id, 1) } })
                 ToolButton(R.drawable.ic_delete, label("Xoá", "Delete"), { vm.edit { it.remove(clip.id) } })
             }
             layer != null -> {
-                ToolButton(R.drawable.ic_text, label("Chỉnh sửa", "Edit"), { open(Tool.TEXT) })
+                ToolButton(R.drawable.ic_text, label("Chỉnh sửa", "Edit"), { open(if (layer.kind == LayerKind.BLUR) Tool.COVER else Tool.TEXT) })
+                ToolButton(R.drawable.ic_keyframe, label("Khung chính", "Keyframe"), vm::toggleKey, active = layer.keyNear(vm.positionMs) != null)
+                ToolButton(R.drawable.ic_ratio, label("Cả video", "Whole video"), {
+                    vm.edit { p -> p.updateLayer(layer.id) { it.copy(startMs = 0, durationMs = p.durationMs.coerceAtLeast(200)) } }
+                })
                 if (layer.kind == LayerKind.TEXT) ToolButton(R.drawable.ic_voice, label("Đọc chữ", "Read aloud"), { open(Tool.VOICE) })
                 ToolButton(R.drawable.ic_cut_left, label("Bắt đầu đây", "Start here"), {
                     vm.edit { p -> p.updateLayer(layer.id) { val at = vm.positionMs.coerceAtMost(it.endMs - 200); it.copy(startMs = at, durationMs = it.endMs - at) } }
@@ -233,10 +228,14 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 val any = vm.project.clips.isNotEmpty()
                 ToolButton(R.drawable.ic_split, label("Sửa đoạn", "Edit clip"), { vm.selectedId = vm.current?.id }, enabled = any)
                 ToolButton(R.drawable.ic_music, label("Âm thanh", "Audio"), { open(Tool.AUDIO) }, enabled = any)
-                ToolButton(R.drawable.ic_text, label("Chữ", "Text"), { vm.addText(label("Nhập chữ", "Your text")); open(Tool.TEXT) }, enabled = any)
+                ToolButton(R.drawable.ic_text, label("Chữ", "Text"), { vm.addText(tr("Nhập chữ", "Your text")); open(Tool.TEXT) }, enabled = any)
                 ToolButton(R.drawable.ic_caption, label("Phụ đề", "Captions"), { open(Tool.CAPTIONS) }, enabled = any)
                 ToolButton(R.drawable.ic_sticker, label("Nhãn dán", "Stickers"), { open(Tool.STICKER) }, enabled = any)
                 ToolButton(R.drawable.ic_image, label("Lớp ảnh", "Overlay"), addPicture, enabled = any)
+                ToolButton(R.drawable.ic_blur, label("Che mờ", "Hide"), { vm.addCover(); open(Tool.COVER) }, enabled = any)
+                ToolButton(R.drawable.ic_crop, label("Phóng, cắt", "Zoom, crop"), { vm.selectedId = vm.current?.id; open(Tool.FRAME) }, enabled = any)
+                ToolButton(R.drawable.ic_silence, label("Cắt lặng", "Cut silence"), { vm.cutSilence(all = true) }, enabled = any)
+                ToolButton(R.drawable.ic_photo, label("Lưu ảnh", "Save frame"), vm::saveFrame, enabled = any)
                 ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { open(Tool.FX) }, enabled = any)
                 ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) }, enabled = any)
                 ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) }, enabled = any)
@@ -270,7 +269,7 @@ private fun CaptionDialog(vm: EditorViewModel, cap: TimedCap, onDone: () -> Unit
 
 @Composable
 private fun ExportDialog(vm: EditorViewModel, onDone: () -> Unit) {
-    var quality by remember { mutableIntStateOf(1) }
+    var quality by remember { mutableIntStateOf(Prefs.quality) }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(label("Xuất video", "Export video"), fontSize = 18.sp, fontWeight = FontWeight.Bold) },
@@ -286,7 +285,8 @@ private fun ExportDialog(vm: EditorViewModel, onDone: () -> Unit) {
                     listOf(label("Nhẹ", "Small"), label("Chuẩn", "Normal"), label("Đẹp", "Best")).forEachIndexed { i, t -> Chip(t, quality == i) { quality = i } }
                 }
                 val (w, h) = vm.project.outputSize(vm.project.resolution)
-                Text("$w × $h · 30 fps · H.264 · MP4", color = Muted, fontSize = 12.sp)
+                val fps = Prefs.fps
+                Text("$w × $h" + (if (fps > 0) " · $fps fps" else "") + " · H.264 · MP4", color = Muted, fontSize = 12.sp)
             }
         },
         confirmButton = { BigButton(label("Xuất", "Export"), { onDone(); vm.export(quality) }, enabled = vm.project.clips.isNotEmpty()) },

@@ -50,6 +50,46 @@ class ModelTest {
     }
 
     @Test
+    fun speedCurveCutsTheClipWithoutLosingSource() {
+        val p = Project(clips = listOf(clip(8000)))
+        val curved = p.curve(p.clips[0].id, Curve.MONTAGE)
+        assertEquals(8, curved.clips.size)
+        assertEquals(p.clips[0].id, curved.clips[0].id)
+        assertEquals(0L, curved.clips.first().startMs)
+        assertEquals(8000L, curved.clips.last().endMs)
+        curved.clips.zipWithNext().forEach { (a, b) -> assertEquals(a.endMs, b.startMs) }
+        val short = Project(clips = listOf(clip(400)))
+        assertTrue(short === short.curve(short.clips[0].id, Curve.HERO))
+    }
+
+    @Test
+    fun silencesAreCutOut() {
+        val levels = FloatArray(40) { if (it < 10 || it >= 30) 0.5f else 0f }
+        val ranges = voicedRanges(levels, 100)
+        assertEquals(listOf(0L..1150L, 2850L..4000L), ranges)
+        val p = Project(clips = listOf(clip(4000)))
+        val kept = p.keep(p.clips[0].id, ranges)
+        assertEquals(2, kept.clips.size)
+        assertEquals(2300L, kept.durationMs)
+    }
+
+    @Test
+    fun keyframesMoveALayer() {
+        val layer = Layer(LayerKind.TEXT, 1000, 4000, "a", x = 0.2f).withKey(1000).posed(3000) { it.copy(x = 0.8f) }
+        assertEquals(2, layer.keys.size)
+        assertEquals(0.5f, layer.at(2000).x, 0.001f)
+        assertEquals(0.8f, layer.at(4500).x, 0.001f)
+        val still = layer.withoutKey(3000).withoutKey(1000)
+        assertTrue(still.keys.isEmpty())
+        assertEquals(0.2f, still.x, 0.001f)
+    }
+
+    @Test
+    fun translationAnswerIsRead() {
+        assertEquals("xin chao ban", Translator.parse("""[[["xin chao ","hello ",null],["ban","friend",null]],null,"en"]"""))
+    }
+
+    @Test
     fun activeWordWithoutWordTimes() {
         val line = TimedCap(1, 0, 0, 1000, "mot hai ba", emptyList())
         assertEquals(0, activeWord(line, 0))

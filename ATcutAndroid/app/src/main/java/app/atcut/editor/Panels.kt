@@ -1,6 +1,15 @@
 package app.atcut.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +54,7 @@ import kotlin.math.roundToInt
 
 /* The tool panels that take the place of the bottom toolbar. */
 
-enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE }
+enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE }
 
 /** What a panel may ask the screen to do (things that need a system dialog). */
 class PanelActions(
@@ -64,6 +73,37 @@ val CAPTION_LANGUAGES = listOf("auto" to ("Tự nhận diện" to "Auto detect")
 
 private val TEXT_COLORS = intArrayOf(-1, 0xFF000000.toInt(), 0xFFFFE14D.toInt(), 0xFFFF8A34.toInt(), 0xFFFF4D5E.toInt(), 0xFFFF6FB5.toInt(), 0xFFB57CFF.toInt(), 0xFF4DA3FF.toInt(), 0xFF2FE0C8.toInt(), 0xFF5BE37D.toInt())
 private val BOX_COLORS = intArrayOf(0, 0xCC000000.toInt(), 0xF2FFFFFF.toInt(), 0xFFFFE14D.toInt(), 0xFFFF4D5E.toInt(), 0xFF3B82F6.toInt(), 0xFF8B5CF6.toInt(), 0xFF12805C.toInt())
+
+private val TEMPLATES = listOf(
+    TextStyle(),
+    TextStyle("anton", 0xFFFFE14D.toInt(), 0xFF000000.toInt(), 0.14f),
+    TextStyle("montserrat", 0xFF000000.toInt(), 0xFF000000.toInt(), 0f, 0xFFFFE14D.toInt(), false),
+    TextStyle("paytone", -1, 0xFFFF4D5E.toInt(), 0.16f),
+    TextStyle("bevietnam", -1, 0xFF000000.toInt(), 0f, 0xCC000000.toInt(), false),
+    TextStyle("bangers", 0xFFFF8A34.toInt(), -1, 0.14f),
+    TextStyle("lobster", 0xFFFF6FB5.toInt(), -1, 0.1f),
+    TextStyle("sigmar", 0xFF2FE0C8.toInt(), 0xFF000000.toInt(), 0.14f),
+    TextStyle("playfair", -1, 0xFF000000.toInt(), 0f),
+    TextStyle("oswald", -1, 0xFF000000.toInt(), 0f, 0xFFFF4D5E.toInt(), false),
+    TextStyle("pacifico", 0xFFB57CFF.toInt(), -1, 0.1f),
+    TextStyle("baloo", 0xFF5BE37D.toInt(), 0xFF000000.toInt(), 0.14f),
+)
+
+@Composable
+private fun TemplateRow(selected: TextStyle, onPick: (TextStyle) -> Unit) {
+    val context = LocalContext.current
+    ChipRow {
+        TEMPLATES.forEach { style ->
+            val picture = remember(style) { TextArt.render(context, "Aa", style, 56f, 400).asImageBitmap() }
+            Box(
+                Modifier.size(62.dp, 44.dp).clip(RoundedCornerShape(8.dp)).background(if (selected == style) Mint.copy(alpha = 0.3f) else Raised).clickable { onPick(style) }.padding(4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            }
+        }
+    }
+}
 
 private val STICKERS = (
     "😀 😂 🤣 😍 🥰 😘 😎 🤩 😭 😡 😱 🤔 🙄 😴 🤯 🥳 😇 🤗 🤫 🫡 👍 👎 👏 🙏 💪 👀 👉 👈 👇 👆 ✌️ 🤝 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 " +
@@ -90,6 +130,11 @@ fun ToolPanel(vm: EditorViewModel, tool: Tool, actions: PanelActions) {
             Tool.CAPTIONS -> CaptionsPanel(vm, actions)
             Tool.CAPTION_STYLE -> CaptionStylePanel(vm, actions)
             Tool.VOICE -> VoicePanel(vm, actions)
+            Tool.SFX -> SfxPanel(vm, actions)
+            Tool.FRAME -> FramePanel(vm, actions)
+            Tool.COVER -> CoverPanel(vm, actions)
+            Tool.VOICE_ALL -> VoiceAllPanel(vm, actions)
+            Tool.TRANSLATE -> TranslatePanel(vm, actions)
         }
     }
 }
@@ -106,7 +151,8 @@ private fun ApplyAll(onClick: () -> Unit) = TextAction(name("Áp dụng tất c�
 @Composable
 private fun AudioPanel(vm: EditorViewModel, actions: PanelActions) {
     PanelHeader(name("Âm thanh", "Audio"), actions.close)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ToolButton(R.drawable.ic_sfx, name("Tiếng động", "SFX"), { actions.open(Tool.SFX) })
         ToolButton(R.drawable.ic_music, name("Nhạc nền", "Music"), actions.pickMusic)
         ToolButton(R.drawable.ic_volume, name("Âm thanh", "Sound"), actions.pickSound)
         ToolButton(R.drawable.ic_mic, name(if (vm.recording) "Dừng ghi" else "Ghi âm", if (vm.recording) "Stop" else "Record"), actions.record, active = vm.recording)
@@ -142,6 +188,10 @@ private fun SpeedPanel(vm: EditorViewModel, actions: PanelActions) {
         for (v in floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 5f, 10f)) {
             Chip("%sx".format(v.toString().removeSuffix(".0")), speed == v) { set(v, true) }
         }
+    }
+    if (sound == null) {
+        Text(name("Đường cong tốc độ", "Speed curve"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+        ChipRow { Curve.entries.forEach { c -> Chip(name(c.vi, c.en), false) { vm.curveClip(c) } } }
     }
 }
 
@@ -194,7 +244,7 @@ private val KNOBS = listOf(
     Knob("Phơi sáng", "Exposure", -1f, { it.exposure }, { a, v -> a.copy(exposure = v) }),
     Knob("Nhiệt độ", "Warmth", -1f, { it.warmth }, { a, v -> a.copy(warmth = v) }),
     Knob("Sắc thái", "Tint", -1f, { it.tint }, { a, v -> a.copy(tint = v) }),
-    Knob("Phai màu", "Fade", 0f, { it.fade }, { a, v -> a.copy(fade = v) }),
+    Knob("Phai màu", "Faded", 0f, { it.fade }, { a, v -> a.copy(fade = v) }),
     Knob("Độ nét", "Sharpen", 0f, { it.sharpen }, { a, v -> a.copy(sharpen = v) }),
     Knob("Tối góc", "Vignette", 0f, { it.vignette }, { a, v -> a.copy(vignette = v) }),
     Knob("Nhiễu hạt", "Grain", 0f, { it.grain }, { a, v -> a.copy(grain = v) }),
@@ -313,6 +363,7 @@ private fun TextPanel(vm: EditorViewModel, actions: PanelActions) {
     Column(Modifier.height(132.dp).verticalScroll(rememberScrollState())) {
         when (tabs.getOrElse(tab) { tabs[0] }) {
             name("Kiểu", "Style") -> {
+                TemplateRow(layer.style) { picked -> style { picked } }
                 Colors(name("Chữ", "Fill"), TEXT_COLORS, layer.style.color) { c -> style { it.copy(color = c) } }
                 Colors(name("Viền", "Outline"), intArrayOf(0) + TEXT_COLORS, if (layer.style.strokeWidth == 0f) 0 else layer.style.stroke) { c ->
                     style { if (c == 0) it.copy(strokeWidth = 0f) else it.copy(stroke = c, strokeWidth = if (it.strokeWidth == 0f) 0.12f else it.strokeWidth) }
@@ -324,8 +375,9 @@ private fun TextPanel(vm: EditorViewModel, actions: PanelActions) {
                 Anim.entries.filter { layer.kind == LayerKind.TEXT || it != Anim.TYPE }.forEach { a -> Chip(name(a.vi, a.en), layer.anim == a) { vm.setLayer { it.copy(anim = a) } } }
             }
             else -> {
-                SliderRow(name("Cỡ", "Size"), layer.scale, 0.2f..4f, onChange = { v -> vm.liveLayer { it.copy(scale = v) } }, onDone = vm::commit)
-                SliderRow(name("Xoay", "Rotate"), layer.rotation, -180f..180f, onChange = { v -> vm.liveLayer { it.copy(rotation = v) } }, onDone = vm::commit, format = { "${it.roundToInt()}°" })
+                val now = layer.at(vm.positionMs)
+                SliderRow(name("Cỡ", "Size"), now.scale, 0.2f..4f, onChange = { v -> vm.liveLayerPose { it.copy(scale = v) } }, onDone = vm::commit)
+                SliderRow(name("Xoay", "Rotate"), now.rotation, -180f..180f, onChange = { v -> vm.liveLayerPose { it.copy(rotation = v) } }, onDone = vm::commit, format = { "${it.roundToInt()}°" })
                 SliderRow(
                     name("Thời lượng", "Length"), layer.durationMs / 1000f, 0.5f..30f,
                     onChange = { v -> vm.liveLayer { it.copy(durationMs = (v * 1000).toLong()) } }, onDone = vm::commit,
@@ -336,22 +388,113 @@ private fun TextPanel(vm: EditorViewModel, actions: PanelActions) {
     }
 }
 
+/** A picture of the app's own library, loaded off the main thread. */
+@Composable
+private fun AssetPicture(uri: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val bitmap by produceState(Thumbs.cached(uri, 0), uri) { value = Thumbs.load(context, uri, 0, true) }
+    val picture = bitmap
+    if (picture != null) Image(picture, null, modifier, contentScale = ContentScale.Fit) else Box(modifier)
+}
+
 @Composable
 private fun StickerPanel(vm: EditorViewModel, actions: PanelActions) {
+    val context = LocalContext.current
+    val groups = remember { Library.stickers(context) }
+    // The group after the last one is the emoji.
+    var tab by remember { mutableIntStateOf(0) }
     PanelHeader(name("Nhãn dán", "Stickers"), actions.close)
-    LazyVerticalGrid(GridCells.Adaptive(46.dp), Modifier.height(210.dp).padding(horizontal = 10.dp)) {
-        items(STICKERS) { s ->
-            Box(Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.addSticker(s) }, contentAlignment = Alignment.Center) {
-                Text(s, fontSize = 26.sp)
+    ChipRow {
+        groups.forEachIndexed { i, g -> Chip(name(g.vi, g.en), tab == i) { tab = i } }
+        Chip("Emoji", tab == groups.size) { tab = groups.size }
+    }
+    val group = groups.getOrNull(tab)
+    if (group == null) {
+        LazyVerticalGrid(GridCells.Adaptive(46.dp), Modifier.height(200.dp).padding(horizontal = 10.dp)) {
+            items(STICKERS) { s ->
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)).clickable { vm.addSticker(s) }, contentAlignment = Alignment.Center) {
+                    Text(s, fontSize = 26.sp)
+                }
+            }
+        }
+    } else {
+        LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.height(200.dp).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(group.ids) { id ->
+                Box(Modifier.height(66.dp).clip(RoundedCornerShape(8.dp)).background(Raised).clickable { vm.addArt(id) }.padding(6.dp), contentAlignment = Alignment.Center) {
+                    AssetPicture(Library.stickerUri(id), Modifier.fillMaxSize())
+                }
             }
         }
     }
 }
 
 @Composable
+private fun SfxPanel(vm: EditorViewModel, actions: PanelActions) {
+    val context = LocalContext.current
+    val sounds = remember { Library.sounds(context) }
+    DisposableEffect(Unit) { onDispose { Library.stop() } }
+    PanelHeader(name("Tiếng động", "Sound effects"), actions.close)
+    LazyColumn(Modifier.height(210.dp)) {
+        items(sounds, key = { it.id }) { s ->
+            Row(Modifier.fillMaxWidth().clickable { Library.play(context, s.id) }.padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_play), name("Nghe thử", "Listen"), Modifier.size(18.dp), tint = Mint)
+                Text(name(s.vi, s.en), color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                Text("%.1fs".format(java.util.Locale.ROOT, s.ms / 1000f), color = Muted, fontSize = 12.sp)
+                TextAction(name("+ Thêm", "+ Add"), { vm.addEffectSound(s) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun FramePanel(vm: EditorViewModel, actions: PanelActions) {
+    val clip = vm.current ?: return NeedClip(name("Phóng và cắt khung", "Zoom and crop"), actions)
+    var tab by remember { mutableIntStateOf(0) }
+    PanelHeader(name("Phóng và cắt khung", "Zoom and crop"), actions.close) {
+        TextAction(name("Đặt lại", "Reset"), { vm.setClip { it.copy(zoom = 1f, panX = 0f, panY = 0f, crop = Edges()) } }, Muted)
+        ApplyAll { vm.setClip(all = true) { it.copy(zoom = clip.zoom, panX = clip.panX, panY = clip.panY, crop = clip.crop) } }
+    }
+    ChipRow { listOf(name("Phóng và vị trí", "Zoom and position"), name("Cắt cạnh", "Crop edges")).forEachIndexed { i, t -> Chip(t, tab == i) { tab = i } } }
+    Column(Modifier.height(150.dp).verticalScroll(rememberScrollState())) {
+        if (tab == 0) {
+            SliderRow(name("Phóng", "Zoom"), clip.zoom, 0.2f..4f, onChange = { v -> vm.liveClip { it.copy(zoom = v) } }, onDone = vm::commit)
+            SliderRow(name("Ngang", "Sideways"), clip.panX, -1f..1f, onChange = { v -> vm.liveClip { it.copy(panX = v) } }, onDone = vm::commit)
+            SliderRow(name("Dọc", "Up and down"), clip.panY, -1f..1f, onChange = { v -> vm.liveClip { it.copy(panY = v) } }, onDone = vm::commit)
+            Text(name("Cũng có thể kéo hoặc chụm hai ngón ngay trên video.", "You can also drag or pinch right on the video."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+        } else {
+            val c = clip.crop
+            fun set(next: Edges) = vm.liveClip { it.copy(crop = next) }
+            SliderRow(name("Trái", "Left"), c.left, 0f..0.45f, onChange = { v -> set(c.copy(left = v)) }, onDone = vm::commit)
+            SliderRow(name("Phải", "Right"), c.right, 0f..0.45f, onChange = { v -> set(c.copy(right = v)) }, onDone = vm::commit)
+            SliderRow(name("Trên", "Top"), c.top, 0f..0.45f, onChange = { v -> set(c.copy(top = v)) }, onDone = vm::commit)
+            SliderRow(name("Dưới", "Bottom"), c.bottom, 0f..0.45f, onChange = { v -> set(c.copy(bottom = v)) }, onDone = vm::commit)
+        }
+    }
+}
+
+@Composable
+private fun CoverPanel(vm: EditorViewModel, actions: PanelActions) {
+    val layer = vm.layer?.takeIf { it.kind == LayerKind.BLUR }
+    PanelHeader(name("Che mờ phụ đề, logo", "Hide subtitles or logo"), actions.close) {
+        TextAction(name("+ Thêm vùng", "+ Add box"), vm::addCover)
+    }
+    if (layer == null) {
+        Text(name("Chạm vào vùng che trên video để chỉnh.", "Tap a box on the video to change it."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+        return
+    }
+    ChipRow {
+        Cover.entries.forEach { c -> Chip(name(c.vi, c.en), layer.cover == c) { vm.setLayer { it.copy(cover = c) } } }
+        TextAction(name("Xoá vùng này", "Delete box"), { vm.edit { it.remove(layer.id) } }, Danger)
+    }
+    SliderRow(name("Rộng", "Width"), layer.w, 0.05f..1f, onChange = { v -> vm.liveLayer { it.copy(w = v) } }, onDone = vm::commit)
+    SliderRow(name("Cao", "Height"), layer.h, 0.02f..0.6f, onChange = { v -> vm.liveLayer { it.copy(h = v) } }, onDone = vm::commit)
+    Text(name("Kéo khung trắng trên video tới đúng chỗ cần che.", "Drag the white frame on the video onto what you want to hide."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+}
+
+@Composable
 private fun CaptionsPanel(vm: EditorViewModel, actions: PanelActions) {
     val lines = remember(vm.project.clips) { vm.project.timedCaptions() }
-    var language by remember { mutableStateOf(vm.captionLanguage) }
+    var language by remember { mutableStateOf(Prefs.captionLanguage) }
     var again by remember { mutableStateOf(false) }
     PanelHeader(name("Phụ đề", "Captions"), actions.close) {
         if (lines.isNotEmpty()) {
@@ -361,7 +504,7 @@ private fun CaptionsPanel(vm: EditorViewModel, actions: PanelActions) {
     }
     if (lines.isEmpty() || again) {
         Text(name("Ngôn ngữ người nói", "Spoken language"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
-        ChipRow { CAPTION_LANGUAGES.forEach { (code, title) -> Chip(name(title.first, title.second), language == code) { language = code; vm.captionLanguage = code } } }
+        ChipRow { CAPTION_LANGUAGES.forEach { (code, title) -> Chip(name(title.first, title.second), language == code) { language = code; Prefs.captionLanguage = code } } }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton(name("✦ Tạo phụ đề tự động", "✦ Auto captions"), { again = false; actions.captions(language) }, Modifier.weight(1f), enabled = vm.project.clips.isNotEmpty())
             Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Raised).clickable { vm.edit { it.addCaption(vm.positionMs, name("Phụ đề mới", "New caption")) } }.padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -377,10 +520,11 @@ private fun CaptionsPanel(vm: EditorViewModel, actions: PanelActions) {
                 }
             }
         }
-        Row(Modifier.padding(horizontal = 8.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            TextAction(name("Đọc tất cả", "Read all"), { actions.open(Tool.VOICE_ALL) })
+            TextAction(name("Dịch", "Translate"), { actions.open(Tool.TRANSLATE) })
             TextAction(name("+ Thêm dòng", "+ Add line"), { vm.edit { it.addCaption(vm.positionMs, name("Phụ đề mới", "New caption")) } })
             TextAction(name("Nhận lại", "Recognize again"), { again = true })
-            Spacer(Modifier.weight(1f))
             TextAction(name("Xoá hết", "Delete all"), { vm.edit { p -> p.updateAll { it.copy(captions = emptyList()) } } }, Danger)
         }
     }
@@ -415,23 +559,66 @@ private fun CaptionStylePanel(vm: EditorViewModel, actions: PanelActions) {
     }
 }
 
+/** Language and voice chips; returns the chosen voice. */
+@Composable
+private fun voicePicker(vm: EditorViewModel): Voice? {
+    val languages = listOf("vi" to name("Việt", "Vietnamese"), "en" to name("Anh", "English"), "zh" to name("Trung", "Chinese"), "ja" to name("Nhật", "Japanese"))
+    var language by remember { mutableStateOf(languageCode().takeIf { code -> languages.any { it.first == code } } ?: "en") }
+    var picked by remember { mutableStateOf<Voice?>(null) }
+    val voices = vm.voices.filter { it.language.startsWith(language) }
+    val voice = picked?.takeIf { it in voices } ?: voices.firstOrNull()
+    ChipRow { languages.forEach { (code, title) -> Chip(title, language == code) { language = code } } }
+    ChipRow { voices.forEach { v -> Chip(v.name, voice == v) { picked = v } } }
+    return voice
+}
+
 @Composable
 private fun VoicePanel(vm: EditorViewModel, actions: PanelActions) {
     val from = vm.layer?.takeIf { it.kind == LayerKind.TEXT }
     var text by remember(from?.id) { mutableStateOf(from?.text.orEmpty()) }
-    val languages = listOf("vi" to name("Việt", "Vietnamese"), "en" to name("Anh", "English"), "zh" to name("Trung", "Chinese"), "ja" to name("Nhật", "Japanese"))
-    var language by remember { mutableStateOf(if (java.util.Locale.getDefault().language == "vi") "vi" else "en") }
-    var picked by remember { mutableStateOf<Voice?>(null) }
-    val voices = vm.voices.filter { it.language.startsWith(language) }
-    val voice = picked?.takeIf { it in voices } ?: voices.firstOrNull()
     PanelHeader(name("Giọng đọc", "Text to speech"), actions.close)
     InputField(text, name("Nhập lời cần đọc", "Type what to say"), { text = it })
-    ChipRow { languages.forEach { (code, title) -> Chip(title, language == code) { language = code } } }
-    ChipRow { voices.forEach { v -> Chip(v.name, voice == v) { picked = v } } }
+    val voice = voicePicker(vm)
     BigButton(
         name("Đọc và đặt vào dòng thời gian", "Speak and add to timeline"),
         { voice?.let { vm.speak(text, it, from?.startMs ?: vm.positionMs) } },
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
         enabled = text.isNotBlank() && voice != null,
+    )
+}
+
+@Composable
+private fun VoiceAllPanel(vm: EditorViewModel, actions: PanelActions) {
+    val count = remember(vm.project.clips) { vm.project.timedCaptions().size }
+    var mute by remember { mutableStateOf(false) }
+    PanelHeader(name("Đọc tất cả phụ đề", "Read all captions"), { actions.open(Tool.CAPTIONS) })
+    val voice = voicePicker(vm)
+    ChipRow { Chip(name("Tắt tiếng video gốc", "Mute the video"), mute) { mute = !mute } }
+    BigButton(
+        name("Đọc các dòng phụ đề", "Read the lines") + " ($count)",
+        { voice?.let { vm.speakAll(it, mute); actions.open(Tool.CAPTIONS) } },
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+        enabled = count > 0 && voice != null,
+    )
+}
+
+private val TRANSLATIONS = listOf(
+    "vi" to "Tiếng Việt", "en" to "English", "zh-CN" to "中文", "ja" to "日本語", "ko" to "한국어",
+    "th" to "ไทย", "id" to "Indonesia", "es" to "Español", "fr" to "Français", "de" to "Deutsch",
+)
+
+@Composable
+private fun TranslatePanel(vm: EditorViewModel, actions: PanelActions) {
+    var target by remember { mutableStateOf(if (languageCode() == "vi") "vi" else "en") }
+    var both by remember { mutableStateOf(false) }
+    PanelHeader(name("Dịch phụ đề", "Translate captions"), { actions.open(Tool.CAPTIONS) })
+    ChipRow { TRANSLATIONS.forEach { (code, title) -> Chip(title, target == code) { target = code } } }
+    ChipRow {
+        Chip(name("Thay chữ gốc", "Replace"), !both) { both = false }
+        Chip(name("Giữ cả hai dòng", "Keep both lines"), both) { both = true }
+    }
+    BigButton(
+        name("Dịch", "Translate"), { vm.translateCaptions(target, both); actions.open(Tool.CAPTIONS) },
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
     )
 }

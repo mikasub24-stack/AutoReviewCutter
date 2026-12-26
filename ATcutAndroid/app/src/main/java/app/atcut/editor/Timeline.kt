@@ -152,10 +152,16 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTrans
                                     LayerKind.TEXT -> Color(0xFFB4572F)
                                     LayerKind.STICKER -> Color(0xFF8A5BC9)
                                     LayerKind.IMAGE -> Color(0xFF2F7D4F)
+                                    LayerKind.BLUR -> Color(0xFF5A6270)
                                 }
                                 Bar(
                                     vm, layer.id, layer.startMs, layer.durationMs, scale,
-                                    if (layer.kind == LayerKind.IMAGE) label("Ảnh", "Image") else layer.text, color,
+                                    when {
+                                        layer.kind == LayerKind.BLUR -> label("Che mờ", "Hidden")
+                                        layer.kind == LayerKind.IMAGE && Library.isSticker(layer.uri) -> label("Nhãn dán", "Sticker")
+                                        layer.kind == LayerKind.IMAGE -> label("Ảnh", "Image")
+                                        else -> layer.text
+                                    } + if (layer.keys.isNotEmpty()) "  ◆" else "", color,
                                     BarActions(
                                         move = { d -> vm.live { p -> p.updateLayer(layer.id) { it.copy(startMs = (it.startMs + d).coerceAtLeast(0)) } } },
                                         resizeStart = { d ->
@@ -277,6 +283,7 @@ private fun ClipBlock(vm: EditorViewModel, clip: Clip, index: Int, startMs: Long
                 if (clip.speed != 1f) add("%.2gx".format(java.util.Locale.ROOT, clip.speed))
                 if (clip.volume == 0f) add("🔇")
                 if (clip.fx != Fx.NONE) add("✦")
+                if (clip.placed || !clip.crop.none) add("⛶")
             }.joinToString(" ")
             if (tags.isNotEmpty()) {
                 Text(tags, color = Color.White, fontSize = 9.sp, modifier = Modifier.padding(3.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x99000000)).padding(horizontal = 4.dp))

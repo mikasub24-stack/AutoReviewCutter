@@ -46,10 +46,12 @@ fun Home(vm: EditorViewModel) {
     var renaming by remember { mutableStateOf<ProjectInfo?>(null) }
     var deleting by remember { mutableStateOf<ProjectInfo?>(null) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.padding(top = 14.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.ic_logo), null, Modifier.size(42.dp))
             Spacer(Modifier.width(12.dp))
             Text("ATCut", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+            Spacer(Modifier.weight(1f))
+            IconAction(R.drawable.ic_settings, label("Cài đặt", "Settings"), { vm.settingsOpen = true })
         }
         Column(
             Modifier.fillMaxWidth().height(124.dp).clip(RoundedCornerShape(18.dp)).background(Brand).clickable(onClick = vm::newProject),
@@ -109,7 +111,7 @@ fun Home(vm: EditorViewModel) {
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text(label("Xoá dự án?", "Delete project?"), fontSize = 17.sp) },
-            text = { Text(label("«${info.name}» sẽ bị xoá. Video gốc trong máy vẫn còn.", "“${info.name}” will be deleted. Your original videos stay.")) },
+            text = { Text("«${info.name}» — " + label("Dự án sẽ bị xoá. Video gốc trong máy vẫn còn.", "The project will be deleted. Your original videos stay.")) },
             confirmButton = { TextAction(label("Xoá", "Delete"), { vm.deleteProject(info.id); deleting = null }, Danger) },
             dismissButton = { TextAction(label("Huỷ", "Cancel"), { deleting = null }, Muted) },
         )

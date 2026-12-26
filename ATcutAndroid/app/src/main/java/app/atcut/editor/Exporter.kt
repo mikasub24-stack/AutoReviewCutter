@@ -80,10 +80,10 @@ object Exporter {
         }
 
     /** [quality] 0 small file, 1 normal, 2 best. */
-    suspend fun video(context: Context, project: Project, quality: Int, onProgress: (Int) -> Unit): File {
-        val composition = withContext(Dispatchers.Default) { buildComposition(context, project, project.resolution, burnText = true) }
+    suspend fun video(context: Context, project: Project, quality: Int, fps: Int = 0, onProgress: (Int) -> Unit): File {
+        val composition = withContext(Dispatchers.Default) { buildComposition(context, project, project.resolution, burnText = true, fps = fps) }
         val (w, h) = project.outputSize(project.resolution)
-        val bitrate = (w * h * 30 * floatArrayOf(0.07f, 0.12f, 0.2f)[quality.coerceIn(0, 2)]).toInt()
+        val bitrate = (w * h * (if (fps > 0) fps else 30) * floatArrayOf(0.07f, 0.12f, 0.2f)[quality.coerceIn(0, 2)]).toInt()
         return run(context, composition, File(context.cacheDir, "export-${System.currentTimeMillis()}.mp4"), bitrate, onProgress)
     }
 
@@ -107,6 +107,19 @@ fun saveToGallery(context: Context, file: File): Uri {
     }
     file.delete()
     return uri
+}
+
+/** Writes a photo to Pictures/ATCut. */
+fun saveImage(context: Context, bitmap: android.graphics.Bitmap): Uri {
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "ATCut_${System.currentTimeMillis()}.jpg")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ATCut")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    return publish(context, MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) {
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)
+    }
 }
 
 /** Writes subtitles to Download/ATCut. */

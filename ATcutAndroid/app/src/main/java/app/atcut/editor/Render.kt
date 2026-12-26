@@ -21,6 +21,8 @@ import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.Crop
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
@@ -179,15 +181,19 @@ private class LayerOverlay(
         return if (ms >= layer.startMs && ms < layer.endMs) ms - layer.startMs else null
     }
 
+    /** Keyframed layers are drawn once at their largest size and shrunk from there. */
+    private val drawn = if (layer.keys.isEmpty()) layer else layer.copy(scale = layer.keys.maxOf { it.scale })
+
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val age = age(presentationTimeUs) ?: return EMPTY
-        return TextArt.layer(context, layer, width, height, poseAt(layer.anim, age, layer.durationMs).reveal)
+        return TextArt.layer(context, drawn, width, height, poseAt(layer.anim, age, layer.durationMs).reveal, age)
     }
 
     override fun getOverlaySettings(presentationTimeUs: Long): StaticOverlaySettings {
         val age = age(presentationTimeUs) ?: return settings(0f, 0f, alpha = 0f)
         val pose = poseAt(layer.anim, age, layer.durationMs)
-        return settings((layer.x + pose.dx) * 2 - 1, 1 - (layer.y + pose.dy) * 2, pose.scale, -(layer.rotation + pose.rotation), pose.alpha)
+        val now = layer.at(layer.startMs + age)
+        return settings((now.x + pose.dx) * 2 - 1, 1 - (now.y + pose.dy) * 2, pose.scale * now.scale / drawn.scale, -(now.rotation + pose.rotation), pose.alpha)
     }
 }
 
@@ -257,17 +263,22 @@ private val frames = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
     override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
 }
 
-/** The last picture of [clip] as it looks in the output frame. Blocking. */
-private fun lastFrame(context: Context, clip: Clip, canvasMode: Canvas, width: Int, height: Int): Bitmap? {
-    val key = "${clip.uri}|${clip.endMs}|$canvasMode|$width|$height|${clip.filter}|${clip.filterStrength}|${clip.adjust}|${clip.rotation}|${clip.mirror}"
-    frames.get(key)?.let { return it }
-    var source = (if (clip.image) Media.loadBitmap(context, clip.uri, max(width, height)) else Media.frame(context, clip.uri, clip.endMs - 40, max(width, height))) ?: return null
+/** [picture] as [clip] shows it in a frame of the output size: turned, cropped, coloured, placed. */
+private fun framed(picture: Bitmap, clip: Clip, canvasMode: Canvas, width: Int, height: Int): Bitmap {
+    var source = picture
     if (clip.rotation != 0 || clip.mirror) {
         val m = Matrix().apply {
             if (clip.mirror) postScale(-1f, 1f)
             postRotate(clip.rotation.toFloat())
         }
         source = Bitmap.createBitmap(source, 0, 0, source.width, source.height, m, true)
+    }
+    if (!clip.crop.none) {
+        val x = (source.width * clip.crop.left).toInt().coerceIn(0, source.width - 2)
+        val y = (source.height * clip.crop.top).toInt().coerceIn(0, source.height - 2)
+        val w = (source.width * (1f - clip.crop.left - clip.crop.right)).toInt().coerceIn(2, source.width - x)
+        val h = (source.height * (1f - clip.crop.top - clip.crop.bottom)).toInt().coerceIn(2, source.height - y)
+        source = Bitmap.createBitmap(source, x, y, w, h)
     }
     val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(out)
@@ -282,9 +293,9 @@ private fun lastFrame(context: Context, clip: Clip, canvasMode: Canvas, width: I
             ),
         )
     }
-    fun place(scale: Float) = RectF(
-        (width - source.width * scale) / 2, (height - source.height * scale) / 2,
-        (width + source.width * scale) / 2, (height + source.height * scale) / 2,
+    fun place(scale: Float, dx: Float = 0f, dy: Float = 0f) = RectF(
+        (width - source.width * scale) / 2 + dx, (height - source.height * scale) / 2 + dy,
+        (width + source.width * scale) / 2 + dx, (height + source.height * scale) / 2 + dy,
     )
     val fit = min(width.toFloat() / source.width, height.toFloat() / source.height)
     val cover = max(width.toFloat() / source.width, height.toFloat() / source.height)
@@ -294,8 +305,64 @@ private fun lastFrame(context: Context, clip: Clip, canvasMode: Canvas, width: I
         canvas.drawBitmap(tiny, null, place(cover), paint)
         canvas.drawColor(0x48000000)
     }
-    canvas.drawBitmap(source, null, place(if (canvasMode == Canvas.FILL) cover else fit), paint)
-    frames.put(key, out)
+    val size = (if (canvasMode == Canvas.FILL) cover else fit) * clip.zoom
+    canvas.drawBitmap(source, null, place(size, clip.panX * width, clip.panY * height), paint)
+    return out
+}
+
+/** The last picture of [clip] as it looks in the output frame. Blocking. */
+private fun lastFrame(context: Context, clip: Clip, canvasMode: Canvas, width: Int, height: Int): Bitmap? {
+    val key = "${clip.uri}|${clip.endMs}|$canvasMode|$width|$height|${clip.filter}|${clip.filterStrength}|${clip.adjust}|${clip.rotation}|${clip.mirror}|${clip.zoom}|${clip.panX}|${clip.panY}|${clip.crop}"
+    frames.get(key)?.let { return it }
+    val source = (if (clip.image) Media.loadBitmap(context, clip.uri, max(width, height)) else Media.frame(context, clip.uri, clip.endMs - 40, max(width, height))) ?: return null
+    return framed(source, clip, canvasMode, width, height).also { frames.put(key, it) }
+}
+
+/** The picture at [ms] with covers, titles and captions, for saving as a photo. Blocking. */
+fun stillFrame(context: Context, project: Project, ms: Long): Bitmap? {
+    val index = project.indexAt(ms)
+    val clip = project.clips.getOrNull(index) ?: return null
+    val (width, height) = project.outputSize(project.resolution)
+    val at = clip.startMs + ((ms - project.startOf(index)) * clip.speed.toDouble()).toLong()
+    val source = (if (clip.image) Media.loadBitmap(context, clip.uri, max(width, height)) else Media.frame(context, clip.uri, at.coerceAtMost(clip.endMs - 1), max(width, height))) ?: return null
+    val out = framed(source, clip, project.canvas, width, height)
+    val canvas = android.graphics.Canvas(out)
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    val visible = project.layers.filter { ms >= it.startMs && ms < it.endMs }
+    visible.filter { it.kind == LayerKind.BLUR }.forEach { layer ->
+        val p = layer.at(ms)
+        val w = (layer.w * p.scale * width).toInt()
+        val h = (layer.h * p.scale * height).toInt()
+        val x = (p.x * width - w / 2).toInt().coerceIn(0, width - 2)
+        val y = (p.y * height - h / 2).toInt().coerceIn(0, height - 2)
+        val bw = w.coerceIn(2, width - x)
+        val bh = h.coerceIn(2, height - y)
+        if (layer.cover == Cover.SOLID) {
+            canvas.drawRect(x.toFloat(), y.toFloat(), (x + bw).toFloat(), (y + bh).toFloat(), Paint().apply { color = android.graphics.Color.BLACK })
+        } else {
+            val part = Bitmap.createBitmap(out, x, y, bw, bh)
+            val small = Bitmap.createScaledBitmap(part, max(2, bw / 24), max(2, bh / 24), true)
+            canvas.drawBitmap(small, null, RectF(x.toFloat(), y.toFloat(), (x + bw).toFloat(), (y + bh).toFloat()), Paint().apply { isFilterBitmap = layer.cover == Cover.BLUR })
+        }
+    }
+    fun stamp(bitmap: Bitmap, cx: Float, cy: Float, scale: Float, rotation: Float, alpha: Float) {
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(rotation)
+        canvas.scale(scale, scale)
+        paint.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
+        canvas.drawBitmap(bitmap, -bitmap.width / 2f, -bitmap.height / 2f, paint)
+        canvas.restore()
+    }
+    visible.filter { it.kind != LayerKind.BLUR }.forEach { layer ->
+        val now = layer.at(ms)
+        val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs)
+        stamp(TextArt.layer(context, now, width, height, pose.reveal, ms - layer.startMs), (now.x + pose.dx) * width, (now.y + pose.dy) * height, pose.scale, now.rotation + pose.rotation, pose.alpha)
+    }
+    project.timedCaptions().firstOrNull { ms >= it.startMs && ms < it.endMs }?.let { cap ->
+        val style = project.captionStyle
+        stamp(TextArt.caption(context, cap, style, width, height, ms), width / 2f, style.y * height, 1f, 0f, 1f)
+    }
     return out
 }
 
@@ -314,7 +381,7 @@ private fun mediaItem(clip: Clip): MediaItem {
 
 @OptIn(UnstableApi::class)
 private fun clipItem(
-    context: Context, project: Project, index: Int, width: Int, height: Int, burnText: Boolean, captions: List<TimedCap>,
+    context: Context, project: Project, index: Int, width: Int, height: Int, burnText: Boolean, captions: List<TimedCap>, fps: Int,
 ): EditedMediaItem {
     val clip = project.clips[index]
     val startMs = project.startOf(index)
@@ -322,6 +389,7 @@ private fun clipItem(
     val durationUs = clip.durationMs * 1000
     val next = project.clips.getOrNull(index + 1)?.transition ?: Transition.NONE
     val video = mutableListOf<Effect>()
+    if (fps > 0 && !clip.image) video += FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat())
 
     if (clip.filter != Filter.NONE || clip.adjust != Adjust()) {
         val rows = ColorMath.matrix(clip.filter, clip.filterStrength, clip.adjust)
@@ -333,17 +401,22 @@ private fun clipItem(
             .setRotationDegrees(-clip.rotation.toFloat())
             .build()
     }
+    if (!clip.crop.none) {
+        val c = clip.crop
+        video += Crop(-1f + 2 * c.left, 1f - 2 * c.right, -1f + 2 * c.bottom, 1f - 2 * c.top)
+    }
     val moving = clip.transition == Transition.ZOOM || clip.transition == Transition.SLIDE || clip.transition == Transition.SLIDE_UP || clip.transition == Transition.SPIN
     if (clip.motion != Motion.NONE || moving) video += MotionEffect(clip.motion, clip.transition, startUs, durationUs)
-    video += when (project.canvas) {
-        Canvas.FIT -> Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT)
-        Canvas.FILL -> Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
-        Canvas.BLUR -> CanvasEffect(width, height, white = false)
-        Canvas.WHITE -> CanvasEffect(width, height, white = true)
+    video += when {
+        clip.placed || project.canvas == Canvas.BLUR || project.canvas == Canvas.WHITE -> CanvasEffect(width, height, project.canvas, clip.zoom, clip.panX, clip.panY)
+        project.canvas == Canvas.FIT -> Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT)
+        else -> Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
     }
     if (clip.fx != Fx.NONE || clip.adjust.sharpen > 0f || clip.adjust.vignette > 0f || clip.adjust.grain > 0f || clip.transition.usesShader) {
         video += FxEffect(clip.fx, clip.fxStrength, clip.adjust, clip.transition, startUs)
     }
+    val clipEnd = startMs + clip.durationMs
+    project.layers.filter { it.kind == LayerKind.BLUR && it.startMs < clipEnd && it.endMs > startMs }.take(8).forEach { video += BoxEffect(it, startUs) }
     if (listOf(clip.transition, next).any { it == Transition.FADE_BLACK || it == Transition.FLASH_WHITE }) {
         video += FadeEffect(startUs, durationUs, clip.transition, next)
     }
@@ -354,7 +427,7 @@ private fun clipItem(
     }
     if (burnText) {
         val endMs = startMs + clip.durationMs
-        project.layers.filter { it.startMs < endMs && it.endMs > startMs }.take(13).forEach { overlays += LayerOverlay(context, it, width, height, startUs) }
+        project.layers.filter { it.kind != LayerKind.BLUR && it.startMs < endMs && it.endMs > startMs }.take(13).forEach { overlays += LayerOverlay(context, it, width, height, startUs) }
         val mine = captions.filter { it.startMs < endMs && it.endMs > startMs }
         if (mine.isNotEmpty()) overlays += CaptionOverlay(context, mine, project.captionStyle, width, height, startUs)
     }
@@ -363,7 +436,7 @@ private fun clipItem(
     val builder = EditedMediaItem.Builder(mediaItem(clip))
         .setDurationUs((if (clip.image) clip.endMs - clip.startMs else clip.sourceMs) * 1000)
         .setEffects(Effects(listOf(volumeProcessor(clip.volume)), video))
-    if (clip.image) builder.setFrameRate(30) else if (clip.speed != 1f) builder.setSpeed(ConstantSpeed(clip.speed))
+    if (clip.image) builder.setFrameRate(if (fps > 0) fps else 30) else if (clip.speed != 1f) builder.setSpeed(ConstantSpeed(clip.speed))
     return builder.build()
 }
 
@@ -396,7 +469,7 @@ private fun soundSequences(project: Project): List<EditedMediaItemSequence> {
             .build()
     }
     fun audibleEnd(s: Sound) = min(s.outMs, s.inMs + ((total - s.startMs) * s.speed.toDouble()).toLong())
-    soundRows(project.sounds.filter { !it.loop && it.startMs < total && audibleEnd(it) - it.inMs >= 100 }).forEach { row ->
+    soundRows(project.sounds.filter { !it.loop && it.startMs < total && audibleEnd(it) - it.inMs >= 20 }).forEach { row ->
         val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
         var at = 0L
         for (s in row) {
@@ -415,12 +488,12 @@ private fun soundSequences(project: Project): List<EditedMediaItemSequence> {
  * the preview draws them itself, on top, so typing and dragging are instant. Blocking when a transition needs a frame.
  */
 @OptIn(UnstableApi::class)
-fun buildComposition(context: Context, project: Project, shortSide: Int, burnText: Boolean): Composition {
+fun buildComposition(context: Context, project: Project, shortSide: Int, burnText: Boolean, fps: Int = 0): Composition {
     require(project.clips.isNotEmpty())
     val (width, height) = project.outputSize(shortSide)
     val captions = project.timedCaptions()
     val sequences = mutableListOf(
-        EditedMediaItemSequence.withAudioAndVideoFrom(project.clips.indices.map { clipItem(context, project, it, width, height, burnText, captions) }),
+        EditedMediaItemSequence.withAudioAndVideoFrom(project.clips.indices.map { clipItem(context, project, it, width, height, burnText, captions, fps) }),
     )
     sequences += soundSequences(project)
     return Composition.Builder(sequences).build()

@@ -11,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
+import kotlin.math.min
 
 /* The GPU part: one program for every visual effect (a single pass per frame), and one for the background behind a fitted video. */
 
@@ -229,15 +230,18 @@ void main() {
 """
 
 internal const val CANVAS_FRAGMENT = HEADER + """
-uniform int uWhite;
+uniform int uBack;
 uniform vec2 uFit;
 uniform vec2 uCover;
+uniform vec2 uShift;
 void main() {
-  vec2 f = (vUv - 0.5) / uFit + 0.5;
+  vec2 f = (vUv - 0.5 - uShift) / uFit + 0.5;
   if (f.x >= 0.0 && f.x <= 1.0 && f.y >= 0.0 && f.y <= 1.0) {
     gl_FragColor = texture2D(uTex, f);
-  } else if (uWhite == 1) {
+  } else if (uBack == 1) {
     gl_FragColor = vec4(1.0);
+  } else if (uBack == 0) {
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
   } else {
     vec2 b = (vUv - 0.5) * uCover + 0.5;
     vec3 sum = texture2D(uTex, b).rgb;
@@ -328,9 +332,19 @@ class FxEffect(
     }
 }
 
-/** Fits the whole picture into the output frame and fills the rest with a blurred copy or white. */
+/**
+ * Puts the picture into the output frame: fitted (or filling it), then zoomed and moved by hand, over black,
+ * white or a blurred copy. [panX] and [panY] are fractions of the frame, right and down positive.
+ */
 @OptIn(UnstableApi::class)
-class CanvasEffect(private val width: Int, private val height: Int, private val white: Boolean) : GlEffect {
+class CanvasEffect(
+    private val width: Int,
+    private val height: Int,
+    private val background: Canvas,
+    private val zoom: Float = 1f,
+    private val panX: Float = 0f,
+    private val panY: Float = 0f,
+) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, CANVAS_FRAGMENT) {
         private val fit = floatArrayOf(1f, 1f)
         private val cover = floatArrayOf(1f, 1f)
@@ -345,13 +359,74 @@ class CanvasEffect(private val width: Int, private val height: Int, private val 
                 fit[0] = source / target; fit[1] = 1f
                 cover[0] = 1f; cover[1] = source / target
             }
+            if (background == Canvas.FILL) {
+                val grow = 1f / min(fit[0], fit[1])
+                fit[0] *= grow; fit[1] *= grow
+            }
+            fit[0] *= zoom; fit[1] *= zoom
             return Size(width, height)
         }
 
         override fun bind(presentationTimeUs: Long) {
-            program.setIntUniform("uWhite", if (white) 1 else 0)
+            program.setIntUniform("uBack", when (background) { Canvas.WHITE -> 1; Canvas.BLUR -> 2; else -> 0 })
             program.setFloatsUniform("uFit", fit)
             program.setFloatsUniform("uCover", cover)
+            // Texture coordinates grow upwards.
+            program.setFloatsUniform("uShift", floatArrayOf(panX, -panY))
+        }
+    }
+}
+
+private const val BOX_FRAGMENT = HEADER + """
+uniform vec4 uRect;
+uniform int uMode;
+uniform float uOn;
+uniform vec2 uSize;
+void main() {
+  vec3 c = texture2D(uTex, vUv).rgb;
+  vec2 d = abs(vUv - uRect.xy);
+  if (uOn > 0.5 && d.x <= uRect.z && d.y <= uRect.w) {
+    if (uMode == 2) {
+      c = vec3(0.0);
+    } else if (uMode == 1) {
+      vec2 block = vec2(max(6.0, min(uSize.x, uSize.y) * 0.035)) / uSize;
+      c = texture2D(uTex, clamp((floor(vUv / block) + 0.5) * block, 0.0, 1.0)).rgb;
+    } else {
+      float radius = max(min(uRect.w * 2.0 * uSize.y, uRect.z * 2.0 * uSize.x) * 0.35, 16.0);
+      vec2 gap = vec2(radius / 4.0) / uSize;
+      vec3 sum = vec3(0.0);
+      for (int i = -4; i <= 4; i++) {
+        for (int j = -4; j <= 4; j++) {
+          sum += texture2D(uTex, clamp(vUv + vec2(float(i), float(j)) * gap, 0.0, 1.0)).rgb;
+        }
+      }
+      c = sum / 81.0;
+    }
+  }
+  gl_FragColor = vec4(c, 1.0);
+}
+"""
+
+/** Hides a rectangle of the video (burnt-in subtitles, a logo) while the cover layer is on screen. */
+@OptIn(UnstableApi::class)
+class BoxEffect(private val layer: Layer, private val startUs: Long) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, BOX_FRAGMENT) {
+        private var width = 1
+        private var height = 1
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            width = inputWidth
+            height = inputHeight
+            return Size(inputWidth, inputHeight)
+        }
+
+        override fun bind(presentationTimeUs: Long) {
+            val ms = (localTime(presentationTimeUs, startUs) + startUs) / 1000
+            val pose = layer.at(ms)
+            program.setFloatsUniform("uRect", floatArrayOf(pose.x, 1f - pose.y, layer.w * pose.scale / 2, layer.h * pose.scale / 2))
+            program.setIntUniform("uMode", when (layer.cover) { Cover.BLUR -> 0; Cover.MOSAIC -> 1; Cover.SOLID -> 2 })
+            program.setFloatUniform("uOn", if (ms >= layer.startMs && ms < layer.endMs) 1f else 0f)
+            program.setFloatsUniform("uSize", floatArrayOf(width.toFloat(), height.toFloat()))
         }
     }
 }

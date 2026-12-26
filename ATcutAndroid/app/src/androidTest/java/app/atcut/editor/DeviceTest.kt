@@ -40,11 +40,11 @@ private fun picture(): File {
 }
 
 /** An export that never ends must fail its test, not hang the whole run. */
-private suspend fun export(name: String, project: Project, quality: Int): File {
+private suspend fun export(name: String, project: Project, quality: Int, fps: Int = 0): File {
     Log.i("ATCUT", "export $name starts")
     val from = System.currentTimeMillis()
     try {
-        return withTimeout(150_000) { Exporter.video(app, project, quality) {} }.also { Log.i("ATCUT", "export $name ok ${(System.currentTimeMillis() - from) / 1000}s") }
+        return withTimeout(150_000) { Exporter.video(app, project, quality, fps) {} }.also { Log.i("ATCUT", "export $name ok ${(System.currentTimeMillis() - from) / 1000}s") }
     } catch (e: Throwable) {
         Log.i("ATCUT", "export $name FAIL ${(System.currentTimeMillis() - from) / 1000}s ${e.message?.take(300)}")
         throw e
@@ -160,6 +160,48 @@ class ExportTest {
         assertTrue(report.toString(), failures == 0)
     }
 
+    /** Cover boxes, zoom and crop, speed curve, library stickers and sounds, keyframes, frame rate. */
+    @Test
+    fun exportsTheNewTools() = runBlocking<Unit> {
+        val a = video(asset("a.mp4"))
+        fun one(clip: Clip) = Project(clips = listOf(clip), resolution = 360)
+        val ids = Library.stickers(app).flatMap { it.ids }
+        val moving = ids.first { it.startsWith("motion_") }
+        val effect = Library.sounds(app).first()
+        val covers = Cover.entries.mapIndexed { i, cover -> Layer(LayerKind.BLUR, 0, 60_000, y = 0.2f + i * 0.3f, w = 0.9f, h = 0.15f, cover = cover) }
+        val moved = Layer(LayerKind.IMAGE, 0, 1500, uri = Library.stickerUri(ids.first())).withKey(0).posed(1000) { it.copy(x = 0.2f, scale = 1.8f) }
+        val curved = one(a).let { it.curve(it.clips[0].id, Curve.BULLET) }
+        assertEquals(Curve.BULLET.speeds.size, curved.clips.size)
+        val cases = listOf(
+            "covers" to one(a).copy(layers = covers),
+            "zoom-crop" to one(a.copy(zoom = 1.6f, panX = 0.2f, panY = -0.1f, crop = Edges(0.1f, 0.05f, 0.1f, 0.05f))).copy(canvas = Canvas.BLUR),
+            "zoom-out" to one(a.copy(zoom = 0.6f)),
+            "curve" to curved,
+            "stickers" to one(a).copy(layers = listOf(moved, Layer(LayerKind.IMAGE, 0, 1500, uri = Library.stickerUri(moving), y = 0.2f))),
+            "effect-sound" to one(a).copy(sounds = listOf(Sound(Library.soundUri(effect.id), effect.en, effect.ms, startMs = 300))),
+        )
+        val report = StringBuilder()
+        var failures = 0
+        for ((name, project) in cases) {
+            val outcome = runCatching {
+                val out = export(name, project, 0, if (name == "covers") 30 else 0)
+                val result = read(out)
+                out.delete()
+                check(abs(result.durationMs - project.durationMs) < 700) { "length ${result.durationMs} not ${project.durationMs}" }
+                check(result.brightness > 8) { "black picture" }
+            }
+            if (outcome.isFailure) failures++
+            report.append(" ; $name ${if (outcome.isSuccess) "ok" else "FAIL " + outcome.exceptionOrNull()?.message?.take(90)}")
+        }
+        assertTrue(report.toString(), failures == 0)
+
+        val levels = Audio.levels(app, a.uri, 0, a.durationMs, 30) { false }
+        assertTrue("levels ${levels.size}", levels.size > 50 && levels.any { it > 0.01f })
+        val frame = stillFrame(app, one(a).copy(layers = covers), 500)
+        assertNotNull(frame)
+        assertTrue(frame!!.width >= 360)
+    }
+
     @Test
     fun exportsEveryTransitionAndRatio() = runBlocking<Unit> {
         val clips = Transition.entries.mapIndexed { i, t -> image(700).copy(transition = t, fx = Fx.entries[(i * 2 + 1) % Fx.entries.size], motion = Motion.entries[i % Motion.entries.size]) }
@@ -179,12 +221,14 @@ class ScreenTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     private fun shot(name: String) {
+        // The test drives the screen's clock: without this the picture shows the screen before the last change.
+        rule.mainClock.advanceTimeBy(1000)
         Thread.sleep(1500)
         val full = instrumentation.uiAutomation.takeScreenshot() ?: return
         val small = Bitmap.createScaledBitmap(full, 270, full.height * 270 / full.width, true)
         val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File) ?: File(app.filesDir, "shots")
         dir.mkdirs()
-        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 40, it) }
+        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 28, it) }
     }
 
     @Test
@@ -218,19 +262,39 @@ class ScreenTest {
         rule.runOnUiThread { vm.selectedId = vm.project.clips[0].id }
         rule.onNodeWithText("Filters").performScrollTo().performClick()
         rule.runOnUiThread { vm.setClip { it.copy(filter = Filter.TEAL_ORANGE) } }
-        Thread.sleep(3000)
-        shot("3-filters")
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Strength").assertExists()
+        back()
         rule.onNodeWithText("Effects").performScrollTo().performClick()
-        shot("4-effects")
-        rule.runOnUiThread {
-            rule.activity.onBackPressedDispatcher.onBackPressed()
-        }
+        back()
         rule.runOnUiThread { vm.selectedId = null }
         rule.onNodeWithText("Captions").performScrollTo().performClick()
-        shot("5-captions")
-        rule.runOnUiThread { vm.close() }
+        back()
+        rule.onNodeWithText("Stickers").performScrollTo().performClick()
+        shot("3-stickers")
+        back()
+        rule.onNodeWithText("Hide").performScrollTo().performClick()
+        rule.waitUntil(10_000) { vm.project.layers.any { it.kind == LayerKind.BLUR } }
+        Thread.sleep(3000)
+        shot("4-cover")
+        rule.runOnUiThread {
+            assertEquals(null, vm.message)
+            vm.close()
+        }
         rule.waitUntil(20_000) { vm.projects.isNotEmpty() }
-        shot("6-projects")
+        rule.runOnUiThread { vm.settingsOpen = true }
+        rule.onNodeWithText("App language").assertExists()
+        shot("5-settings")
+        rule.runOnUiThread { Prefs.setLanguage("zh") }
+        rule.onNodeWithText("应用语言").assertExists()
+        shot("6-settings-zh")
+        rule.runOnUiThread {
+            Prefs.setLanguage("auto")
+            vm.settingsOpen = false
+        }
+    }
+
+    private fun back() {
+        rule.waitForIdle()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
     }
 }

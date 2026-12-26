@@ -38,12 +38,9 @@ import kotlin.math.roundToLong
 /** A long job shown in a dialog that can be cancelled. */
 data class Busy(val title: String, val progress: Int = -1)
 
-fun tr(vi: String, en: String): String = if (Locale.getDefault().language == "vi") vi else en
-
 @OptIn(UnstableApi::class, ExperimentalApi::class)
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
     private val context get() = getApplication<Application>()
-    private val prefs = application.getSharedPreferences("atcut", Context.MODE_PRIVATE)
 
     /** Null on the home screen. */
     var opened by mutableStateOf(false)
@@ -67,6 +64,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var recording by mutableStateOf(false)
         private set
+    var settingsOpen by mutableStateOf(false)
 
     private val undoStack = ArrayDeque<Project>()
     private val redoStack = ArrayDeque<Project>()
@@ -110,7 +108,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { projects = withContext(Dispatchers.IO) { Store.list(context) } }
     }
 
-    fun newProject() = show(Project(name = tr("Dự án", "Project") + " " + (projects.size + 1)))
+    fun newProject() = show(Project(name = tr("Dự án", "Project") + " " + (projects.size + 1), ratio = Prefs.ratio, resolution = Prefs.resolution))
 
     fun open(id: String) {
         viewModelScope.launch {
@@ -251,7 +249,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 uris.mapNotNull { uri ->
                     Media.keepAccess(context, uri)
                     if (Media.isImage(context, uri)) {
-                        Media.importImage(context, uri)?.let { Clip(uri = it, sourceMs = IMAGE_MAX_MS, endMs = IMAGE_DEFAULT_MS, image = true, hasAudio = false) }
+                        Media.importImage(context, uri)?.let { Clip(uri = it, sourceMs = IMAGE_MAX_MS, endMs = Prefs.photoSeconds * 1000L, image = true, hasAudio = false) }
                     } else {
                         Media.probe(context, uri)?.let { Clip(uri = uri.toString(), sourceMs = it.durationMs, hasAudio = it.hasAudio) }
                     }
@@ -390,18 +388,6 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     // ----- speech: captions and voices
 
-    var captionLanguage: String
-        get() = prefs.getString("captionLanguage", if (Locale.getDefault().language == "vi") "vi-VN" else "en-US")!!
-        set(value) {
-            prefs.edit().putString("captionLanguage", value).apply()
-        }
-
-    var uploadAccepted: Boolean
-        get() = prefs.getBoolean("uploadAccepted", false)
-        set(value) {
-            prefs.edit().putBoolean("uploadAccepted", value).apply()
-        }
-
     private fun job(title: String, block: suspend () -> Unit) {
         if (busy != null) return
         commit()
@@ -414,7 +400,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 throw e
             } catch (e: Exception) {
                 ensureActive()
-                message = e.message ?: e.javaClass.simpleName
+                // The wording of the online services' own errors is for the log, not for the screen.
+                val online = e is CapCutException || e is java.net.UnknownHostException || e is java.net.SocketException ||
+                    e is java.net.SocketTimeoutException || e is javax.net.ssl.SSLException
+                if (online) android.util.Log.w("ATCut", "online service", e)
+                message = if (online) {
+                    tr("Không xử lý được. Kiểm tra mạng rồi thử lại.", "It did not work. Check your connection and try again.")
+                } else e.message ?: e.javaClass.simpleName
             } finally {
                 busy = null
                 reload()
@@ -427,7 +419,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun autoCaptions(language: String) {
-        captionLanguage = language
+        Prefs.captionLanguage = language
         val title = tr("Đang làm phụ đề…", "Making captions…")
         job(title) {
             val snapshot = project
@@ -465,6 +457,167 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // ----- stickers, sounds, covers, keyframes
+
+    /** A picture sticker from the library. Moving ones keep still otherwise. */
+    fun addArt(id: String) {
+        val anim = if (id.startsWith("motion_")) Anim.NONE else Anim.POP
+        val layer = Layer(LayerKind.IMAGE, positionMs, 3000, uri = Library.stickerUri(id), scale = 0.7f, anim = anim)
+        edit { it.copy(layers = it.layers + layer) }
+        selectedId = layer.id
+    }
+
+    fun addEffectSound(effect: Sfx) {
+        val sound = Sound(Library.soundUri(effect.id), tr(effect.vi, effect.en), effect.ms, positionMs)
+        edit { it.copy(sounds = it.sounds + sound) }
+        selectedId = sound.id
+    }
+
+    /** A box that hides part of the video, over the whole length, where subtitles usually are. */
+    fun addCover() {
+        val layer = Layer(LayerKind.BLUR, 0, project.durationMs.coerceAtLeast(200), x = 0.5f, y = 0.82f, w = 0.9f, h = 0.1f)
+        edit { it.copy(layers = it.layers + layer) }
+        selectedId = layer.id
+    }
+
+    /** Position, size or turn of the selected layer at the playhead (goes into a keyframe when it has any). */
+    fun liveLayerPose(change: (Layer) -> Layer) {
+        val at = positionMs
+        liveLayer { it.posed(at, change) }
+    }
+
+    fun toggleKey() {
+        val l = layer ?: return
+        if (positionMs < l.startMs || positionMs > l.endMs) {
+            message = tr("Đưa vạch phát vào trong đoạn của lớp này", "Move the playhead inside this layer")
+            return
+        }
+        val at = positionMs
+        setLayer { if (it.keyNear(at) != null) it.withoutKey(at) else it.withKey(at) }
+    }
+
+    // ----- clip tools
+
+    fun curveClip(curve: Curve) {
+        val c = current ?: return
+        if (project.curve(c.id, curve) === project) message = tr("Đoạn này quá ngắn", "This clip is too short")
+        else edit { it.curve(c.id, curve) }
+    }
+
+    /** Cuts out the stretches where nothing is heard: of the current clip, or of every clip. */
+    fun cutSilence(all: Boolean) {
+        val targets = (if (all) project.clips else listOfNotNull(current)).filter { !it.image && it.hasAudio }
+        if (targets.isEmpty()) {
+            message = tr("Không có đoạn nào có tiếng", "No clip has sound")
+            return
+        }
+        val title = tr("Đang tìm khoảng lặng…", "Looking for silence…")
+        job(title) {
+            val before = project
+            var next = before
+            targets.forEachIndexed { i, c ->
+                busy = Busy(title, i * 100 / targets.size)
+                val levels = runInterruptible(Dispatchers.IO) {
+                    Audio.levels(context, c.uri, c.startMs, c.endMs, 30) { Thread.currentThread().isInterrupted }
+                }
+                val ranges = voicedRanges(levels, 30).map { (it.first + c.startMs)..(it.last + c.startMs) }
+                // A clip that is silent from end to end is left alone: it may be meant that way.
+                if (ranges.isNotEmpty()) next = next.keep(c.id, ranges)
+            }
+            val removed = before.durationMs - next.durationMs
+            if (removed < 300) message = tr("Không có khoảng lặng đáng kể", "No silence worth cutting")
+            else {
+                edit { next }
+                message = tr("Đã cắt bỏ", "Removed") + " %.1f".format(Locale.ROOT, removed / 1000f) + tr(" giây lặng", " s of silence")
+            }
+        }
+    }
+
+    /** Puts another video or photo in place of the current clip, keeping its effects. */
+    fun replaceClip(uri: Uri) {
+        val c = current ?: return
+        viewModelScope.launch {
+            val next = withContext(Dispatchers.IO) {
+                Media.keepAccess(context, uri)
+                if (Media.isImage(context, uri)) {
+                    Media.importImage(context, uri)?.let {
+                        c.copy(uri = it, sourceMs = IMAGE_MAX_MS, startMs = 0, endMs = c.durationMs.coerceIn(500, IMAGE_MAX_MS), image = true, hasAudio = false, speed = 1f, captions = emptyList())
+                    }
+                } else {
+                    Media.probe(context, uri)?.let {
+                        val length = (c.endMs - c.startMs).coerceAtMost(it.durationMs).coerceAtLeast(MIN_CLIP_MS)
+                        c.copy(uri = uri.toString(), sourceMs = it.durationMs, startMs = 0, endMs = length, image = false, hasAudio = it.hasAudio, captions = emptyList())
+                    }
+                }
+            }
+            if (next == null) message = tr("Không mở được tệp này", "Could not open this file")
+            else edit { p -> p.update(c.id) { next } }
+        }
+    }
+
+    /** Saves the picture under the playhead to Pictures/ATCut. */
+    fun saveFrame() {
+        if (project.clips.isEmpty()) return
+        pause()
+        val snapshot = project
+        val at = positionMs.coerceAtMost((snapshot.durationMs - 1).coerceAtLeast(0))
+        viewModelScope.launch {
+            message = try {
+                withContext(Dispatchers.IO) {
+                    val bitmap = checkNotNull(stillFrame(context, snapshot, at)) { tr("Không lấy được khung hình", "Could not read the frame") }
+                    saveImage(context, bitmap)
+                }
+                tr("Đã lưu ảnh vào Pictures/ATCut", "Saved the picture to Pictures/ATCut")
+            } catch (e: Exception) {
+                e.message
+            }
+        }
+    }
+
+    // ----- captions: reading them aloud, translating them
+
+    /** Reads every caption line with one voice and puts each at its line. */
+    fun speakAll(voice: Voice, muteVideo: Boolean) {
+        val lines = project.timedCaptions()
+        if (lines.isEmpty()) return
+        val title = tr("Đang đọc phụ đề…", "Reading the captions…")
+        job(title) {
+            val made = mutableListOf<Sound>()
+            lines.forEachIndexed { i, line ->
+                busy = Busy(title, i * 100 / lines.size)
+                val file = withContext(Dispatchers.IO) {
+                    val bytes = runInterruptible { CapCut().speak(line.text.replace('\n', ' '), voice) }
+                    val dir = File(context.filesDir, "media").apply { mkdirs() }
+                    File(dir, "tts-${nextId()}.mp3").apply { writeBytes(bytes) }
+                }
+                val info = withContext(Dispatchers.IO) { Media.probe(context, Uri.fromFile(file)) } ?: return@forEachIndexed
+                // A line that reads longer than its slot is read a little faster.
+                val room = (lines.getOrNull(i + 1)?.startMs ?: project.durationMs) - line.startMs
+                val speed = if (room > 300 && info.durationMs > room) (info.durationMs / room.toFloat()).coerceAtMost(1.6f) else 1f
+                made += Sound(Uri.fromFile(file).toString(), voice.name, info.durationMs, line.startMs, speed = speed)
+            }
+            edit { p -> p.copy(sounds = p.sounds + made, clips = if (muteVideo) p.clips.map { it.copy(volume = 0f) } else p.clips) }
+        }
+    }
+
+    fun translateCaptions(target: String, both: Boolean) {
+        val texts = project.clips.flatMap { c -> c.captions.map { it.text } }
+        if (texts.isEmpty()) return
+        val title = tr("Đang dịch phụ đề…", "Translating the captions…")
+        job(title) {
+            val done = runInterruptible(Dispatchers.IO) { Translator.translate(texts, target) { busy = Busy(title, it) } }
+            edit { p ->
+                var n = 0
+                p.copy(clips = p.clips.map { c ->
+                    c.copy(captions = c.captions.map { cap ->
+                        val line = done[n++]
+                        cap.copy(text = if (both) cap.text + "\n" + line else line, words = emptyList())
+                    })
+                })
+            }
+        }
+    }
+
     fun exportSrt() {
         val lines = project.timedCaptions()
         if (lines.isEmpty()) return
@@ -487,7 +640,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Only what changes the picture or sound of the player: titles and captions are drawn by the screen itself. */
     private fun key(p: Project) = p.copy(
-        layers = emptyList(), captionStyle = CaptionStyle(), name = "", resolution = 0,
+        layers = p.layers.filter { it.kind == LayerKind.BLUR }, captionStyle = CaptionStyle(), name = "", resolution = 0,
         clips = p.clips.map { it.copy(captions = emptyList()) },
     )
 
@@ -608,7 +761,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         job(title) {
             // Phones have few video codecs: free the preview's before encoding.
             releasePlayer()
-            val file = Exporter.video(context, project, quality) { busy = Busy(title, it) }
+            val file = Exporter.video(context, project, quality, Prefs.fps) { busy = Busy(title, it) }
             exported = withContext(Dispatchers.IO) { saveToGallery(context, file) }
         }
     }

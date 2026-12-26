@@ -89,6 +89,11 @@ data class Word(val startMs: Long, val endMs: Long, val text: String)
 /** A caption line, in the time of the source file, so it follows its clip through trims, splits and moves. */
 data class Cap(val startMs: Long, val endMs: Long, val text: String, val words: List<Word> = emptyList())
 
+/** How much of each side of the source picture is cut away, as fractions. */
+data class Edges(val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f) {
+    val none: Boolean get() = left == 0f && top == 0f && right == 0f && bottom == 0f
+}
+
 data class Clip(
     val uri: String,
     val sourceMs: Long,
@@ -108,8 +113,15 @@ data class Clip(
     val rotation: Int = 0,
     val mirror: Boolean = false,
     val captions: List<Cap> = emptyList(),
+    /** Free zoom and position of the picture in the frame; pan is a fraction of the frame, down and right positive. */
+    val zoom: Float = 1f,
+    val panX: Float = 0f,
+    val panY: Float = 0f,
+    val crop: Edges = Edges(),
     val id: Long = nextId(),
 ) {
+    val placed: Boolean get() = zoom != 1f || panX != 0f || panY != 0f
+
     /** Length on the timeline, after trimming and speed. */
     val durationMs: Long get() = ((endMs - startMs) / speed.toDouble()).roundToLong().coerceAtLeast(1)
 }
@@ -123,7 +135,16 @@ data class TextStyle(
     val shadow: Boolean = true,
 )
 
-enum class LayerKind { TEXT, STICKER, IMAGE }
+enum class LayerKind { TEXT, STICKER, IMAGE, BLUR }
+
+/** What a cover box does to the video under it. */
+enum class Cover(val vi: String, val en: String) { BLUR("Làm mờ", "Blur"), MOSAIC("Ô vuông", "Mosaic"), SOLID("Che đen", "Black") }
+
+/** The pose of a layer [t] ms after it appears. */
+data class Key(val t: Long, val x: Float, val y: Float, val scale: Float, val rotation: Float)
+
+/** Keyframes closer than this are the same one. */
+const val KEY_SNAP_MS = 120L
 
 /** Something drawn on top of the video. [x]/[y] is the centre as a fraction of the frame. */
 data class Layer(
@@ -139,8 +160,47 @@ data class Layer(
     val style: TextStyle = TextStyle(),
     val anim: Anim = Anim.NONE,
     val id: Long = nextId(),
+    /** Size of a cover box, as fractions of the frame (before [scale]). */
+    val w: Float = 0.8f,
+    val h: Float = 0.1f,
+    val cover: Cover = Cover.BLUR,
+    val keys: List<Key> = emptyList(),
 ) {
     val endMs: Long get() = startMs + durationMs
+
+    fun keyNear(ms: Long): Key? = keys.firstOrNull { abs(it.t - (ms - startMs)) <= KEY_SNAP_MS }
+
+    /** This layer as it stands at [ms] on the timeline: position, size and turn follow the keyframes. */
+    fun at(ms: Long): Layer {
+        if (keys.isEmpty()) return this
+        val t = ms - startMs
+        val after = keys.indexOfFirst { it.t >= t }
+        val a = when (after) { -1 -> keys.last(); 0 -> keys[0]; else -> keys[after - 1] }
+        val b = if (after == -1) keys.last() else keys[after]
+        val p = if (b.t == a.t) 0f else (t - a.t).toFloat() / (b.t - a.t)
+        fun mix(u: Float, v: Float) = u + (v - u) * p.coerceIn(0f, 1f)
+        return copy(x = mix(a.x, b.x), y = mix(a.y, b.y), scale = mix(a.scale, b.scale), rotation = mix(a.rotation, b.rotation))
+    }
+
+    /** Changes the pose at [ms]. Without keyframes the layer itself changes, with them the keyframe at [ms] does. */
+    fun posed(ms: Long, change: (Layer) -> Layer): Layer {
+        val next = change(at(ms))
+        if (keys.isEmpty()) return next
+        return next.copy(x = x, y = y, scale = scale, rotation = rotation).withKey(ms, next)
+    }
+
+    fun withKey(ms: Long, pose: Layer = at(ms)): Layer {
+        val t = (ms - startMs).coerceIn(0, durationMs)
+        val key = Key(t, pose.x, pose.y, pose.scale, pose.rotation)
+        return copy(keys = (keys.filterNot { abs(it.t - t) <= KEY_SNAP_MS } + key).sortedBy { it.t })
+    }
+
+    /** Removes the keyframe at [ms]; when it was the last one the layer keeps its pose. */
+    fun withoutKey(ms: Long): Layer {
+        val found = keyNear(ms) ?: return this
+        val rest = keys - found
+        return if (rest.isEmpty()) copy(x = found.x, y = found.y, scale = found.scale, rotation = found.rotation, keys = rest) else copy(keys = rest)
+    }
 }
 
 /** A sound on the timeline. A looping one is background music: it starts at zero and repeats to the end. */
@@ -218,6 +278,35 @@ data class Project(
         val left = c.copy(endMs = at)
         val right = c.copy(startMs = at, transition = Transition.NONE, id = nextId())
         return copy(clips = clips.take(i) + left + right + clips.drop(i + 1))
+    }
+
+    /** Replaces one clip by several; the first keeps its id and way in. */
+    private fun pieces(i: Int, parts: List<Clip>): Project {
+        val c = clips[i]
+        val list = parts.mapIndexed { n, part -> if (n == 0) part.copy(id = c.id, transition = c.transition) else part.copy(id = nextId(), transition = Transition.NONE) }
+        return copy(clips = clips.take(i) + list + clips.drop(i + 1))
+    }
+
+    /** Gives a video clip a changing speed by cutting it into equal parts, each with its own speed. */
+    fun curve(id: Long, curve: Curve): Project {
+        val i = clips.indexOfFirst { it.id == id }
+        val c = clips.getOrNull(i) ?: return this
+        val n = curve.speeds.size
+        val part = (c.endMs - c.startMs) / n
+        if (c.image || part < MIN_CLIP_MS) return this
+        return pieces(i, curve.speeds.mapIndexed { k, speed ->
+            c.copy(startMs = c.startMs + part * k, endMs = if (k == n - 1) c.endMs else c.startMs + part * (k + 1), speed = speed, motion = Motion.NONE)
+        })
+    }
+
+    /** Keeps only the given source ranges of a clip (what is left after cutting out silences). */
+    fun keep(id: Long, ranges: List<LongRange>): Project {
+        val i = clips.indexOfFirst { it.id == id }
+        val c = clips.getOrNull(i) ?: return this
+        val parts = ranges.map { maxOf(it.first, c.startMs) to minOf(it.last, c.endMs) }
+            .filter { it.second - it.first >= MIN_CLIP_MS }
+            .map { c.copy(startMs = it.first, endMs = it.second) }
+        return if (parts.isEmpty()) this else pieces(i, parts)
     }
 
     /** Keeps only what is after ([keepRight]) or before the playhead inside the clip under it. */
@@ -323,9 +412,55 @@ data class Project(
     }
 }
 
+/** Ready-made speed changes. */
+enum class Curve(val vi: String, val en: String, val speeds: FloatArray) {
+    MONTAGE("Dựng phim", "Montage", floatArrayOf(0.8f, 1.6f, 3f, 1f, 0.5f, 1f, 2.4f, 1f)),
+    HERO("Anh hùng", "Hero", floatArrayOf(2.5f, 2f, 0.6f, 0.35f, 0.35f, 0.6f, 2f, 2.5f)),
+    BULLET("Đạn bay", "Bullet time", floatArrayOf(3f, 2f, 1f, 0.25f, 0.25f, 1f, 2f, 3f)),
+    JUMP("Nhảy cóc", "Jumps", floatArrayOf(1f, 4f, 1f, 4f, 1f, 4f, 1f, 4f)),
+    RUSH_IN("Lướt vào", "Rush in", floatArrayOf(5f, 3.5f, 2.2f, 1.5f, 1.1f, 1f, 1f, 1f)),
+    RUSH_OUT("Lướt ra", "Rush out", floatArrayOf(1f, 1f, 1f, 1.1f, 1.5f, 2.2f, 3.5f, 5f)),
+}
+
+/**
+ * The parts of a recording that have sound, from one loudness value (0..1) per [windowMs].
+ * Quiet stretches shorter than [minSilenceMs] stay; [padMs] is kept around speech so words are not clipped.
+ */
+fun voicedRanges(levels: FloatArray, windowMs: Int, minSilenceMs: Int = 600, padMs: Int = 150): List<LongRange> {
+    if (levels.isEmpty()) return emptyList()
+    val sorted = levels.sortedArray()
+    val loud = sorted[(sorted.size * 0.95f).toInt().coerceAtMost(sorted.size - 1)]
+    val threshold = maxOf(0.008f, loud * 0.1f)
+    val total = levels.size.toLong() * windowMs
+    val out = mutableListOf<LongRange>()
+    var from = -1L
+    var last = -1L
+    fun flush() {
+        if (from < 0) return
+        val range = (from - padMs).coerceAtLeast(0)..(last + padMs).coerceAtMost(total)
+        if (range.last - range.first >= 200) {
+            val before = out.lastOrNull()
+            if (before != null && range.first <= before.last) out[out.lastIndex] = before.first..range.last else out += range
+        }
+    }
+    levels.forEachIndexed { i, level ->
+        if (level >= threshold) {
+            val start = i.toLong() * windowMs
+            if (from >= 0 && start - last >= minSilenceMs) {
+                flush()
+                from = start
+            }
+            if (from < 0) from = start
+            last = start + windowMs
+        }
+    }
+    flush()
+    return out
+}
+
 /** The word being spoken at [ms]. Without word times, words share the line in proportion to their length. */
 fun activeWord(cap: TimedCap, ms: Long): Int {
-    val words = cap.text.split(' ').filter { it.isNotEmpty() }
+    val words = cap.text.split(' ', '\n').filter { it.isNotEmpty() }
     if (words.isEmpty()) return -1
     if (cap.words.size == words.size) return cap.words.indexOfLast { ms >= it.startMs }.coerceAtLeast(0)
     val total = words.sumOf { it.length + 1 }

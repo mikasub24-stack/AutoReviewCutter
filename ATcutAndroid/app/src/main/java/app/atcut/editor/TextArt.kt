@@ -137,11 +137,15 @@ object TextArt {
         return scaled
     }
 
-    /** The picture of a layer for a frame of the given size (before the animation's move, zoom and fade). */
-    fun layer(context: Context, layer: Layer, frameWidth: Int, frameHeight: Int, reveal: Float = 1f): Bitmap {
+    /**
+     * The picture of a layer for a frame of the given size (before the animation's move, zoom and fade).
+     * [age] is how long the layer has been on screen, for moving stickers. Cover boxes have no picture.
+     */
+    fun layer(context: Context, layer: Layer, frameWidth: Int, frameHeight: Int, reveal: Float = 1f, age: Long = 0): Bitmap {
         val short = min(frameWidth, frameHeight)
         return when (layer.kind) {
-            LayerKind.IMAGE -> image(context, layer.uri, (short * 0.5f * layer.scale).toInt().coerceIn(2, 4096))
+            LayerKind.IMAGE -> image(context, Library.frameUri(context, layer.uri, age), (short * 0.5f * layer.scale).toInt().coerceIn(2, 4096))
+            LayerKind.BLUR -> Bitmap.createBitmap(max(2, (frameWidth * layer.w * layer.scale).toInt()), max(2, (frameHeight * layer.h * layer.scale).toInt()), Bitmap.Config.ALPHA_8)
             LayerKind.STICKER -> render(context, layer.text, layer.style.copy(strokeWidth = 0f, box = 0, shadow = false), short * 0.16f * layer.scale, frameWidth * 3)
             LayerKind.TEXT -> render(context, layer.text, layer.style, short * 0.075f * layer.scale, (frameWidth * 0.9f * max(1f, layer.scale)).toInt(), reveal = reveal)
         }

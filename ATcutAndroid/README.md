@@ -1,4 +1,4 @@
-# ATCut cho Android (bản thử 0.2)
+# ATCut cho Android (bản thử 0.3)
 
 Trình dựng video cho điện thoại (Kotlin, Jetpack Compose, Media3). Không dùng chung mã với bản máy tính.
 

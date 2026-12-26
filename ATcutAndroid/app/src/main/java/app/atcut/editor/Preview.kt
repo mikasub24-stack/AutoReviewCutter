@@ -41,17 +41,29 @@ import kotlin.math.min
 
 /* The video with titles, stickers and captions on top. Layers can be dragged, pinched and turned with two fingers. */
 
-private class Placed(val id: Long, val bitmap: Bitmap, val cx: Float, val cy: Float, val scale: Float, val rotation: Float, val alpha: Float)
+/** [bitmap] is null for a cover box: only its frame is drawn here, the video itself is changed by the player. */
+private class Placed(val id: Long, val bitmap: Bitmap?, val cx: Float, val cy: Float, val w: Float, val h: Float, val scale: Float, val rotation: Float, val alpha: Float)
 
 /** Where every visible layer goes, in the pixels of a [width] x [height] box. */
 private fun place(context: android.content.Context, project: Project, ms: Long, width: Int, height: Int): List<Placed> =
-    project.layers.filter { ms >= it.startMs && ms < it.endMs }.map { layer ->
-        val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs)
-        val bitmap = TextArt.layer(context, layer, width, height, pose.reveal)
-        Placed(layer.id, bitmap, (layer.x + pose.dx) * width, (layer.y + pose.dy) * height, pose.scale, layer.rotation + pose.rotation, pose.alpha)
+    project.layers.filter { ms >= it.startMs && ms < it.endMs }.sortedBy { if (it.kind == LayerKind.BLUR) 0 else 1 }.map { layer ->
+        val now = layer.at(ms)
+        if (layer.kind == LayerKind.BLUR) {
+            Placed(layer.id, null, now.x * width, now.y * height, layer.w * width, layer.h * height, now.scale, 0f, 1f)
+        } else {
+            val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs)
+            // Keyframed layers are drawn once at their largest size and shrunk from there.
+            val drawn = if (layer.keys.isEmpty()) layer else layer.copy(scale = layer.keys.maxOf { it.scale })
+            val bitmap = TextArt.layer(context, drawn, width, height, pose.reveal, ms - layer.startMs)
+            Placed(
+                layer.id, bitmap, (now.x + pose.dx) * width, (now.y + pose.dy) * height, bitmap.width.toFloat(), bitmap.height.toFloat(),
+                pose.scale * now.scale / drawn.scale, now.rotation + pose.rotation, pose.alpha,
+            )
+        }
     }
 
 private fun DrawScope.stamp(paint: Paint, p: Placed) {
+    val bitmap = p.bitmap ?: return
     drawIntoCanvas { canvas ->
         val native = canvas.nativeCanvas
         native.save()
@@ -59,7 +71,7 @@ private fun DrawScope.stamp(paint: Paint, p: Placed) {
         native.rotate(p.rotation)
         native.scale(p.scale, p.scale)
         paint.alpha = (p.alpha.coerceIn(0f, 1f) * 255).toInt()
-        native.drawBitmap(p.bitmap, -p.bitmap.width / 2f, -p.bitmap.height / 2f, paint)
+        native.drawBitmap(bitmap, -bitmap.width / 2f, -bitmap.height / 2f, paint)
         native.restore()
     }
 }
@@ -109,8 +121,8 @@ private fun Overlay(vm: EditorViewModel) {
                 // The layer under the finger: the last drawn one wins. A small one gets a finger-sized area.
                 val reach = 24.dp.toPx()
                 val hit = place(context, project, vm.positionMs, width, height).lastOrNull {
-                    val rx = max(it.bitmap.width * it.scale / 2, reach)
-                    val ry = max(it.bitmap.height * it.scale / 2, reach)
+                    val rx = max(it.w * it.scale / 2, reach)
+                    val ry = max(it.h * it.scale / 2, reach)
                     hypot((down.position.x - it.cx) / rx, (down.position.y - it.cy) / ry) <= 1.2f
                 }
                 if (hit != null) {
@@ -118,28 +130,45 @@ private fun Overlay(vm: EditorViewModel) {
                     vm.selectedId = hit.id
                 }
                 val target = vm.selectedId?.let { project.layer(it) }
+                // With a clip picked, a drag or a pinch on the video moves and zooms the picture itself.
+                val picture = if (target == null) vm.clip?.takeIf { it.id == project.clips.getOrNull(project.indexAt(vm.positionMs))?.id } else null
                 var moved = 0f
                 var changed = false
                 while (true) {
                     val event = awaitPointerEvent()
                     if (event.changes.none { it.pressed }) break
-                    if (target == null) continue
+                    if (target == null && picture == null) continue
                     val pan = event.calculatePan()
                     val zoom = event.calculateZoom()
                     val turn = event.calculateRotation()
                     moved += pan.getDistance()
                     val two = event.changes.count { it.pressed } > 1
-                    if (hit == null && !two) continue
+                    if (target != null && hit == null && !two) continue
                     if (moved > viewConfiguration.touchSlop || two) {
                         changed = true
-                        vm.live { p ->
-                            p.updateLayer(target.id) {
-                                it.copy(
-                                    x = (it.x + pan.x / width).coerceIn(0f, 1f),
-                                    y = (it.y + pan.y / height).coerceIn(0f, 1f),
-                                    scale = (it.scale * zoom).coerceIn(0.2f, 6f),
-                                    rotation = it.rotation + turn,
-                                )
+                        if (target != null) {
+                            val at = vm.positionMs
+                            vm.live { p ->
+                                p.updateLayer(target.id) { layer ->
+                                    layer.posed(at) {
+                                        it.copy(
+                                            x = (it.x + pan.x / width).coerceIn(0f, 1f),
+                                            y = (it.y + pan.y / height).coerceIn(0f, 1f),
+                                            scale = (it.scale * zoom).coerceIn(0.2f, 6f),
+                                            rotation = it.rotation + turn,
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (picture != null) {
+                            vm.live { p ->
+                                p.update(picture.id) {
+                                    it.copy(
+                                        zoom = (it.zoom * zoom).coerceIn(0.2f, 6f),
+                                        panX = (it.panX + pan.x / width).coerceIn(-1.5f, 1.5f),
+                                        panY = (it.panY + pan.y / height).coerceIn(-1.5f, 1.5f),
+                                    )
+                                }
                             }
                         }
                     }
@@ -166,8 +195,8 @@ private fun Overlay(vm: EditorViewModel) {
                     native.translate(p.cx, p.cy)
                     native.rotate(p.rotation)
                     outline.strokeWidth = 1.5f * density
-                    val halfW = p.bitmap.width * p.scale / 2
-                    val halfH = p.bitmap.height * p.scale / 2
+                    val halfW = p.w * p.scale / 2
+                    val halfH = p.h * p.scale / 2
                     native.drawRect(-halfW, -halfH, halfW, halfH, outline)
                     native.restore()
                 }
@@ -178,7 +207,7 @@ private fun Overlay(vm: EditorViewModel) {
             val style = current.captionStyle
             val pose = poseAt(style.anim, ms - cap.startMs, cap.endMs - cap.startMs)
             val bitmap = TextArt.caption(context, cap, style, width, height, ms, pose.reveal)
-            stamp(paint, Placed(-1, bitmap, (0.5f + pose.dx) * width, (style.y + pose.dy) * height, pose.scale, pose.rotation, pose.alpha))
+            stamp(paint, Placed(-1, bitmap, (0.5f + pose.dx) * width, (style.y + pose.dy) * height, bitmap.width.toFloat(), bitmap.height.toFloat(), pose.scale, pose.rotation, pose.alpha))
         }
     }
 }

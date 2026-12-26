@@ -24,6 +24,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Prefs.init(this)
+        loadWords(this)
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Color.Black, surface = Panel, surfaceContainerHigh = Panel, background = Bg)) {
@@ -33,7 +35,11 @@ class MainActivity : ComponentActivity() {
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
                 Box(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
-                    if (vm.opened) EditorScreen(vm) else Home(vm)
+                    when {
+                        vm.settingsOpen -> SettingsScreen { vm.settingsOpen = false }
+                        vm.opened -> EditorScreen(vm)
+                        else -> Home(vm)
+                    }
                 }
                 vm.message?.let { text ->
                     AlertDialog(

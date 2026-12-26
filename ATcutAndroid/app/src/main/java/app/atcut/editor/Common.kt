@@ -37,14 +37,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-val Bg = Color(0xFF0B0C0E)
-val Panel = Color(0xFF16171B)
-val Raised = Color(0xFF26282E)
-val Mint = Color(0xFF2FE0C8)
-val Blue = Color(0xFF3B82F6)
+// The colours follow the settings; reading them in a screen makes it redraw when they change.
+val Bg: Color get() = BACKDROPS[Ui.backdrop].bg
+val Panel: Color get() = BACKDROPS[Ui.backdrop].panel
+val Raised: Color get() = BACKDROPS[Ui.backdrop].raised
+val Mint: Color get() = ACCENTS[Ui.accent].first
+val Blue: Color get() = ACCENTS[Ui.accent].second
 val Muted = Color(0xFF8C919A)
 val Danger = Color(0xFFFF6B6B)
-val Brand = Brush.linearGradient(listOf(Mint, Blue))
+val Brand: Brush get() = Brush.linearGradient(listOf(Mint, Blue))
 
 fun label(vi: String, en: String) = tr(vi, en)
 
