@@ -74,6 +74,19 @@ class ModelTest {
     }
 
     @Test
+    fun fadesAlwaysSayWhereFullVolumeEnds() {
+        for ((duration, fadeIn, fadeOut) in listOf(Triple(1_000_000L, true, true), Triple(2_345_678L, false, true), Triple(5_000_000L, true, false))) {
+            val fade = Fade(duration, fadeIn, fadeOut)
+            val rate = 44_100
+            var at = 0L
+            while (at <= duration * rate / 1_000_000) {
+                if (fade.getGainFactorAtSamplePosition(at, rate) == 1f) assertTrue("at $at", fade.isUnityUntil(at, rate) > at || fade.isUnityUntil(at, rate) == Long.MIN_VALUE)
+                at++
+            }
+        }
+    }
+
+    @Test
     fun srt() {
         val text = toSrt(listOf(TimedCap(1, 0, 1500, 3_600_000, "hello", emptyList())))
         assertEquals("1\n00:00:01,500 --> 01:00:00,000\nhello\n", text)

@@ -233,7 +233,7 @@ private fun volumeProcessor(volume: Float): AudioProcessor = ChannelMixingAudioP
 
 /** One second fade at the start and / or the end. */
 @OptIn(UnstableApi::class)
-private class Fade(private val durationUs: Long, private val fadeIn: Boolean, private val fadeOut: Boolean) : GainProcessor.GainProvider {
+internal class Fade(private val durationUs: Long, private val fadeIn: Boolean, private val fadeOut: Boolean) : GainProcessor.GainProvider {
     private val span = min(1_000_000L, durationUs / 2).coerceAtLeast(1)
 
     override fun getGainFactorAtSamplePosition(samplePosition: Long, sampleRate: Int): Float {
@@ -248,7 +248,8 @@ private class Fade(private val durationUs: Long, private val fadeIn: Boolean, pr
         if (getGainFactorAtSamplePosition(samplePosition, sampleRate) != 1f) return C.TIME_UNSET
         if (!fadeOut) return C.TIME_END_OF_SOURCE
         val end = (durationUs - span) * sampleRate / 1_000_000
-        return if (samplePosition < end) end else C.TIME_UNSET
+        // Gain is 1 here, so the answer must lie after this sample, also on the very last full-volume one.
+        return max(end, samplePosition + 1)
     }
 }
 
