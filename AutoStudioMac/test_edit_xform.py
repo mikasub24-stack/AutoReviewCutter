@@ -616,7 +616,7 @@ if CHILD:
             rects = [c for c in pg.preview.calls if c[0] == "create_rectangle" and c[2].get("outline") == "#ffffff"]
             self.assertTrue(rects)
 
-        def test_hint_when_the_playhead_is_outside_the_selected_clip(self):
+        def test_no_hint_text_when_the_playhead_is_outside_the_selected_clip(self):
             pg = make()
             pg.t = 7.
             pg.draw = lambda request=True: edit_tab.Page.draw(pg, request)
@@ -625,7 +625,7 @@ if CHILD:
             pg._tl_store = lambda: None
             pg.draw()
             texts = [c[2].get("text", "") for c in pg.preview.calls if c[0] == "create_text"]
-            self.assertTrue(any("vạch phát" in t for t in texts))
+            self.assertFalse(any("vạch phát" in t for t in texts))                   # khong de chu nhac len video nua
             self.assertEqual([c for c in pg.preview.calls if c[0] == "create_oval"], [])
 
 

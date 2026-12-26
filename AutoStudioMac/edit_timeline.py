@@ -35,15 +35,17 @@ TRIES, RETRY = 3, 15.0                        # nap loi: toi da so lan, cach nha
 NOTIFY = .5                                   # giay: ve lai toi da 2 lan / giay khi dang nap
 
 
+VIDEO_FLOOR = 42                              # hang Video thap nhat (px) khi khung timeline bi keo thap
 ROW_STEP = 32                                 # moi hang con them vao mot lan: cao them chung nay (than thanh ~26 px + khe 5 px) -> lop chong nhau tach thanh hang RIENG thoang, de bam / keo / chon (kieu CapCut)
 AUDIO_ROW_STEP = 50                           # hang tieng con cao hon de con thay song am
-MAX_ROWS = 3                                  # toi da bay nhieu hang con trong mot lan (qua nua thi doan vao hang ket thuc som nhat)
+MAX_ROWS = 40                                 # nhu CapCut: chong bao nhieu lop cung moi lop mot hang (khong vua khung thi cuon)
 
 
 def _lane_mins(audio_rows, image_rows, blur_rows, text_rows, full=1.0):
     """Chieu cao toi thieu tung hang; full = 1 kieu CapCut thoang, 0 = gon (man thap), o giua thi noi suy."""
     f = max(0., min(1., full))
     mins = [int(c + (m - c) * f) for m, c in zip(MINS, COMPACT_MINS)]
+    mins[0] = max(mins[0], VIDEO_FLOOR)      # hang Video khong bi ep qua mong khi khung thap (con thay ro hinh), thieu cho thi cuon
     step = int(COMPACT_STEP + (ROW_STEP - COMPACT_STEP) * f)
     mins[1] += step * (max(1, int(image_rows)) - 1)
     mins[2] += step * (max(1, int(blur_rows)) - 1)
@@ -61,6 +63,9 @@ def lane_layout(height, audio_rows=1, image_rows=1, blur_rows=1, text_rows=1, *,
     if room < sum(mins):                                    # khung thap: co hang lai truoc khi phai cuon
         low = sum(_lane_mins(*rows, full=0.))
         mins = _lane_mins(*rows, full=(room - low) / max(1, sum(mins) - low))
+        spare = sum(mins) - room                             # chi thieu vai px: ep hang Video them mot chut de khoi phai cuon
+        if 0 < spare <= mins[0] - COMPACT_MINS[0]:
+            mins[0] -= spare
     hs = mins
     out, y = [(0, 0)] * len(hs), ruler + RULER_GAP + (max(sum(hs), room) - sum(hs)) // 2
     for i in LANE_ORDER:

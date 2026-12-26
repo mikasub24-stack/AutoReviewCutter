@@ -15,6 +15,7 @@ except Exception:
 class OwnPlayerTest(unittest.TestCase):
     def setUp(self):
         import edit_tab, app as APPMOD
+        self.core = edit_tab.core
         self.tmp = tempfile.TemporaryDirectory()
         patch = mock.patch.object(edit_tab.Page, "_prefs_file", staticmethod(lambda: __import__("pathlib").Path(self.tmp.name) / "edit_prefs.json"))
         patch.start(); self.addCleanup(patch.stop); self.addCleanup(self.tmp.cleanup)
@@ -34,17 +35,42 @@ class OwnPlayerTest(unittest.TestCase):
     def rect(self, w):
         return (w.winfo_rootx(), w.winfo_rooty(), w.winfo_width(), w.winfo_height())
 
-    def test_sits_on_the_player_panel_and_follows_it(self):
+    def picture(self, home):
+        x, y, w, h = self.page._picture_rect(home)
+        return (home.winfo_rootx() + x, home.winfo_rooty() + y, w, h)
+
+    def test_covers_exactly_the_video_picture_and_follows_it(self):
         home = self.page.preview
+        play = self.page.play
         self.page.toggle_own_player(); self.pump(1.0)
         self.assertIsNotNone(self.page.own_win)
-        self.assertEqual(self.rect(self.page.own_win), self.rect(self.page.writer))
-        self.assertIs(self.page.preview.winfo_toplevel(), self.page.own_win)
+        self.assertEqual(self.rect(self.page.own_win), self.picture(home), "cua so rieng chi gom phan hinh video")
+        self.assertEqual(self.rect(self.page.preview), self.rect(self.page.own_win))
+        w, h = self.page.own_win.winfo_width(), self.page.own_win.winfo_height()
+        self.assertEqual(self.page.geom(), (0, 0, w, h), "hinh phu kin cua so, khong vien den")
+        self.assertIs(self.page.play, play, "nut phat / thanh tua van o trong app")
+        self.assertTrue(play.winfo_ismapped())
         self.root.geometry("1000x680+60+40"); self.pump(1.0)
-        self.assertEqual(self.rect(self.page.own_win), self.rect(self.page.writer))
+        self.assertEqual(self.rect(self.page.own_win), self.picture(home))
         self.assertTrue(json.loads(self.page._prefs_file().read_text(encoding="utf-8"))["player_own_window"])
         self.page.toggle_own_player(); self.pump(.6)
         self.assertIsNone(self.page.own_win); self.assertIs(self.page.preview, home)
+        self.assertTrue(home.find_all(), "khung trong app duoc ve lai")
+
+    def test_follows_a_new_ratio_even_a_narrow_portrait_one(self):
+        home = self.page.preview
+        self.page.set_own_player(True); self.pump(1.0)
+        for size in self.core.SIZES:
+            self.page.p["size"] = size; self.pump(.6)
+            self.assertIsNotNone(self.page.own_win, size)
+            self.assertEqual(self.rect(self.page.own_win), self.picture(home), size)
+
+    def test_clicks_beside_the_picture_are_ignored(self):
+        home = self.page.preview
+        self.page.set_own_player(True); self.pump(1.0)
+        with mock.patch.object(self.page, "on_hide") as touched:
+            home.event_generate("<ButtonPress-1>", x=1, y=1); self.pump(.3)
+            touched.assert_not_called()
 
     def test_hides_with_the_page_and_comes_back(self):
         self.page.set_own_player(True); self.pump(1.0)

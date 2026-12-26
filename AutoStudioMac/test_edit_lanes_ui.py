@@ -703,10 +703,18 @@ if CHILD:
             pg.timeline = Canvas(1000, 100)                                # thap hon tong cac hang -> co hang bi khuat
             pg.draw_timeline()
             self.assertGreater(pg._max_vy, 0)
-            y_before = [h[3] for h in pg.tlheads]
+            def video_in_view():
+                y, h = pg._lanes[0]
+                return TLm.RULER <= y and y + h <= 120
+            self.assertTrue(video_in_view(), "hang Video thay ngay tu dau")
+            for _ in range(10):
+                pg.scroll_tracks(-1)
+            self.assertEqual(pg.tvy, 0)
+            top_row = pg._lanes[1][0]
             self.assertEqual(pg.scroll_tracks(1), "break")
             self.assertEqual(pg.tvy, edit_tab.TRACK_STEP)
-            self.assertEqual([h[3] for h in pg.tlheads], [y - edit_tab.TRACK_STEP for y in y_before])
+            self.assertEqual(pg._lanes[1][0], top_row - edit_tab.TRACK_STEP)
+            self.assertTrue(video_in_view(), "cuon thi hang Video van ghim trong khung")
             rulers = [a for n, a, k in pg.timeline.calls if n == "create_rectangle" and a[:2] == (0, 0) and a[3] == TLm.RULER]
             self.assertEqual(len(rulers), 2)                               # thuoc ve lai de len tren cung
             for _ in range(10):

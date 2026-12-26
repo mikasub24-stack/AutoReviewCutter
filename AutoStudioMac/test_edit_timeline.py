@@ -38,6 +38,7 @@ class Layout(unittest.TestCase):
             need = TL.lane_layout(100, 2)[TL.LANE_ORDER[-1]]
             self.assertLessEqual(top + hh + TL.TRACK_BOTTOM_GAP, max(h, need[0] + need[1] + TL.TRACK_BOTTOM_GAP), h)
         self.assertGreater(TL.lane_layout(TL.min_height())[0][1], TL.lane_layout(150)[0][1])
+        self.assertGreaterEqual(TL.lane_layout(150)[0][1], TL.VIDEO_FLOOR, "hang Video khong bi ep qua mong")
 
     def test_default_height_reserves_ruler_and_bottom_gaps(self):
         h = TL.min_height()
@@ -201,7 +202,7 @@ class StackRows(unittest.TestCase):
         self.assertLessEqual(TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][0] + TL.lane_layout(TL.min_height(3, 3), 3, 3)[-1][1], TL.min_height(3, 3))
 
     def test_audio_rows_make_lane_taller_within_canvas(self):
-        height = max(148, TL.min_height(3, 3))                      # nhieu hang chong nhau thi timeline tu nang len (edit_tab._grow_timeline)
+        height = max(148, TL.min_height(3, 3))                      # khung du cao cho nhieu hang chong nhau (khong vua thi cuon)
         one, three = TL.lane_layout(height, 1), TL.lane_layout(height, 3)
         self.assertGreater(three[4][1], one[4][1])
         self.assertLessEqual(three[-1][0] + three[-1][1], height)

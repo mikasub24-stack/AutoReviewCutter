@@ -159,7 +159,7 @@ class Page(tk.Frame):
         T.IconBtn(head,"tools",self.open_keys,tip="Phím tắt",kind="flat",size=30).pack(side="right",padx=2)
         self.frame_info=tk.Label(head,bg=PANEL,fg=MUTED,font=FONTS);self.frame_info.pack(side="right",padx=(4,8))
         self._menu(head,"Tệp",[("Bản dựng mới (xóa hết)…",self.clear_project),("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer),("Nhập SRT / TXT…",self.add_srt),("Xuất phụ đề SRT / TXT…",self.export_subs),("Tìm và thay…",self.find_replace),("Dịch phụ đề…",self.translate_subs),("⌨ Phím tắt…",self.open_keys)]).pack(side="left",padx=2)
-        self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Chụp riêng được trình phát (bật / tắt)",self.toggle_own_player),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
+        self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Chụp riêng được hình video (bật / tắt)",self.toggle_own_player),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
         self._menu(head,"Bản dựng tạm",icon="delete",items=[("Xóa bản dựng đang mở (sau khi xuất xong)…",self.delete_open_work),("Chọn bản dựng khác để xóa…",self.delete_other_work)]).pack(side="left",padx=2)
         sep()
         self.auto_button=T.Btn(head,"Tự dựng",self.auto_build,kind="tog_on",padx=12,pady=5,font=T.FONTB,icon="sparkles");self.auto_button.pack(side="left",padx=2)      # giong TTS + video goc -> ban dung hoan chinh (edit_autoedit)
@@ -684,7 +684,7 @@ class Page(tk.Frame):
         self._button(self.player_hint,"Gắn lại Trình phát",self.dock_player).pack(expand=True)
         self._home_controls=self._player_controls(self.player_home)
         self._use_player(self._home_controls)
-        self.own_player_on=False;self.own_win=None;self._own_geo=None;self._own_after=None
+        self.own_player_on=False;self.own_win=None;self.own_canvas=None;self._own_geo=None;self._own_after=None
         self.bind("<Unmap>",self._player_page_unmap,add="+")
         if self._load_pref("player_own_window",False):self.after(600,lambda:self.set_own_player(True,save=False))     # lan truoc dang bat: bat lai
         self.ins=tk.StringVar(value="Chọn một lớp trên timeline để chỉnh")
@@ -995,10 +995,17 @@ class Page(tk.Frame):
         self.__dict__.setdefault("_ratio_btns",[]).append(ratio);ratio.pack(side="right")
         T.IconBtn(right,"camera",self.save_frame_dialog,tip="Lưu khung hình thành ảnh",kind="flat",size=22).pack(side="right",padx=(0,4))
         seek=SeekBar(parent,from_=0,to=1,variable=scale,command=self.scrub,height=13,thin=True);seek.pack(side="bottom",fill="x",padx=8)
-        canvas=tk.Canvas(parent,bg=INPUT,highlightthickness=0,width=325,height=188,takefocus=True);canvas.pack(fill="both",expand=True)
-        for event,callback in (("<Configure>",self._player_resize),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<Motion>",self.p_hover),("<ButtonRelease-1>",self.release),("<KeyPress>",self._global_key)):
-            canvas.bind(event,callback)
+        canvas=self._preview_canvas(parent);canvas.pack(fill="both",expand=True)
         return canvas,seek,play,now,total,scale
+
+    def _preview_canvas(self,parent):
+        """Khung hinh cua trinh phat, da gan san chuot / phim."""
+        canvas=tk.Canvas(parent,bg=INPUT,highlightthickness=0,width=325,height=188,takefocus=True)
+        for event,callback in (("<Configure>",self._player_resize),("<ButtonPress-1>",self.p_press),("<B1-Motion>",self.p_motion),("<Motion>",self.p_hover),("<ButtonRelease-1>",self.release),("<KeyPress>",self._global_key)):
+            if "Button" in event or "Motion" in event:       # khung khong dang dung (nam sau cua so chup rieng): toa do cua no khac, bo qua
+                callback=lambda e,c=canvas,f=callback:f(e) if c is self.preview else None
+            canvas.bind(event,callback)
+        return canvas
 
     def _use_player(self,controls,duration=None):
         self.preview,self.seek,self.play,self.tc_now,self.tc_total,self.scale=controls
@@ -1038,18 +1045,20 @@ class Page(tk.Frame):
             win.geometry(self.player_geometry or f"{width}x{height}")
         win.protocol("WM_DELETE_WINDOW",self.dock_player)
         try:
-            host=win
-            if own:                                             # vien + bo goc y nhu khung trong app
-                host=tk.Frame(win,bg=PANEL,highlightbackground=FRAME,highlightthickness=1);host.pack(fill="both",expand=True)
-            controls=self._player_controls(host,True,own)
-            if own:
-                controls[0].bind("<Button-3>",self._context_menu)
-                T.round_corners(host,(PANEL2,PANEL2,PANEL,PANEL),BG,FRAME)
+            if own:                                             # CHI co hinh video: Cong cu cat chon cua so nay la ra dung hinh, khong dinh thanh nut / vien den
+                canvas=self._preview_canvas(win);canvas.pack(fill="both",expand=True)
+                canvas.bind("<Button-3>",self._context_menu)
+                if sys.platform=="darwin":canvas.bind("<Button-2>",self._context_menu)
+                self.own_canvas=canvas
+                controls=(canvas,)+tuple(self._home_controls[1:])          # nut phat / thanh tua van la cua khung trong app
+            else:controls=self._player_controls(win,True)
         except Exception:
             win.destroy();raise
         self.player_window=win
-        if own:self.own_win=win;self._own_geo=None
-        self.player_home.pack_forget();self.player_hint.pack(fill="both",expand=True)
+        if own:
+            self.own_win=win;self._own_geo=None
+            self._home_controls[0].delete("all")                # phia sau cua so rieng de trong
+        else:self.player_home.pack_forget();self.player_hint.pack(fill="both",expand=True)
         self._use_player(controls,length)
         win.deiconify();win.lift()
         if own:self._own_style(win)                             # khong gianh ban phim cua cua so chinh
@@ -1061,16 +1070,19 @@ class Page(tk.Frame):
         length=float(self.seek.cget("to"))
         own=win is self.__dict__.get("own_win")
         if win.winfo_ismapped() and not own:self.player_geometry=win.geometry()
-        self.player_window=None;self.own_win=None;self._own_geo=None
+        self.player_window=None;self.own_win=None;self.own_canvas=None;self._own_geo=None
         self.player_hint.pack_forget();self.player_home.pack(fill="both",expand=True)
         self._use_player(self._home_controls,length)
         win.destroy()
         if self.winfo_ismapped() and not own:self.preview.focus_set()
+        if own:
+            try:self.draw()                                     # khung trong app luc nay trong: ve lai
+            except tk.TclError:pass
 
     # ---- trinh phat la CUA SO RIENG nhung van nam dung cho (kieu CapCut): Cong cu cat o che do «cua so» chon duoc rieng no ----
     def toggle_own_player(self):
         self.set_own_player(not self.__dict__.get("own_player_on"))
-        self.message.set("Đã bật: mở Công cụ cắt, chọn chế độ Cửa sổ rồi bấm vào trình phát." if self.own_player_on else "Đã tắt chế độ chụp riêng trình phát.")
+        self.message.set("Đã bật: mở Công cụ cắt, chọn chế độ Cửa sổ rồi bấm vào hình video." if self.own_player_on else "Đã tắt chế độ chụp riêng hình video.")
 
     def set_own_player(self,on,save=True):
         self.own_player_on=bool(on)
@@ -1102,14 +1114,14 @@ class Page(tk.Frame):
         """Dat cua so trinh phat trung khit cho cua no; khuat (doi tab, thu nho app, khung qua be) thi gan lai."""
         win=self.__dict__.get("own_win")
         if self.player_window is not None and self.player_window is not win:return        # dang «Tach cua so» binh thuong
-        main=self.winfo_toplevel();area=self.writer
-        w,h=area.winfo_width(),area.winfo_height()
-        if not (self.winfo_viewable() and area.winfo_viewable() and main.state() not in ("iconic","withdrawn") and w>=200 and h>=150):
+        main=self.winfo_toplevel();area=self._home_controls[0]
+        x,y,w,h=self._picture_rect(area)
+        if not (self.winfo_viewable() and area.winfo_viewable() and main.state() not in ("iconic","withdrawn") and area.winfo_width()>=160 and area.winfo_height()>=90):
             if win is not None:self.dock_player()
             return
         if win is None:
             self.float_player(own=True);win=self.own_win
-        geo="%dx%d+%d+%d"%(w,h,area.winfo_rootx(),area.winfo_rooty())
+        geo="%dx%d+%d+%d"%(w,h,area.winfo_rootx()+x,area.winfo_rooty()+y)
         if geo!=self.__dict__.get("_own_geo"):
             win.geometry(geo);self._own_geo=geo
 
@@ -5289,7 +5301,7 @@ class Page(tk.Frame):
         """Lan chuot tren timeline = cuon cac hang len / xuong (khi co hang bi khuat), khong troi ngang nhu keo thanh duoi."""
         before=int(self.__dict__.get("tvy",0))
         self.tvy=int(core.clamp(before+direction*TRACK_STEP,0,self.__dict__.get("_max_vy",0)))
-        if self.tvy!=before:self.draw_timeline()
+        if self.tvy!=before:self._tv_hand=True;self.draw_timeline()
         return "break"
     def pan_timeline(self,fraction):
         d,span=self._t_window()
@@ -5579,11 +5591,15 @@ class Page(tk.Frame):
                 self._stream_last=mark
                 self.frame=Image.frombuffer("RGB",(w,h),buf,"raw","RGB",0,1);self.frame_key=("stream",idx)
         return True
-    def geom(self):
-        w,h=core.SIZES[self.p["size"]]
-        c=self.preview; k=min(max(20,c.winfo_width()-12)/w,max(20,c.winfo_height()-12)/h)
+    def _picture_rect(self,c):
+        """(x, y, rong, cao) cua hinh video nam trong khung xem `c`."""
+        w,h=core.SIZES[self.p["size"]];k=min(max(20,c.winfo_width()-12)/w,max(20,c.winfo_height()-12)/h)
         vw=max(2,int(w*k));vh=max(2,int(h*k))
         return (c.winfo_width()-vw)//2,(c.winfo_height()-vh)//2,vw,vh
+    def geom(self):
+        c=self.preview
+        if c is self.__dict__.get("own_canvas"):return 0,0,max(2,c.winfo_width()),max(2,c.winfo_height())      # cua so rieng: hinh phu kin, khong vien den
+        return Page._picture_rect(self,c)
     @staticmethod
     def _flip_image(im,flip):
         if "h" in flip:im=ImageOps.mirror(im)
@@ -5831,8 +5847,6 @@ class Page(tk.Frame):
         if geo:                                                        # khung chon quanh hinh + nut tron 4 goc (keo goc = co gian quanh tam, keo trong hinh = di chuyen)
             a,b,d,e=geo["box"];c.create_rectangle(a,b,d,e,outline="#ffffff",width=1)
             for hx,hy in ((a,b),(d,b),(a,e),(d,e)):c.create_oval(hx-6,hy-6,hx+6,hy+6,fill="#ffffff",outline="#1b1f2b",width=1)
-        elif self.sel and self.sel[0]=="clips" and not core.lane_flag(self.p,0,"hide") and self.sel[1]<len(self.p["clips"]) and not self.p["clips"][self.sel[1]].get("gap"):
-            c.create_text(x+w/2,y+h-12,text="Đưa vạch phát vào clip này để kéo / co giãn hình",fill=MUTED,font=FONTS)
         for o in self.suggestions:
             if o["start"]<=self.t<o["end"]:
                 a,b,ww,hh=core.rect(o,w,h)
@@ -5889,8 +5903,14 @@ class Page(tk.Frame):
         track_top=RU+TLm.RULER_GAP
         lay=TLm.lane_layout(H-bar_h,audio_rows,image_rows,blur_rows,text_rows,ruler=RU)
         self._max_vy=max(0,lay[-1][0]+lay[-1][1]+TLm.TRACK_BOTTOM_GAP-(H-bar_h))             # hang nhieu qua khung timeline: lan chuot cuon cac hang len / xuong nhu CapCut
+        if H!=self.__dict__.get("_tv_h"):self._tv_h=H;self._tv_hand=False        # vua keo khung cao / thap: lai giu hang Video trong tam nhin
+        if not self.__dict__.get("_tv_hand"):self.tvy=lay[0][0]+lay[0][1]+TLm.TRACK_BOTTOM_GAP-(H-bar_h)
         self.tvy=int(core.clamp(self.__dict__.get("tvy",0),0,self._max_vy))
         if self.tvy:lay=[(yy-self.tvy,hh) for yy,hh in lay]
+        pin=None                                                    # hang Video luon nam trong khung (nhu CapCut): cuon thi cac hang khac luot sau no
+        if self._max_vy:
+            vy,vh=lay[0];py=max(track_top,min(vy,H-bar_h-TLm.TRACK_BOTTOM_GAP-vh))
+            if py!=vy:lay=[(py,vh)]+list(lay[1:]);pin=(py,py+vh)
         self._lanes=lay                                             # (y, cao) tung hang: con tro cua ✨ Tu dung tha clip dung hang
         view_bottom=H-bar_h-TLm.TRACK_BOTTOM_GAP
         bottom=view_bottom                                          # vach phat / vach ranh gioi chay het khung nhu CapCut
@@ -5936,9 +5956,10 @@ class Page(tk.Frame):
         self.tboxes=[];self._main_trim_edges={};tiny_runs=[];self.tlheads=[];self._handles=[];picked=None
         multi=self._multi_valid()                             # chon nhieu doan: chi vien trang, khong tay nam mep
         t_at=lambda x:origin+(x-TL_X)/self.tscale
-        for r in TLm.LANE_ORDER:
+        for r in (TLm.LANE_ORDER if not pin else tuple(r for r in TLm.LANE_ORDER if r)+(0,)):
             label,colour=lanes[r]
             yy,hh=lay[r]
+            if pin and r==0:picked=self._tl_pin(q,pin,Wd,xe,edge,dark_bg,band_bg,picked)
             q.create_rectangle(0,yy,TL_X-2,yy+hh,fill=band_bg,outline="")
             ico=max(11,min(15,hh-5))                                            # dau hang chi co bieu tuong (CatCut): loai hang, khoa, an, tat tieng
             if not edit_icons.draw(q,LANE_ICONS[r],18,yy+hh/2,ico,T.mix(PANEL,"#ffffff",.72)):
@@ -6103,9 +6124,31 @@ class Page(tk.Frame):
         self._tl_sig=self._tl_signature();self._tl_geo=(TL_X,edge,H,RU,origin,self.tscale)     # dung cho draw_playhead: nhung gi co dinh khi phat
         self.tc.configure(text=f"{self.tzoom:.1f}×")
         self.tc_now.configure(text=self._tcfmt(self.t));self.tc_total.configure(text="/ "+self._tcfmt(float(self.seek.cget("to"))))                # thoi luong that cua ban dung (khong tinh cho trong cuoi thuoc)
-        short=min(60,TLm.min_height(audio_rows,image_rows,blur_rows,text_rows,ruler=RU)+bar_h+2-q.winfo_height())       # thieu bao nhieu so voi muc TOI THIEU (khong phai so voi hang da gian ra)
-        if short>0 and q.winfo_height()>60 and not getattr(self,"_grow_wait",False):    # nhieu lop chong nhau: tu nang timeline len cho du cho
-            self._grow_wait=True;self.after_idle(lambda:self._grow_timeline(short))
+    def _tl_pin(self,q,pin,Wd,xe,edge,dark_bg,band_bg,picked):
+        """Che phan cac hang dang luot sau hang Video duoc ghim, va bo vung bam cua phan bi che."""
+        y0,y1=pin
+        q.create_rectangle(0,y0-1,Wd,y1+1,fill=band_bg,outline="")
+        if xe<edge:
+            q.create_rectangle(max(TL_X,xe),y0,Wd,y1,fill=dark_bg,outline="")
+            if xe>=TL_X:q.create_line(xe,y0,xe,y1,fill=T.BORDER_HI,dash=(4,3))
+        q.create_line(0,y0-2,Wd,y0-2,fill=T.BORDER_HI)
+        def cut(top,bot):                              # phan con thay duoc cua mot o (None = bi che het)
+            if bot<=y0 or top>=y1:return top,bot
+            if top<y0:return top,y0
+            if bot>y1:return y1,bot
+            return None
+        boxes=[]
+        for key,x0,top,x1,bot,end in self.tboxes:
+            seen=cut(top,bot)
+            if seen:boxes.append((key,x0,seen[0],x1,seen[1],end))
+        self.tboxes=boxes
+        heads=[]
+        for r,flag,x0,top,x1,bot in self.tlheads:
+            seen=cut(top,bot)
+            if seen:heads.append((r,flag,x0,seen[0],x1,seen[1]))
+        self.tlheads=heads
+        if picked and picked[2]<y1 and picked[4]>y0:return None
+        return picked
     def _paint_handles(self,q,picked,px,edge):
         """Tay nam trang o hai dau doan dang chon (kieu CapCut): keo de chinh mep, uu tien hon doan ke ben nen khong bi an nham."""
         key,x0,top,x1,bot,a,b=picked
@@ -6199,12 +6242,6 @@ class Page(tk.Frame):
         t=max(0.,t);m=int(t//60);sec=t-m*60
         if m>=60:return f"{m//60}:{m%60:02d}:{sec:05.2f}"
         return f"{m:02d}:{sec:05.2f}"
-    def _grow_timeline(self,short):
-        self._grow_wait=False
-        try:
-            x,y=self.dock.sash_coord(0)
-            if self.preview.winfo_height()-short>max(200,int(self.winfo_screenheight()*.3)):self.dock.sash_place(0,0,y-short)      # khung xem khong bi bop qua nho; con lai thi lan chuot cuon hang
-        except tk.TclError:pass
     def toggle_lane(self,r,flag):
         """Bấm 👁 / 🔒 / 🔊 ở đầu hàng: ẩn hàng khỏi khung xem và bản xuất, khóa hàng (không chọn / kéo / xóa được), hoặc tắt tiếng hàng đó. Hoàn tác được."""
         if flag not in TLm.lane_buttons(r):return
@@ -6374,7 +6411,7 @@ class Page(tk.Frame):
         if self.drag and self.drag[0]=="marquee":return self._move_marquee(e)
         if self.drag and self.drag[0]=="hbar":return self._hbar_to(e.x)
         if self.drag and self.drag[0]=="tvscroll":
-            self.tvy=int(core.clamp(self.drag[2]-(e.y-self.drag[1]),0,self.__dict__.get("_max_vy",0)));return self.draw_timeline()
+            self._tv_hand=True;self.tvy=int(core.clamp(self.drag[2]-(e.y-self.drag[1]),0,self.__dict__.get("_max_vy",0)));return self.draw_timeline()
         if self.drag and self.drag[0]=="scrub":return self._scrub_to(e.x)
         if self.drag and self.drag[0]=="clip":return self._clip_drag(e)
         if self.drag and self.drag[0]=="clip_edge":

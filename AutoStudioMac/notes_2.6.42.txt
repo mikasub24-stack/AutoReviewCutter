@@ -1,0 +1,6 @@
+Auto Studio 2.6.42
+
+- Edit: kéo khung dòng thời gian xuống không còn bị nhảy lên; thêm bao nhiêu hàng cũng không đẩy khung, hàng video chính nằm cố định ở đáy như CapCut, các hàng khác cuộn phía sau.
+- Edit: bỏ giới hạn 3 hàng cho các lớp đè nhau (tối đa 40 hàng mỗi loại).
+- Edit: bỏ dòng chữ «Đưa vạch phát vào clip này để kéo / co giãn hình» trên khung xem.
+- Edit: «Bố cục» › «Chụp riêng được hình video»: cửa sổ chụp giờ chỉ gồm đúng phần hình video, không kèm khung đen quanh hình, thanh tiêu đề và thanh phát (các nút vẫn nằm trong app).
