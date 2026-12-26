@@ -179,6 +179,7 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
         when {
             clip != null -> {
                 ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), { vm.edit { it.split(vm.positionMs) } })
+                ToolButton(R.drawable.ic_cutout, label("Xoá nền", "Remove BG"), { open(Tool.CUTOUT) }, active = clip.cutout != Cutout.NONE)
                 ToolButton(R.drawable.ic_speed, label("Tốc độ", "Speed"), { open(Tool.SPEED) }, enabled = !clip.image)
                 ToolButton(R.drawable.ic_volume, label("Âm lượng", "Volume"), { open(Tool.VOLUME) }, enabled = clip.hasAudio)
                 ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) })
@@ -232,6 +233,7 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_caption, label("Phụ đề", "Captions"), { open(Tool.CAPTIONS) }, enabled = any)
                 ToolButton(R.drawable.ic_sticker, label("Nhãn dán", "Stickers"), { open(Tool.STICKER) }, enabled = any)
                 ToolButton(R.drawable.ic_image, label("Lớp ảnh", "Overlay"), addPicture, enabled = any)
+                ToolButton(R.drawable.ic_cutout, label("Xoá nền", "Remove BG"), { vm.selectedId = vm.current?.id; open(Tool.CUTOUT) }, enabled = any)
                 ToolButton(R.drawable.ic_blur, label("Che mờ", "Hide"), { vm.addCover(); open(Tool.COVER) }, enabled = any)
                 ToolButton(R.drawable.ic_crop, label("Phóng, cắt", "Zoom, crop"), { vm.selectedId = vm.current?.id; open(Tool.FRAME) }, enabled = any)
                 ToolButton(R.drawable.ic_silence, label("Cắt lặng", "Cut silence"), { vm.cutSilence(all = true) }, enabled = any)

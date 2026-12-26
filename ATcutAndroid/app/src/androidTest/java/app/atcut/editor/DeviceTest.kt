@@ -214,6 +214,82 @@ class ExportTest {
     }
 
     @Test
+    fun removesTheBackground() = runBlocking<Unit> {
+        fun save(name: String, draw: (android.graphics.Canvas) -> Unit): String {
+            val bitmap = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+            draw(android.graphics.Canvas(bitmap))
+            val file = File(app.cacheDir, "test-$name.png").apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            return Uri.fromFile(file).toString()
+        }
+        fun paint(color: Int) = android.graphics.Paint().apply { this.color = color }
+        // A green screen with a red thing in the upper left and a grey one in the lower right.
+        val shot = save("screen") {
+            it.drawColor(Color.rgb(0, 177, 64))
+            it.drawRect(60f, 60f, 200f, 200f, paint(Color.rgb(210, 30, 30)))
+            it.drawRect(280f, 280f, 420f, 420f, paint(Color.rgb(128, 128, 128)))
+        }
+        val behind = save("behind") {
+            it.drawColor(Color.YELLOW)
+            it.drawRect(0f, 240f, 480f, 480f, paint(Color.MAGENTA))
+        }
+        val clip = Clip(uri = shot, sourceMs = IMAGE_MAX_MS, endMs = 1000, image = true, hasAudio = false, cutout = Cutout.SCREEN, behind = Behind.COLOR, backColor = Color.BLUE, keyColor = Color.rgb(0, 177, 64))
+        fun project(c: Clip) = Project(clips = listOf(c), resolution = 360, ratio = Ratio.SQUARE)
+        suspend fun middle(name: String, c: Clip): Bitmap {
+            val out = export(name, project(c), 2)
+            val retriever = MediaMetadataRetriever().apply { setDataSource(out.absolutePath) }
+            val frame = retriever.getFrameAtTime(500_000, MediaMetadataRetriever.OPTION_CLOSEST)!!
+            retriever.release()
+            out.delete()
+            return frame
+        }
+        // What is at a point given in the 480 pixel drawing above.
+        fun Bitmap.sees(x: Int, y: Int, color: Int, what: String) {
+            val p = getPixel(x * width / 480, y * height / 480)
+            val off = maxOf(abs(Color.red(p) - Color.red(color)), abs(Color.green(p) - Color.green(color)), abs(Color.blue(p) - Color.blue(color)))
+            assertTrue("$what at $x,$y is ${Color.red(p)},${Color.green(p)},${Color.blue(p)}", off < 60)
+        }
+        fun screenResult(frame: Bitmap, how: String) {
+            frame.sees(130, 130, Color.rgb(210, 30, 30), "$how: the red thing")
+            frame.sees(350, 350, Color.rgb(128, 128, 128), "$how: the grey thing")
+            frame.sees(350, 130, Color.BLUE, "$how: the screen")
+            frame.sees(130, 350, Color.BLUE, "$how: the screen")
+        }
+        screenResult(middle("cut-screen", clip), "export")
+        screenResult(stillFrame(app, project(clip), 500)!!, "still")
+
+        val photo = middle("cut-photo", clip.copy(behind = Behind.PICTURE, backUri = behind))
+        photo.sees(350, 130, Color.YELLOW, "photo behind, upright")
+        photo.sees(130, 350, Color.MAGENTA, "photo behind, upright")
+        photo.sees(130, 130, Color.rgb(210, 30, 30), "photo behind: the red thing")
+
+        // The person path with a finder that calls red things people: the mask must land exactly on them.
+        finderForTest = { small ->
+            ByteArray(small.width * small.height) { i ->
+                val p = small.getPixel(i % small.width, i / small.width)
+                if (Color.red(p) > 150 && Color.green(p) < 100) -1 else 0
+            }
+        }
+        try {
+            val person = clip.copy(cutout = Cutout.PERSON)
+            for ((how, frame) in listOf("person export" to middle("cut-mask", person), "person still" to stillFrame(app, project(person), 500)!!)) {
+                frame.sees(130, 130, Color.rgb(210, 30, 30), "$how: found")
+                frame.sees(130, 350, Color.BLUE, "$how: mirrored place")
+                frame.sees(350, 350, Color.BLUE, "$how: the rest")
+            }
+        } finally {
+            finderForTest = null
+        }
+
+        // The real person finder: it must load and run on a video, and find nobody in a flat drawing.
+        val empty = middle("cut-nobody", clip.copy(cutout = Cutout.PERSON))
+        empty.sees(350, 130, Color.BLUE, "nobody here")
+        val moving = video(asset("a.mp4")).copy(cutout = Cutout.PERSON, behind = Behind.BLUR)
+        val out = export("cut-video", Project(clips = listOf(moving), resolution = 360), 0)
+        assertTrue(abs(read(out).durationMs - moving.durationMs) < 700)
+        out.delete()
+    }
+
+    @Test
     fun exportsEveryTransitionAndRatio() = runBlocking<Unit> {
         val clips = Transition.entries.mapIndexed { i, t -> image(700).copy(transition = t, fx = Fx.entries[(i * 2 + 1) % Fx.entries.size], motion = Motion.entries[i % Motion.entries.size]) }
         val project = Project(clips = clips, resolution = 360, ratio = Ratio.SQUARE, canvas = Canvas.FILL)
@@ -289,6 +365,18 @@ class ScreenTest {
         rule.runOnUiThread { vm.setLayer { it.copy(y = 0.42f, h = 0.06f, cover = Cover.SOLID) } }
         Thread.sleep(5000)
         shot("4-cover")
+        rule.runOnUiThread { vm.selectedId = vm.project.clips[0].id }
+        rule.onNodeWithText("Remove BG").performScrollTo().performClick()
+        rule.onNodeWithText("Person").performClick()
+        rule.onNodeWithText("New background").assertExists()
+        rule.onNodeWithText("Color").performClick()
+        Thread.sleep(6000)
+        shot("7-remove-bg")
+        rule.runOnUiThread {
+            assertEquals(null, vm.message)
+            vm.setClip { it.copy(cutout = Cutout.NONE) }
+        }
+        back()
         rule.runOnUiThread {
             assertEquals(null, vm.message)
             vm.close()

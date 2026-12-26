@@ -534,6 +534,46 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Puts another video or photo in place of the current clip, keeping its effects. */
+    /** Turns background removal on or off; a green screen's colour is read from the picture right away. */
+    fun chooseCutout(cutout: Cutout) {
+        setClip {
+            // A blurred green screen is only a green wall, so a screen starts on a plain colour.
+            val behind = if (cutout == Cutout.SCREEN && it.behind == Behind.BLUR) Behind.COLOR else it.behind
+            it.copy(cutout = cutout, behind = behind)
+        }
+        if (cutout == Cutout.SCREEN) findScreen()
+    }
+
+    fun findScreen() {
+        val c = current ?: return
+        val start = project.startOf(project.clips.indexOfFirst { it.id == c.id })
+        val at = (c.startMs + ((positionMs - start).coerceAtLeast(0) * c.speed.toDouble()).toLong()).coerceIn(c.startMs, (c.endMs - 1).coerceAtLeast(c.startMs))
+        viewModelScope.launch {
+            val color = withContext(Dispatchers.IO) { findScreenColor(context, c, at) }
+            if (color == null) {
+                message = tr("Không thấy phông màu trong khung hình này", "No screen color found in this frame")
+            } else {
+                edit { p -> p.update(c.id) { it.copy(keyColor = color) } }
+            }
+        }
+    }
+
+    /** Puts a picture of the user's behind the subject of the current clip. */
+    fun setBackground(uri: Uri) {
+        val id = current?.id ?: return
+        viewModelScope.launch {
+            val picture = withContext(Dispatchers.IO) {
+                Media.keepAccess(context, uri)
+                Media.importImage(context, uri)
+            }
+            if (picture == null) {
+                message = tr("Không mở được ảnh này", "Could not open this picture")
+            } else {
+                edit { p -> p.update(id) { it.copy(behind = Behind.PICTURE, backUri = picture) } }
+            }
+        }
+    }
+
     fun replaceClip(uri: Uri) {
         val c = current ?: return
         viewModelScope.launch {

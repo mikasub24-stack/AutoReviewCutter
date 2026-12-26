@@ -85,6 +85,30 @@ class ModelTest {
     }
 
     @Test
+    fun greenScreenKeepsTheSubject() {
+        val screen = 0xFF00B140.toInt()
+        for (level in listOf(0f, 0.5f, 1f)) {
+            assertEquals(0f, keyKeep(screen, screen, level), 0.001f)
+            // Skin, white, grey, black and red stay, however strongly the screen is removed.
+            for (color in listOf(0xFFC89678, 0xFFFFFFFF, 0xFF808080, 0xFF000000, 0xFFE02020)) assertEquals(1f, keyKeep(color.toInt(), screen, level), 0.001f)
+        }
+        // The shaded part of a screen goes too.
+        assertEquals(0f, keyKeep(0xFF006428.toInt(), screen, 0.5f), 0.001f)
+    }
+
+    @Test
+    fun screenColourIsReadFromTheEdges() {
+        val w = 80
+        val h = 60
+        val red = 0xFFD02020.toInt()
+        val green = IntArray(w * h) { i -> if (i % w in 25..55 && i / w > 20) red else if (i % 2 == 0) 0xFF00B140.toInt() else 0xFF00A03A.toInt() }
+        val found = screenColorOf(green, w, h)!!
+        assertEquals(0f, keyKeep(0xFF00B140.toInt(), found, 0.5f), 0.001f)
+        assertEquals(1f, keyKeep(red, found, 0.5f), 0.001f)
+        assertEquals(null, screenColorOf(IntArray(w * h) { 0xFF909090.toInt() }, w, h))
+    }
+
+    @Test
     fun translationAnswerIsRead() {
         assertEquals("xin chao ban", Translator.parse("""[[["xin chao ","hello ",null],["ban","friend",null]],null,"en"]"""))
     }

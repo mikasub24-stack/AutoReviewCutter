@@ -264,7 +264,7 @@ private val frames = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
 }
 
 /** [picture] as [clip] shows it in a frame of the output size: turned, cropped, coloured, placed. */
-private fun framed(picture: Bitmap, clip: Clip, canvasMode: Canvas, width: Int, height: Int): Bitmap {
+private fun framed(context: Context, picture: Bitmap, clip: Clip, canvasMode: Canvas, width: Int, height: Int): Bitmap {
     var source = picture
     if (clip.rotation != 0 || clip.mirror) {
         val m = Matrix().apply {
@@ -280,6 +280,7 @@ private fun framed(picture: Bitmap, clip: Clip, canvasMode: Canvas, width: Int, 
         val h = (source.height * (1f - clip.crop.top - clip.crop.bottom)).toInt().coerceIn(2, source.height - y)
         source = Bitmap.createBitmap(source, x, y, w, h)
     }
+    source = cutStill(context, source, clip)
     val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(out)
     val rows = ColorMath.matrix(clip.filter, clip.filterStrength, clip.adjust)
@@ -312,10 +313,10 @@ private fun framed(picture: Bitmap, clip: Clip, canvasMode: Canvas, width: Int, 
 
 /** The last picture of [clip] as it looks in the output frame. Blocking. */
 private fun lastFrame(context: Context, clip: Clip, canvasMode: Canvas, width: Int, height: Int): Bitmap? {
-    val key = "${clip.uri}|${clip.endMs}|$canvasMode|$width|$height|${clip.filter}|${clip.filterStrength}|${clip.adjust}|${clip.rotation}|${clip.mirror}|${clip.zoom}|${clip.panX}|${clip.panY}|${clip.crop}"
+    val key = "${clip.uri}|${clip.endMs}|$canvasMode|$width|$height|${clip.filter}|${clip.filterStrength}|${clip.adjust}|${clip.rotation}|${clip.mirror}|${clip.zoom}|${clip.panX}|${clip.panY}|${clip.crop}|${clip.cutout}|${clip.behind}|${clip.backColor}|${clip.backUri}|${clip.keyColor}|${clip.keyLevel}"
     frames.get(key)?.let { return it }
     val source = (if (clip.image) Media.loadBitmap(context, clip.uri, max(width, height)) else Media.frame(context, clip.uri, clip.endMs - 40, max(width, height))) ?: return null
-    return framed(source, clip, canvasMode, width, height).also { frames.put(key, it) }
+    return framed(context, source, clip, canvasMode, width, height).also { frames.put(key, it) }
 }
 
 /** The picture at [ms] with covers, titles and captions, for saving as a photo. Blocking. */
@@ -325,7 +326,7 @@ fun stillFrame(context: Context, project: Project, ms: Long): Bitmap? {
     val (width, height) = project.outputSize(project.resolution)
     val at = clip.startMs + ((ms - project.startOf(index)) * clip.speed.toDouble()).toLong()
     val source = (if (clip.image) Media.loadBitmap(context, clip.uri, max(width, height)) else Media.frame(context, clip.uri, at.coerceAtMost(clip.endMs - 1), max(width, height))) ?: return null
-    val out = framed(source, clip, project.canvas, width, height)
+    val out = framed(context, source, clip, project.canvas, width, height)
     val canvas = android.graphics.Canvas(out)
     val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     val visible = project.layers.filter { ms >= it.startMs && ms < it.endMs }
@@ -391,10 +392,6 @@ private fun clipItem(
     val video = mutableListOf<Effect>()
     if (fps > 0 && !clip.image) video += FrameDropEffect.createDefaultFrameDropEffect(fps.toFloat())
 
-    if (clip.filter != Filter.NONE || clip.adjust != Adjust()) {
-        val rows = ColorMath.matrix(clip.filter, clip.filterStrength, clip.adjust)
-        if (!rows.contentEquals(ColorMath.IDENTITY)) video += ColorEffect(ColorMath.columns(rows))
-    }
     if (clip.rotation != 0 || clip.mirror) {
         video += ScaleAndRotateTransformation.Builder()
             .setScale(if (clip.mirror) -1f else 1f, 1f)
@@ -404,6 +401,12 @@ private fun clipItem(
     if (!clip.crop.none) {
         val c = clip.crop
         video += Crop(-1f + 2 * c.left, 1f - 2 * c.right, -1f + 2 * c.bottom, 1f - 2 * c.top)
+    }
+    // The subject is cut out before the colours change, so that the screen colour is the one that was picked.
+    if (clip.cutout != Cutout.NONE) video += CutoutEffect(clip)
+    if (clip.filter != Filter.NONE || clip.adjust != Adjust()) {
+        val rows = ColorMath.matrix(clip.filter, clip.filterStrength, clip.adjust)
+        if (!rows.contentEquals(ColorMath.IDENTITY)) video += ColorEffect(ColorMath.columns(rows))
     }
     val moving = clip.transition == Transition.ZOOM || clip.transition == Transition.SLIDE || clip.transition == Transition.SLIDE_UP || clip.transition == Transition.SPIN
     if (clip.motion != Motion.NONE || moving) video += MotionEffect(clip.motion, clip.transition, startUs, durationUs)

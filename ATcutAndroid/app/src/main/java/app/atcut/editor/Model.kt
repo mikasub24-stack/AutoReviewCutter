@@ -94,6 +94,12 @@ data class Edges(val left: Float = 0f, val top: Float = 0f, val right: Float = 0
     val none: Boolean get() = left == 0f && top == 0f && right == 0f && bottom == 0f
 }
 
+/** What is taken away from behind the subject of a clip. */
+enum class Cutout(val vi: String, val en: String) { NONE("Giữ nền", "Keep"), PERSON("Tách người", "Person"), SCREEN("Phông xanh", "Green screen") }
+
+/** What is put there instead. */
+enum class Behind { BLUR, COLOR, PICTURE }
+
 data class Clip(
     val uri: String,
     val sourceMs: Long,
@@ -118,6 +124,13 @@ data class Clip(
     val panX: Float = 0f,
     val panY: Float = 0f,
     val crop: Edges = Edges(),
+    val cutout: Cutout = Cutout.NONE,
+    val behind: Behind = Behind.BLUR,
+    val backColor: Int = 0xFF000000.toInt(),
+    val backUri: String = "",
+    /** The colour of the screen being removed, and how freely colours close to it go too. */
+    val keyColor: Int = 0xFF00FF00.toInt(),
+    val keyLevel: Float = 0.5f,
     val id: Long = nextId(),
 ) {
     val placed: Boolean get() = zoom != 1f || panX != 0f || panY != 0f

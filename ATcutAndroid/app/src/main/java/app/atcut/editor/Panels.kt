@@ -1,5 +1,8 @@
 package app.atcut.editor
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.ContentScale
@@ -54,7 +57,7 @@ import kotlin.math.roundToInt
 
 /* The tool panels that take the place of the bottom toolbar. */
 
-enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE }
+enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE, CUTOUT }
 
 /** What a panel may ask the screen to do (things that need a system dialog). */
 class PanelActions(
@@ -132,6 +135,7 @@ fun ToolPanel(vm: EditorViewModel, tool: Tool, actions: PanelActions) {
             Tool.VOICE -> VoicePanel(vm, actions)
             Tool.SFX -> SfxPanel(vm, actions)
             Tool.FRAME -> FramePanel(vm, actions)
+            Tool.CUTOUT -> CutoutPanel(vm, actions)
             Tool.COVER -> CoverPanel(vm, actions)
             Tool.VOICE_ALL -> VoiceAllPanel(vm, actions)
             Tool.TRANSLATE -> TranslatePanel(vm, actions)
@@ -468,6 +472,56 @@ private fun FramePanel(vm: EditorViewModel, actions: PanelActions) {
             SliderRow(name("Phải", "Right"), c.right, 0f..0.45f, onChange = { v -> set(c.copy(right = v)) }, onDone = vm::commit)
             SliderRow(name("Trên", "Top"), c.top, 0f..0.45f, onChange = { v -> set(c.copy(top = v)) }, onDone = vm::commit)
             SliderRow(name("Dưới", "Bottom"), c.bottom, 0f..0.45f, onChange = { v -> set(c.copy(bottom = v)) }, onDone = vm::commit)
+        }
+    }
+}
+
+private val BACK_COLORS = listOf(0xFF000000, 0xFFFFFFFF, 0xFF8E8E93, 0xFF00B140, 0xFF1E5BFF, 0xFFE5383B, 0xFFFFC300, 0xFFFF6FA5, 0xFF7B2CBF).map { it.toInt() }
+
+@Composable
+private fun CutoutPanel(vm: EditorViewModel, actions: PanelActions) {
+    val clip = vm.current ?: return NeedClip(name("Xoá nền", "Remove background"), actions)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::setBackground) }
+    fun choosePhoto() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    PanelHeader(name("Xoá nền", "Remove background"), actions.close) {
+        if (clip.cutout != Cutout.NONE) {
+            ApplyAll {
+                vm.setClip(all = true) {
+                    it.copy(cutout = clip.cutout, behind = clip.behind, backColor = clip.backColor, backUri = clip.backUri, keyColor = clip.keyColor, keyLevel = clip.keyLevel)
+                }
+            }
+        }
+    }
+    ChipRow { Cutout.entries.forEach { c -> Chip(name(c.vi, c.en), clip.cutout == c) { vm.chooseCutout(c) } } }
+    Column(Modifier.height(160.dp).verticalScroll(rememberScrollState())) {
+        if (clip.cutout == Cutout.NONE) {
+            Text(
+                name("Tách người: tự nhận ra người trong video. Phông xanh: xoá một màu nền trơn.", "Person: finds the people in your video. Green screen: removes one plain color."),
+                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        } else {
+            Text(name("Nền mới", "New background"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            ChipRow {
+                if (clip.cutout == Cutout.PERSON) Chip(name("Làm mờ", "Blur"), clip.behind == Behind.BLUR) { vm.setClip { it.copy(behind = Behind.BLUR) } }
+                Chip(name("Màu", "Color"), clip.behind == Behind.COLOR) { vm.setClip { it.copy(behind = Behind.COLOR) } }
+                Chip(name("Ảnh", "Photo"), clip.behind == Behind.PICTURE) {
+                    if (clip.backUri.isEmpty()) choosePhoto() else vm.setClip { it.copy(behind = Behind.PICTURE) }
+                }
+                if (clip.behind == Behind.PICTURE) TextAction(name("Đổi ảnh", "Change photo"), ::choosePhoto)
+            }
+            if (clip.behind == Behind.COLOR) {
+                ChipRow { BACK_COLORS.forEach { color -> Swatch(color, clip.backColor == color) { vm.setClip { it.copy(backColor = color) } } } }
+            }
+            if (clip.cutout == Cutout.SCREEN) {
+                ChipRow {
+                    Text(name("Màu phông", "Screen color"), color = Muted, fontSize = 12.sp)
+                    Swatch(clip.keyColor, true) { vm.findScreen() }
+                    TextAction(name("Dò lại", "Detect again"), vm::findScreen)
+                    TextAction(name("Xanh lá", "Green"), { vm.setClip { it.copy(keyColor = 0xFF00B140.toInt()) } })
+                    TextAction(name("Xanh dương", "Blue"), { vm.setClip { it.copy(keyColor = 0xFF0047BB.toInt()) } })
+                }
+                SliderRow(name("Độ mạnh", "Strength"), clip.keyLevel, 0f..1f, onChange = { v -> vm.liveClip { it.copy(keyLevel = v) } }, onDone = vm::commit)
+            }
         }
     }
 }

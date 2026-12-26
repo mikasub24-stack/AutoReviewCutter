@@ -89,6 +89,8 @@ object Store {
                 )
                 .put("captions", array(c.captions) { cap(it) })
                 .put("zoom", c.zoom.toDouble()).put("panX", c.panX.toDouble()).put("panY", c.panY.toDouble())
+                .put("cutout", c.cutout.name).put("behind", c.behind.name).put("backColor", c.backColor).put("backUri", c.backUri)
+                .put("keyColor", c.keyColor).put("keyLevel", c.keyLevel.toDouble())
                 .put("crop", JSONArray(listOf(c.crop.left, c.crop.top, c.crop.right, c.crop.bottom).map { it.toDouble() }))
         }
         val layers = array(p.layers) { l ->
@@ -123,6 +125,9 @@ object Store {
                 rotation = o.optInt("rotation"), mirror = o.optBoolean("mirror"),
                 captions = list(o.optJSONArray("captions")) { cap(it) },
                 zoom = o.float("zoom", 1f), panX = o.float("panX"), panY = o.float("panY"),
+                cutout = enum(o, "cutout", Cutout.NONE), behind = enum(o, "behind", Behind.BLUR),
+                backColor = o.optInt("backColor", 0xFF000000.toInt()), backUri = o.optString("backUri"),
+                keyColor = o.optInt("keyColor", 0xFF00FF00.toInt()), keyLevel = o.float("keyLevel", 0.5f),
                 crop = o.optJSONArray("crop")?.let { Edges(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getDouble(2).toFloat(), it.getDouble(3).toFloat()) } ?: Edges(),
                 id = o.getLong("id"),
             )
