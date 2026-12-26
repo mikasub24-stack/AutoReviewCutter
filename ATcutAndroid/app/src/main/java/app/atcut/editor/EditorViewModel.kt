@@ -80,6 +80,18 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private var ticker: Job? = null
     private var work: Job? = null
     private var loadedKey: Project? = null
+    /** Read by the preview's effects while they draw. */
+    private val live = Live(Project())
+    private var shownLook: Any? = null
+    /** Where the player was last told to go. */
+    private var shownAt = -1L
+    private var drawing: Job? = null
+    private var stale = false
+    private var drawWhenReady = false
+    /** Where a "watch this part" stops; -1 when playing normally. */
+    private var stopAt = -1L
+    /** A finger is moving things on the timeline: the player is built again once it lets go. */
+    private var holding = false
     private var recorder: MediaRecorder? = null
     private var recordFile: File? = null
     private var recordStart = 0L
@@ -97,6 +109,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     val clip: Clip? get() = project.clip(selectedId)
     val layer: Layer? get() = project.layer(selectedId)
     val sound: Sound? get() = project.sound(selectedId)
+    val caption: TimedCap? get() = if (selectedId == null) null else project.timedCaption(selectedId)
 
     /** The clip the clip tools work on: the selected one, otherwise the one under the playhead. */
     val current: Clip? get() = clip ?: project.clips.getOrNull(project.indexAt(positionMs))
@@ -131,7 +144,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         selectedId = null
         positionMs = 0
         loadedKey = null
+        holding = false
         project = p
+        live.project = p
         opened = true
         reload()
     }
@@ -180,9 +195,20 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun commit() {
-        val before = beforeLive ?: return
+        val before = beforeLive
         beforeLive = null
-        if (before != project) push(before)
+        if (before != null && before != project) push(before)
+        if (holding) {
+            holding = false
+            reload()
+        }
+    }
+
+    /** A drag on the timeline begins; [commit] ends it. */
+    fun hold() {
+        commit()
+        pause()
+        holding = true
     }
 
     private fun push(state: Project) {
@@ -215,7 +241,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun apply(next: Project) {
         project = next
-        if (selectedId != null && next.clip(selectedId) == null && next.layer(selectedId) == null && next.sound(selectedId) == null) selectedId = null
+        live.project = next
+        val id = selectedId
+        if (id != null && next.clip(id) == null && next.layer(id) == null && next.sound(id) == null && next.clips.none { c -> c.captions.any { it.id == id } }) selectedId = null
         positionMs = positionMs.coerceIn(0, (next.durationMs - 1).coerceAtLeast(0))
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
@@ -244,6 +272,48 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun liveLayer(change: (Layer) -> Layer) {
         val id = layer?.id ?: return
         live { it.updateLayer(id, change) }
+    }
+
+    // ----- the picked item
+
+    /** Cuts the picked item, or the clip under the playhead, in two at the playhead. */
+    fun splitSelected() {
+        val id = selectedId
+        val next = if (id == null || project.clip(id) != null) project.split(positionMs) else project.splitItem(id, positionMs)
+        if (next === project || next == project) message = tr("Đưa vạch trắng vào giữa mục cần cắt", "Move the playhead inside the item you want to cut")
+        else edit { next }
+    }
+
+    fun duplicateSelected() {
+        val id = selectedId ?: return
+        edit { it.duplicate(id) }
+    }
+
+    fun removeSelected() {
+        val id = selectedId ?: return
+        edit { it.remove(id) }
+        selectedId = null
+    }
+
+    fun liveCaption(text: String) {
+        val id = caption?.id ?: return
+        live { p -> p.updateCaption(id) { it.copy(text = text, words = emptyList()) } }
+    }
+
+    /** Puts another file in place of the picked sound, keeping where it is and how it is set. */
+    fun replaceSound(uri: Uri) {
+        val old = sound ?: return
+        viewModelScope.launch {
+            val next = withContext(Dispatchers.IO) {
+                Media.keepAccess(context, uri)
+                Media.probe(context, uri)?.let {
+                    val length = if (old.loop) it.durationMs else (old.outMs - old.inMs).coerceAtMost(it.durationMs)
+                    old.copy(uri = uri.toString(), name = Media.displayName(context, uri), sourceMs = it.durationMs, inMs = 0, outMs = length)
+                }
+            }
+            if (next == null) message = tr("Không mở được tệp này", "Could not open this file")
+            else edit { p -> p.updateSound(old.id) { next } }
+        }
     }
 
     // ----- adding media
@@ -319,7 +389,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (sound == null) message = tr("Không mở được tệp này", "Could not open this file")
             else {
-                edit { p -> p.copy(sounds = (if (loop) p.sounds.filterNot { it.loop } else p.sounds) + sound) }
+                edit { p -> p.copy(sounds = p.sounds + sound) }
                 selectedId = sound.id
             }
         }
@@ -732,16 +802,38 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         player?.setVideoSurfaceView(view)
     }
 
-    /** Only what changes the picture or sound of the player: titles and captions are drawn by the screen itself. */
-    private fun key(p: Project) = p.copy(
-        layers = p.layers.filter { it.kind == LayerKind.BLUR }, captionStyle = CaptionStyle(), name = "", resolution = 0,
-        clips = p.clips.map { it.copy(captions = emptyList()) },
-    )
+    /**
+     * What the player has to be built again for. Sliders for colour, effects, zoom, movement and the like are
+     * not in it: the running effects read them, and only the picture has to be drawn again.
+     */
+    private fun key(p: Project): Project {
+        // A clip whose last picture is laid over the next one: that picture is made when the player is built.
+        val pictured = p.clips.indices.filter { p.clips.getOrNull(it + 1)?.transition?.usesPrevious == true }.toSet()
+        return p.copy(
+            layers = p.layers.filter { it.kind == LayerKind.BLUR }.map { Layer(LayerKind.BLUR, 0, 1, id = it.id) },
+            captionStyle = CaptionStyle(), name = "", resolution = 0, canvas = if (pictured.isEmpty()) Canvas.FIT else p.canvas,
+            clips = p.clips.mapIndexed { i, c ->
+                val plain = c.copy(captions = emptyList(), fx = Fx.NONE, fxStrength = 0f, fxSpeed = 1f, motion = Motion.NONE, motionStrength = 1f, motionSpeed = 1f, transitionMs = 0)
+                if (i in pictured) plain else plain.copy(filter = Filter.NONE, filterStrength = 1f, adjust = Adjust(), zoom = 1f, panX = 0f, panY = 0f)
+            },
+        )
+    }
+
+    /** What the running effects draw with. */
+    private fun look(p: Project): Any = Triple(p.canvas, p.layers.filter { it.kind == LayerKind.BLUR }, p.clips.map { it.copy(captions = emptyList(), volume = 0f) })
 
     private fun reload() {
-        if (!opened || busy != null) return
+        if (!opened || busy != null || holding) return
         val key = key(project)
-        if (key == loadedKey && player != null) return
+        val look = look(project)
+        if (key == loadedKey && player != null) {
+            if (look != shownLook) {
+                shownLook = look
+                redraw()
+            }
+            return
+        }
+        shownLook = look
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             delay(200)
@@ -756,17 +848,54 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         try {
-            val composition = withContext(Dispatchers.Default) { buildComposition(context, snapshot, previewShortSide, burnText = false) }
+            val composition = withContext(Dispatchers.Default) { buildComposition(context, snapshot, previewShortSide, burnText = false, live = live) }
             val target = player ?: newPlayer().also { player = it }
-            target.setComposition(composition, positionMs)
+            val at = positionMs.coerceIn(0, (snapshot.durationMs - 1).coerceAtLeast(0))
+            target.setComposition(composition, at)
+            shownAt = at
+            drawWhenReady = true
             if (target.playbackState == Player.STATE_IDLE) target.prepare()
             loadedKey = key
+            // A paused player does not always show a new composition by itself.
+            delay(350)
+            redraw()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             message = tr("Lỗi xem trước", "Preview failed") + ": " + (e.message ?: e.javaClass.simpleName)
             releasePlayer()
         }
+    }
+
+    /** Has a paused player draw the picture at the playhead again, with the settings as they are now. */
+    fun redraw() {
+        stale = true
+        if (drawing?.isActive == true) return
+        drawing = viewModelScope.launch {
+            while (stale) {
+                stale = false
+                val p = player ?: break
+                if (!p.playWhenReady || p.playbackState == Player.STATE_ENDED) {
+                    val end = (project.durationMs - 1).coerceAtLeast(0)
+                    val at = positionMs.coerceIn(0, end)
+                    // Players ignore a seek to where they already are, so step a millisecond aside and back.
+                    val target = if (shownAt != at) at else if (at < end) at + 1 else (at - 1).coerceAtLeast(0)
+                    shownAt = target
+                    p.seekTo(target)
+                }
+                // A slider moves faster than pictures can be drawn: one draw at a time.
+                delay(90)
+            }
+        }
+    }
+
+    /** Shows the picture at [ms] without moving the playhead: the edge of a clip while it is being trimmed. */
+    fun peek(ms: Long) {
+        val p = player ?: return
+        val target = ms.coerceIn(0, (project.durationMs - 1).coerceAtLeast(0))
+        if (target == shownAt) return
+        shownAt = target
+        p.seekTo(target)
     }
 
     private fun newPlayer(): CompositionPlayer {
@@ -781,6 +910,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                // Once per newly built preview: every redraw is a seek and ends in READY again.
+                if (playbackState == Player.STATE_READY && drawWhenReady && !created.playWhenReady) {
+                    drawWhenReady = false
+                    redraw()
+                }
                 if (playbackState == Player.STATE_ENDED) {
                     created.pause()
                     positionMs = project.durationMs
@@ -798,7 +932,13 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         ticker?.cancel()
         ticker = viewModelScope.launch {
             while (isActive) {
-                player?.let { if (it.isPlaying) positionMs = it.currentPosition.coerceIn(0, project.durationMs) }
+                player?.let {
+                    if (it.isPlaying) positionMs = it.currentPosition.coerceIn(0, project.durationMs)
+                    if (stopAt >= 0 && positionMs >= stopAt) {
+                        stopAt = -1
+                        it.pause()
+                    }
+                }
                 delay(33)
             }
         }
@@ -807,33 +947,50 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun togglePlay() {
         val p = player ?: return
         if (p.playWhenReady && p.playbackState != Player.STATE_ENDED) {
+            stopAt = -1
             p.pause()
             return
         }
         if (positionMs >= project.durationMs - 50) {
             positionMs = 0
             p.seekTo(0)
+        } else if (shownAt != positionMs) {
+            p.seekTo(positionMs)
         }
+        shownAt = -1
         if (p.playbackState == Player.STATE_IDLE) p.prepare()
         p.play()
     }
 
     fun pause() {
+        stopAt = -1
         player?.pause()
+    }
+
+    /** Plays [from] to [to] once, to show a movement or a transition that a still picture cannot. */
+    fun playRange(from: Long, to: Long) {
+        pause()
+        seek(from)
+        stopAt = to.coerceAtMost(project.durationMs - 50)
+        togglePlay()
     }
 
     fun seek(ms: Long) {
         val target = ms.coerceIn(0, project.durationMs)
         if (target == positionMs) return
+        stopAt = -1
         player?.pause()
         positionMs = target
-        player?.seekTo(target.coerceAtMost((project.durationMs - 1).coerceAtLeast(0)))
+        shownAt = target.coerceAtMost((project.durationMs - 1).coerceAtLeast(0))
+        player?.seekTo(shownAt)
     }
 
     private fun releasePlayer() {
         loadJob?.cancel()
+        drawing?.cancel()
         ticker?.cancel()
         playing = false
+        shownAt = -1
         loadedKey = null
         player?.release()
         player = null

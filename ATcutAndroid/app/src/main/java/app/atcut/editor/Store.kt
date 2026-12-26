@@ -85,11 +85,12 @@ object Store {
 
     private fun JSONObject.float(key: String, fallback: Float = 0f) = optDouble(key, fallback.toDouble()).toFloat()
 
-    private fun cap(c: Cap) = JSONObject().put("s", c.startMs).put("e", c.endMs).put("t", c.text)
+    private fun cap(c: Cap) = JSONObject().put("s", c.startMs).put("e", c.endMs).put("t", c.text).put("f", c.free).put("id", c.id)
         .put("w", array(c.words) { JSONObject().put("s", it.startMs).put("e", it.endMs).put("t", it.text) })
 
     private fun cap(o: JSONObject) = Cap(
         o.getLong("s"), o.getLong("e"), o.getString("t"), list(o.optJSONArray("w")) { Word(it.getLong("s"), it.getLong("e"), it.getString("t")) },
+        o.optBoolean("f"), o.optLong("id").takeIf { it > 0 }?.also { reserveId(it) } ?: nextId(),
     )
 
     fun toJson(p: Project): JSONObject {
@@ -107,22 +108,23 @@ object Store {
                 .put("zoom", c.zoom.toDouble()).put("panX", c.panX.toDouble()).put("panY", c.panY.toDouble())
                 .put("cutout", c.cutout.name).put("behind", c.behind.name).put("backColor", c.backColor).put("backUri", c.backUri)
                 .put("keyColor", c.keyColor).put("keyLevel", c.keyLevel.toDouble())
+                .put("fxSpeed", c.fxSpeed.toDouble()).put("motionStrength", c.motionStrength.toDouble()).put("motionSpeed", c.motionSpeed.toDouble()).put("transitionMs", c.transitionMs)
                 .put("crop", JSONArray(listOf(c.crop.left, c.crop.top, c.crop.right, c.crop.bottom).map { it.toDouble() }))
         }
         val layers = array(p.layers) { l ->
             JSONObject().put("id", l.id).put("kind", l.kind.name).put("start", l.startMs).put("duration", l.durationMs).put("text", l.text).put("uri", l.uri)
                 .put("x", l.x.toDouble()).put("y", l.y.toDouble()).put("scale", l.scale.toDouble()).put("rotation", l.rotation.toDouble())
                 .put("style", style(l.style)).put("anim", l.anim.name)
-                .put("w", l.w.toDouble()).put("h", l.h.toDouble()).put("cover", l.cover.name)
+                .put("w", l.w.toDouble()).put("h", l.h.toDouble()).put("cover", l.cover.name).put("alpha", l.alpha.toDouble()).put("animMs", l.animMs)
                 .put("keys", array(l.keys) { k -> JSONObject().put("t", k.t).put("x", k.x.toDouble()).put("y", k.y.toDouble()).put("scale", k.scale.toDouble()).put("rotation", k.rotation.toDouble()) })
         }
         val sounds = array(p.sounds) { s ->
             JSONObject().put("id", s.id).put("uri", s.uri).put("name", s.name).put("source", s.sourceMs).put("start", s.startMs).put("in", s.inMs).put("out", s.outMs)
-                .put("speed", s.speed.toDouble()).put("volume", s.volume.toDouble()).put("fadeIn", s.fadeIn).put("fadeOut", s.fadeOut).put("loop", s.loop)
+                .put("speed", s.speed.toDouble()).put("volume", s.volume.toDouble()).put("fadeInMs", s.fadeInMs).put("fadeOutMs", s.fadeOutMs).put("loop", s.loop).put("until", s.untilMs)
         }
         val cs = p.captionStyle
         val captionStyle = JSONObject().put("style", style(cs.style)).put("y", cs.y.toDouble()).put("size", cs.size.toDouble())
-            .put("karaoke", cs.karaoke).put("highlight", cs.highlight).put("anim", cs.anim.name)
+            .put("karaoke", cs.karaoke).put("highlight", cs.highlight).put("anim", cs.anim.name).put("x", cs.x.toDouble())
         return JSONObject().put("id", p.id).put("name", p.name).put("clips", clips).put("layers", layers).put("sounds", sounds)
             .put("captionStyle", captionStyle).put("ratio", p.ratio.name).put("canvas", p.canvas.name).put("resolution", p.resolution)
     }
@@ -145,6 +147,8 @@ object Store {
                 backColor = o.optInt("backColor", 0xFF000000.toInt()), backUri = o.optString("backUri"),
                 keyColor = o.optInt("keyColor", 0xFF00FF00.toInt()), keyLevel = o.float("keyLevel", 0.5f),
                 crop = o.optJSONArray("crop")?.let { Edges(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getDouble(2).toFloat(), it.getDouble(3).toFloat()) } ?: Edges(),
+                fxSpeed = o.float("fxSpeed", 1f), motionStrength = o.float("motionStrength", 1f), motionSpeed = o.float("motionSpeed", 1f),
+                transitionMs = o.optLong("transitionMs", TRANSITION_MS),
                 id = o.getLong("id"),
             )
         }
@@ -155,12 +159,16 @@ object Store {
                 enum(o, "anim", Anim.NONE), o.getLong("id"),
                 o.float("w", 0.8f), o.float("h", 0.1f), enum(o, "cover", Cover.BLUR),
                 list(o.optJSONArray("keys")) { Key(it.getLong("t"), it.float("x"), it.float("y"), it.float("scale", 1f), it.float("rotation")) },
+                o.float("alpha", 1f), o.optLong("animMs", ANIM_MS),
             )
         }
         val sounds = list(root.optJSONArray("sounds")) { o ->
             Sound(
                 o.getString("uri"), o.getString("name"), o.getLong("source"), o.getLong("start"), o.getLong("in"), o.getLong("out"),
-                o.float("speed", 1f), o.float("volume", 1f), o.getBoolean("fadeIn"), o.getBoolean("fadeOut"), o.getBoolean("loop"), o.getLong("id"),
+                o.float("speed", 1f), o.float("volume", 1f),
+                // Saved before fades had a length of their own: they were one second.
+                o.optLong("fadeInMs", if (o.optBoolean("fadeIn")) 1000 else 0), o.optLong("fadeOutMs", if (o.optBoolean("fadeOut")) 1000 else 0),
+                o.getBoolean("loop"), o.getLong("id"), o.optLong("until"),
             )
         }
         clips.forEach { reserveId(it.id) }
@@ -169,7 +177,7 @@ object Store {
         val cs = root.getJSONObject("captionStyle")
         return Project(
             clips, layers, sounds,
-            CaptionStyle(style(cs.getJSONObject("style")), cs.float("y", 0.76f), cs.float("size", 1f), cs.getBoolean("karaoke"), cs.getInt("highlight"), enum(cs, "anim", Anim.NONE)),
+            CaptionStyle(style(cs.getJSONObject("style")), cs.float("y", 0.76f), cs.float("size", 1f), cs.getBoolean("karaoke"), cs.getInt("highlight"), enum(cs, "anim", Anim.NONE), cs.float("x", 0.5f)),
             enum(root, "ratio", Ratio.PORTRAIT), enum(root, "canvas", Canvas.FIT), root.optInt("resolution", 1080), root.getString("id"), root.optString("name"),
         )
     }

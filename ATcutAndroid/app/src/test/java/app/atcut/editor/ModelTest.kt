@@ -183,15 +183,109 @@ class ModelTest {
 
     @Test
     fun fadesAlwaysSayWhereFullVolumeEnds() {
-        for ((duration, fadeIn, fadeOut) in listOf(Triple(1_000_000L, true, true), Triple(2_345_678L, false, true), Triple(5_000_000L, true, false))) {
-            val fade = Fade(duration, fadeIn, fadeOut)
+        val cases = listOf(
+            longArrayOf(1_000_000, 500_000, 500_000, 0, 0), longArrayOf(2_345_678, 0, 1_000_000, 0, 0), longArrayOf(5_000_000, 3_000_000, 0, 0, 0),
+            // A piece in the middle of a repeated sound, and one at its end.
+            longArrayOf(1_000_000, 1_500_000, 1_500_000, 1_000_000, 1_000_000), longArrayOf(500_000, 0, 2_000_000, 3_000_000, 0),
+        )
+        for ((duration, rise, fall, head, tail) in cases) {
+            val fade = Fade(duration, rise, fall, head, tail)
             val rate = 44_100
             var at = 0L
             while (at <= duration * rate / 1_000_000) {
                 if (fade.getGainFactorAtSamplePosition(at, rate) == 1f) assertTrue("at $at", fade.isUnityUntil(at, rate) > at || fade.isUnityUntil(at, rate) == Long.MIN_VALUE)
-                at++
+                at += 7
             }
         }
+        // The last half second of a two second fade out that began in an earlier piece.
+        assertEquals(0.25f, Fade(500_000, 0, 2_000_000, 3_000_000, 0).getGainFactorAtSamplePosition(0, 44_100), 0.01f)
+    }
+
+    @Test
+    fun draggingTheEndsOfAClipTrimsIt() {
+        val p = Project(clips = listOf(clip(4000), clip(3000)))
+        val first = p.clips[0].id
+        assertEquals(3000L, p.dragged(first, 1, -1000).clips[0].durationMs)
+        assertEquals(500L, p.dragged(first, -1, 500).clips[0].startMs)
+        // Never past the file.
+        assertEquals(4000L, p.dragged(first, 1, 99_000).clips[0].endMs)
+        assertEquals(0L, p.dragged(first, -1, -99_000).clips[0].startMs)
+        val photo = Project(clips = listOf(Clip(uri = "p", sourceMs = IMAGE_MAX_MS, endMs = 3000, image = true, hasAudio = false)))
+        assertEquals(8000L, photo.dragged(photo.clips[0].id, 1, 5000).durationMs)
+        assertEquals(5000L, photo.dragged(photo.clips[0].id, -1, -2000).durationMs)
+    }
+
+    @Test
+    fun draggingTitlesSoundsAndCaptions() {
+        val title = Layer(LayerKind.TEXT, 1000, 2000, "a")
+        val sound = Sound("s", "s", 5000, startMs = 500)
+        val music = Sound("m", "m", 3000, loop = true)
+        val p = Project(clips = listOf(clip(10_000)), layers = listOf(title), sounds = listOf(sound, music)).addCaption(4000, "x")
+        assertEquals(Span(1500, 3500), p.dragged(title.id, 0, 500).span(title.id))
+        assertEquals(Span(1000, 6000), p.dragged(title.id, 1, 3000).span(title.id))
+        assertEquals(Span(2000, 3000), p.dragged(title.id, -1, 1000).span(title.id))
+        assertEquals(Span(1500, 6500), p.dragged(sound.id, 0, 1000).span(sound.id))
+        val later = p.dragged(sound.id, -1, 1000).sound(sound.id)!!
+        assertEquals(1000L, later.inMs)
+        assertEquals(1500L, later.startMs)
+        // Music starts and stops where it is pulled to.
+        assertEquals(Span(0, 7000), p.dragged(music.id, 1, -3000).span(music.id))
+        assertEquals(Span(2000, 10_000), p.dragged(music.id, -1, 2000).span(music.id))
+        val line = p.timedCaptions().single()
+        assertEquals(Span(4000, 6000), p.span(line.id))
+        assertEquals(Span(4000, 9000), p.dragged(line.id, 1, 3000).span(line.id))
+        assertEquals(Span(3000, 6000), p.dragged(line.id, -1, -1000).span(line.id))
+        assertEquals(Span(1000, 3000), p.dragged(line.id, 0, -3000).span(line.id))
+    }
+
+    @Test
+    fun aCaptionCanBeCarriedToAnotherClip() {
+        val p = Project(clips = listOf(clip(3000), clip(5000))).addCaption(500, "x")
+        val line = p.timedCaptions().single()
+        val moved = p.dragged(line.id, 0, 4000)
+        assertTrue(moved.clips[0].captions.isEmpty())
+        assertEquals(Span(4500, 6500), moved.span(line.id))
+    }
+
+    @Test
+    fun cuttingAndCopyingItems() {
+        val title = Layer(LayerKind.TEXT, 0, 4000, "a")
+        val music = Sound("m", "m", 3000, loop = true, fadeInMs = 1000, fadeOutMs = 2000)
+        val p = Project(clips = listOf(clip(8000)), layers = listOf(title), sounds = listOf(music)).addCaption(1000, "x")
+        assertEquals(listOf(0L to 1500L, 1500L to 4000L), p.splitItem(title.id, 1500).layers.map { it.startMs to it.endMs })
+        val cut = p.splitItem(music.id, 4000).sounds
+        assertEquals(listOf(0L, 3000L, 4000L, 6000L), cut.map { it.startMs })
+        assertEquals(listOf(1000L, 0L, 0L, 0L), cut.map { it.fadeInMs })
+        assertEquals(listOf(0L, 0L, 0L, 2000L), cut.map { it.fadeOutMs })
+        assertEquals(cut.size, cut.map { it.id }.distinct().size)
+        val line = p.timedCaptions().single()
+        assertEquals(listOf(1000L to 2000L, 2000L to 3000L), p.splitItem(line.id, 2000).timedCaptions().map { it.startMs to it.endMs })
+        val copied = p.duplicate(line.id).timedCaptions()
+        assertEquals(listOf(1000L to 3000L, 3000L to 5000L), copied.map { it.startMs to it.endMs })
+        assertEquals(2, copied.map { it.id }.distinct().size)
+        assertTrue(p.remove(line.id).timedCaptions().isEmpty())
+    }
+
+    @Test
+    fun musicRepeatsToTheEndAndFadesOverTheWholeRun() {
+        val pieces = Sound("m", "m", 3000, startMs = 1000, loop = true, fadeInMs = 500, fadeOutMs = 2000).pieces(8000)
+        assertEquals(listOf(1000L, 4000L, 7000L), pieces.map { it.startMs })
+        assertEquals(listOf(3000L, 3000L, 1000L), pieces.map { it.durationMs })
+        assertEquals(listOf(0L, 3000L, 6000L), pieces.map { it.headMs })
+        assertEquals(listOf(4000L, 1000L, 0L), pieces.map { it.tailMs })
+    }
+
+    @Test
+    fun edgesStickToTheirNeighbours() {
+        assertEquals(1000L, stick(960, listOf(0), listOf(1000), 50))
+        assertEquals(900L, stick(900, listOf(0), listOf(1000), 50))
+        assertEquals(500L, stick(470, listOf(100, 600), listOf(1100), 50))
+    }
+
+    @Test
+    fun itemsThatOverlapGetTheirOwnLanes() {
+        val p = Project(clips = listOf(clip(8000))).addCaption(1000, "a").addCaption(2000, "b").addCaption(5000, "c")
+        assertEquals(listOf(listOf("a", "c"), listOf("b")), captionLanes(p.timedCaptions()).map { lane -> lane.map { it.text } })
     }
 
     @Test

@@ -32,6 +32,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -51,13 +52,26 @@ private fun place(context: android.content.Context, project: Project, ms: Long, 
         if (layer.kind == LayerKind.BLUR) {
             Placed(layer.id, null, now.x * width, now.y * height, layer.w * width, layer.h * height, now.scale, 0f, 1f)
         } else {
-            val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs)
+            val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs, layer.animMs)
             // Keyframed layers are drawn once at their largest size and shrunk from there.
             val drawn = if (layer.keys.isEmpty()) layer else layer.copy(scale = layer.keys.maxOf { it.scale })
             val bitmap = TextArt.layer(context, drawn, width, height, pose.reveal, ms - layer.startMs)
             Placed(
                 layer.id, bitmap, (now.x + pose.dx) * width, (now.y + pose.dy) * height, bitmap.width.toFloat(), bitmap.height.toFloat(),
-                pose.scale * now.scale / drawn.scale, now.rotation + pose.rotation, pose.alpha,
+                pose.scale * now.scale / drawn.scale, now.rotation + pose.rotation, pose.alpha * layer.alpha,
+            )
+        }
+    }
+
+/** The caption lines on screen at [ms], placed like the layers so that they can be picked and dragged too. */
+private fun placeCaptions(context: android.content.Context, style: CaptionStyle, lanes: List<List<TimedCap>>, ms: Long, width: Int, height: Int): List<Placed> =
+    lanes.mapIndexedNotNull { lane, lines ->
+        lines.firstOrNull { ms >= it.startMs && ms < it.endMs }?.takeIf { it.text.isNotBlank() }?.let { cap ->
+            val pose = poseAt(style.anim, ms - cap.startMs, cap.endMs - cap.startMs)
+            val bitmap = TextArt.caption(context, cap, style, width, height, ms, pose.reveal)
+            Placed(
+                cap.id, bitmap, (style.x + pose.dx) * width, (style.laneY(lane) + pose.dy) * height,
+                bitmap.width.toFloat(), bitmap.height.toFloat(), pose.scale, pose.rotation, pose.alpha,
             )
         }
     }
@@ -77,7 +91,7 @@ private fun DrawScope.stamp(paint: Paint, p: Placed) {
 }
 
 @Composable
-fun Preview(vm: EditorViewModel, modifier: Modifier = Modifier, onEmpty: () -> Unit) {
+fun Preview(vm: EditorViewModel, modifier: Modifier = Modifier, onEmpty: () -> Unit, onEdit: (Long) -> Unit) {
     val project = vm.project
     BoxWithConstraints(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         val ratio = project.ratio.w.toFloat() / project.ratio.h
@@ -87,7 +101,7 @@ fun Preview(vm: EditorViewModel, modifier: Modifier = Modifier, onEmpty: () -> U
         val h = w / ratio
         val density = LocalDensity.current
         val size = with(density) { Modifier.size(w.toDp(), h.toDp()) }
-        Box(size.clipToBounds()) {
+        Box(size.clipToBounds().testTag("preview")) {
             if (project.clips.isNotEmpty()) {
                 val (bufferW, bufferH) = vm.previewSize
                 // Without a fixed buffer the paused picture jumps out of place when a panel makes the view smaller.
@@ -96,7 +110,7 @@ fun Preview(vm: EditorViewModel, modifier: Modifier = Modifier, onEmpty: () -> U
                     update = { it.holder.setFixedSize(bufferW, bufferH) },
                     modifier = Modifier.fillMaxSize(),
                 )
-                Overlay(vm)
+                Overlay(vm, onEdit)
             } else {
                 Box(
                     Modifier.fillMaxSize().background(Panel).clickable(remember { MutableInteractionSource() }, null, onClick = onEmpty),
@@ -110,13 +124,14 @@ fun Preview(vm: EditorViewModel, modifier: Modifier = Modifier, onEmpty: () -> U
 }
 
 @Composable
-private fun Overlay(vm: EditorViewModel) {
+private fun Overlay(vm: EditorViewModel, onEdit: (Long) -> Unit) {
     val context = LocalContext.current
     val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG) }
     val outline = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = android.graphics.Color.WHITE } }
     val project by rememberUpdatedState(vm.project)
-    val captions = remember(vm.project.clips) { vm.project.timedCaptions() }
-    val lines by rememberUpdatedState(captions)
+    val captions = remember(vm.project.clips) { captionLanes(vm.project.timedCaptions()) }
+    val lanes by rememberUpdatedState(captions)
+    val edit by rememberUpdatedState(onEdit)
 
     Canvas(
         Modifier.fillMaxSize().pointerInput(Unit) {
@@ -124,32 +139,35 @@ private fun Overlay(vm: EditorViewModel) {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val width = size.width
                 val height = size.height
-                // The layer under the finger: the last drawn one wins. A small one gets a finger-sized area.
+                // What is under the finger: the last drawn one wins. A small one gets a finger-sized area.
                 val reach = 24.dp.toPx()
-                val hit = place(context, project, vm.positionMs, width, height).lastOrNull {
+                val shown = place(context, project, vm.positionMs, width, height) + placeCaptions(context, project.captionStyle, lanes, vm.positionMs, width, height)
+                val hit = shown.lastOrNull {
                     val rx = max(it.w * it.scale / 2, reach)
                     val ry = max(it.h * it.scale / 2, reach)
                     hypot((down.position.x - it.cx) / rx, (down.position.y - it.cy) / ry) <= 1.2f
                 }
+                val again = hit != null && vm.selectedId == hit.id
                 if (hit != null) {
                     vm.pause()
                     vm.selectedId = hit.id
                 }
                 val target = vm.selectedId?.let { project.layer(it) }
+                val line = vm.selectedId?.let { id -> lanes.any { lane -> lane.any { it.id == id } } } == true
                 // With a clip picked, a drag or a pinch on the video moves and zooms the picture itself.
-                val picture = if (target == null) vm.clip?.takeIf { it.id == project.clips.getOrNull(project.indexAt(vm.positionMs))?.id } else null
+                val picture = if (target == null && !line) vm.clip?.takeIf { it.id == project.clips.getOrNull(project.indexAt(vm.positionMs))?.id } else null
                 var moved = 0f
                 var changed = false
                 while (true) {
                     val event = awaitPointerEvent()
                     if (event.changes.none { it.pressed }) break
-                    if (target == null && picture == null) continue
+                    if (target == null && picture == null && !line) continue
                     val pan = event.calculatePan()
                     val zoom = event.calculateZoom()
                     val turn = event.calculateRotation()
                     moved += pan.getDistance()
                     val two = event.changes.count { it.pressed } > 1
-                    if (target != null && hit == null && !two) continue
+                    if ((target != null || line) && hit == null && !two) continue
                     if (moved > viewConfiguration.touchSlop || two) {
                         changed = true
                         if (target != null) {
@@ -166,6 +184,18 @@ private fun Overlay(vm: EditorViewModel) {
                                     }
                                 }
                             }
+                        } else if (line) {
+                            // All lines share one place and size, so dragging one moves them all.
+                            vm.live { p ->
+                                val s = p.captionStyle
+                                p.copy(
+                                    captionStyle = s.copy(
+                                        x = (s.x + pan.x / width).coerceIn(0.05f, 0.95f),
+                                        y = (s.y + pan.y / height).coerceIn(0.08f, 0.94f),
+                                        size = (s.size * zoom).coerceIn(0.6f, 2.2f),
+                                    ),
+                                )
+                            }
                         } else if (picture != null) {
                             vm.live { p ->
                                 p.update(picture.id) {
@@ -181,8 +211,12 @@ private fun Overlay(vm: EditorViewModel) {
                     event.changes.forEach { if (it.positionChange() != androidx.compose.ui.geometry.Offset.Zero) it.consume() }
                 }
                 if (changed) vm.commit()
-                else if (hit == null && moved < viewConfiguration.touchSlop) {
-                    if (vm.selectedId != null && project.layer(vm.selectedId) != null) vm.selectedId = null else vm.togglePlay()
+                else if (moved < viewConfiguration.touchSlop) {
+                    // A second tap on a title or a caption opens its text.
+                    if (hit != null) {
+                        if (again) edit(hit.id)
+                    } else if (target != null || line) vm.selectedId = null
+                    else vm.togglePlay()
                 }
             }
         },
@@ -192,7 +226,8 @@ private fun Overlay(vm: EditorViewModel) {
         val height = size.height.toInt()
         if (width < 2 || height < 2) return@Canvas
         val current = vm.project
-        place(context, current, ms, width, height).forEach { p ->
+        val shown = place(context, current, ms, width, height) + placeCaptions(context, current.captionStyle, lanes, ms, width, height)
+        shown.forEach { p ->
             stamp(paint, p)
             if (p.id == vm.selectedId) {
                 drawIntoCanvas { canvas ->
@@ -207,13 +242,6 @@ private fun Overlay(vm: EditorViewModel) {
                     native.restore()
                 }
             }
-        }
-        val cap = lines.firstOrNull { ms >= it.startMs && ms < it.endMs }
-        if (cap != null) {
-            val style = current.captionStyle
-            val pose = poseAt(style.anim, ms - cap.startMs, cap.endMs - cap.startMs)
-            val bitmap = TextArt.caption(context, cap, style, width, height, ms, pose.reveal)
-            stamp(paint, Placed(-1, bitmap, (0.5f + pose.dx) * width, (style.y + pose.dy) * height, bitmap.width.toFloat(), bitmap.height.toFloat(), pose.scale, pose.rotation, pose.alpha))
         }
     }
 }

@@ -26,8 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.sp
 fun EditorScreen(vm: EditorViewModel) {
     val context = LocalContext.current
     var tool by remember { mutableStateOf<Tool?>(null) }
-    var caption by remember { mutableStateOf<TimedCap?>(null) }
     var exportDialog by remember { mutableStateOf(false) }
 
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.addMedia(it) }
@@ -60,9 +59,57 @@ fun EditorScreen(vm: EditorViewModel) {
     val replacement = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::replaceClip) }
     fun addClips() = media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
 
+    /** Opens the editor that belongs to an item: tapping a picked title or caption again does this. */
+    fun edit(id: Long) {
+        vm.pause()
+        vm.selectedId = id
+        val layer = vm.layer
+        tool = when {
+            layer?.kind == LayerKind.BLUR -> Tool.COVER
+            layer != null -> Tool.TEXT
+            vm.caption != null -> Tool.CAPTION_TEXT
+            else -> tool
+        }
+    }
+    fun tap(id: Long) {
+        when {
+            vm.selectedId != id -> vm.selectedId = id
+            vm.caption != null || vm.layer?.kind == LayerKind.TEXT || vm.layer?.kind == LayerKind.BLUR -> edit(id)
+            else -> vm.selectedId = null
+        }
+    }
+    fun close() {
+        // A caption left empty is a caption taken away.
+        if (tool == Tool.CAPTION_TEXT && vm.caption?.text?.isBlank() == true) vm.removeSelected()
+        tool = null
+        vm.commit()
+    }
+
+    // A panel for one kind of item does not stay when another kind is picked.
+    LaunchedEffect(vm.selectedId) {
+        tool = when (tool) {
+            Tool.FADE -> tool.takeIf { vm.sound != null }
+            Tool.TEXT -> tool.takeIf { vm.layer != null }
+            Tool.CAPTION_TEXT -> tool.takeIf { vm.caption != null }
+            else -> tool
+        }
+    }
+    // What is being changed has to be in the picture, or a slider seems to do nothing.
+    LaunchedEffect(vm.selectedId, tool) {
+        if (tool == null) return@LaunchedEffect
+        val id = vm.selectedId ?: return@LaunchedEffect
+        if (vm.sound != null) return@LaunchedEffect
+        val span = vm.project.span(id) ?: return@LaunchedEffect
+        if (vm.positionMs < span.from || vm.positionMs >= span.to) vm.seek(span.from + minOf(600L, (span.to - span.from) / 2))
+    }
+
     val actions = PanelActions(
-        close = { tool = null; vm.commit() },
-        open = { tool = it },
+        close = ::close,
+        open = { next ->
+            // The tools of a clip keep working on the same one while the playhead runs on.
+            if (vm.selectedId == null && next in CLIP_TOOLS) vm.selectedId = vm.current?.id
+            tool = next
+        },
         pickMusic = { music.launch(arrayOf("audio/*")) },
         pickSound = { sound.launch(arrayOf("audio/*")) },
         record = {
@@ -73,7 +120,7 @@ fun EditorScreen(vm: EditorViewModel) {
             }
         },
         captions = vm::autoCaptions,
-        editCaption = { caption = it },
+        editCaption = { edit(it.id) },
     )
 
     BackHandler {
@@ -96,7 +143,7 @@ fun EditorScreen(vm: EditorViewModel) {
             BigButton(label("Xuất", "Export"), { exportDialog = true }, enabled = vm.project.clips.isNotEmpty())
         }
 
-        Preview(vm, Modifier.fillMaxWidth().weight(1f), ::addClips)
+        Preview(vm, Modifier.fillMaxWidth().weight(1f), ::addClips, onEdit = ::edit)
 
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TimeText(vm, Modifier.weight(1f))
@@ -108,22 +155,20 @@ fun EditorScreen(vm: EditorViewModel) {
         }
 
         Timeline(
-            vm, Modifier.fillMaxWidth().height(if (tool == null) 232.dp else 100.dp),
+            vm, Modifier.fillMaxWidth().height(if (tool == null) 232.dp else 128.dp),
             onAdd = ::addClips,
             onTransition = { id -> vm.selectedId = id; tool = Tool.TRANSITION },
-            onCaption = { vm.seek(it.startMs); caption = it },
+            onTap = ::tap,
         )
 
         val open = tool
         if (open != null) ToolPanel(vm, open, actions)
         else Toolbar(
-            vm, open = { tool = it },
+            vm, open = actions.open,
             addPicture = { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             replace = { replacement.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
         )
     }
-
-    caption?.let { cap -> CaptionDialog(vm, cap) { caption = null } }
 
     if (exportDialog) ExportDialog(vm) { exportDialog = false }
 
@@ -161,6 +206,9 @@ private fun TimeText(vm: EditorViewModel, modifier: Modifier) {
     Text("${timeLabel(vm.positionMs)} / ${timeLabel(vm.project.durationMs)}", color = Muted, fontSize = 12.sp, modifier = modifier.padding(start = 10.dp))
 }
 
+/** The panels that change one clip of the main track. */
+private val CLIP_TOOLS = setOf(Tool.FILTER, Tool.ADJUST, Tool.FX, Tool.MOTION, Tool.TRANSITION, Tool.FRAME, Tool.CUTOUT)
+
 internal fun shortSideLabel(side: Int) = when (side) {
     1440 -> "2K"
     2160 -> "4K"
@@ -172,13 +220,15 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
     val clip = vm.clip
     val layer = vm.layer
     val sound = vm.sound
+    val caption = vm.caption
+    val soundFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::replaceSound) }
     Row(Modifier.fillMaxWidth().background(Panel).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)) {
-        if (clip != null || layer != null || sound != null) {
+        if (clip != null || layer != null || sound != null || caption != null) {
             ToolButton(R.drawable.ic_back, label("Trở lại", "Back"), { vm.selectedId = null })
         }
         when {
             clip != null -> {
-                ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), { vm.edit { it.split(vm.positionMs) } })
+                ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
                 ToolButton(R.drawable.ic_cutout, label("Xoá nền", "Remove BG"), { open(Tool.CUTOUT) }, active = clip.cutout != Cutout.NONE)
                 ToolButton(R.drawable.ic_speed, label("Tốc độ", "Speed"), { open(Tool.SPEED) }, enabled = !clip.image)
                 ToolButton(R.drawable.ic_volume, label("Âm lượng", "Volume"), { open(Tool.VOLUME) }, enabled = clip.hasAudio)
@@ -202,8 +252,17 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_right, label("Sang phải", "Move right"), { vm.edit { it.move(clip.id, 1) } })
                 ToolButton(R.drawable.ic_delete, label("Xoá", "Delete"), { vm.edit { it.remove(clip.id) } })
             }
+            caption != null -> {
+                ToolButton(R.drawable.ic_text, label("Sửa chữ", "Edit text"), { open(Tool.CAPTION_TEXT) })
+                ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
+                ToolButton(R.drawable.ic_caption, label("Kiểu chữ", "Style"), { open(Tool.CAPTION_STYLE) })
+                ToolButton(R.drawable.ic_voice, label("Đọc chữ", "Read aloud"), { open(Tool.VOICE) })
+                ToolButton(R.drawable.ic_duplicate, label("Nhân bản", "Copy"), vm::duplicateSelected)
+                ToolButton(R.drawable.ic_delete, label("Xoá", "Delete"), vm::removeSelected)
+            }
             layer != null -> {
                 ToolButton(R.drawable.ic_text, label("Chỉnh sửa", "Edit"), { open(if (layer.kind == LayerKind.BLUR) Tool.COVER else Tool.TEXT) })
+                ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
                 ToolButton(R.drawable.ic_keyframe, label("Khung chính", "Keyframe"), vm::toggleKey, active = layer.keyNear(vm.positionMs) != null)
                 ToolButton(R.drawable.ic_ratio, label("Cả video", "Whole video"), {
                     vm.edit { p -> p.updateLayer(layer.id) { it.copy(startMs = 0, durationMs = p.durationMs.coerceAtLeast(200)) } }
@@ -219,11 +278,16 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_delete, label("Xoá", "Delete"), { vm.edit { it.remove(layer.id) } })
             }
             sound != null -> {
+                ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
                 ToolButton(R.drawable.ic_volume, label("Âm lượng", "Volume"), { open(Tool.VOLUME) })
-                ToolButton(R.drawable.ic_speed, label("Tốc độ", "Speed"), { open(Tool.SPEED) }, enabled = !sound.loop)
-                ToolButton(R.drawable.ic_fade, label("Mờ dần", "Fade"), { open(Tool.FADE) }, enabled = !sound.loop)
-                ToolButton(R.drawable.ic_duplicate, label("Nhân bản", "Copy"), { vm.edit { it.duplicate(sound.id) } }, enabled = !sound.loop)
-                ToolButton(R.drawable.ic_delete, label("Xoá", "Delete"), { vm.edit { it.remove(sound.id) } })
+                ToolButton(R.drawable.ic_speed, label("Tốc độ", "Speed"), { open(Tool.SPEED) })
+                ToolButton(R.drawable.ic_fade, label("Mờ dần", "Fade"), { open(Tool.FADE) })
+                ToolButton(R.drawable.ic_redo, label("Lặp lại", "Loop"), {
+                    vm.edit { p -> p.updateSound(sound.id) { it.copy(loop = !it.loop, untilMs = 0) } }
+                }, active = sound.loop)
+                ToolButton(R.drawable.ic_replace, label("Đổi tệp", "Replace"), { soundFile.launch(arrayOf("audio/*")) })
+                ToolButton(R.drawable.ic_duplicate, label("Nhân bản", "Copy"), vm::duplicateSelected)
+                ToolButton(R.drawable.ic_delete, label("Xoá", "Delete"), vm::removeSelected)
             }
             else -> {
                 val any = vm.project.clips.isNotEmpty()
@@ -246,28 +310,6 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
             }
         }
     }
-}
-
-@Composable
-private fun CaptionDialog(vm: EditorViewModel, cap: TimedCap, onDone: () -> Unit) {
-    var text by remember(cap) { mutableStateOf(cap.text) }
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text(label("Sửa phụ đề", "Edit caption"), fontSize = 17.sp) },
-        text = { TextField(text, { text = it }, maxLines = 4) },
-        confirmButton = {
-            TextAction(label("Lưu", "Save"), {
-                if (text != cap.text) vm.edit { if (text.isBlank()) it.removeCaption(cap.clipId, cap.index) else it.editCaption(cap.clipId, cap.index, text.trim()) }
-                onDone()
-            })
-        },
-        dismissButton = {
-            Row {
-                TextAction(label("Xoá dòng", "Delete"), { vm.edit { it.removeCaption(cap.clipId, cap.index) }; onDone() }, Danger)
-                TextAction(label("Huỷ", "Cancel"), onDone, Muted)
-            }
-        },
-    )
 }
 
 @Composable

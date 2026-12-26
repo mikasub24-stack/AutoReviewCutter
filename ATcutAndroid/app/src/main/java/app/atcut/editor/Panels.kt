@@ -9,6 +9,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.horizontalScroll
@@ -57,7 +61,7 @@ import kotlin.math.roundToInt
 
 /* The tool panels that take the place of the bottom toolbar. */
 
-enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE, CUTOUT }
+enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE, CUTOUT, CAPTION_TEXT }
 
 /** What a panel may ask the screen to do (things that need a system dialog). */
 class PanelActions(
@@ -139,6 +143,7 @@ fun ToolPanel(vm: EditorViewModel, tool: Tool, actions: PanelActions) {
             Tool.COVER -> CoverPanel(vm, actions)
             Tool.VOICE_ALL -> VoiceAllPanel(vm, actions)
             Tool.TRANSLATE -> TranslatePanel(vm, actions)
+            Tool.CAPTION_TEXT -> CaptionTextPanel(vm, actions)
         }
     }
 }
@@ -221,10 +226,16 @@ private fun VolumePanel(vm: EditorViewModel, actions: PanelActions) {
 private fun FadePanel(vm: EditorViewModel, actions: PanelActions) {
     val sound = vm.sound ?: return NeedClip(name("Mờ dần", "Fade"), actions)
     PanelHeader(name("Mờ dần", "Fade"), actions.close)
-    ChipRow {
-        Chip(name("Nhỏ dần vào (1 giây)", "Fade in (1 s)"), sound.fadeIn) { vm.edit { p -> p.updateSound(sound.id) { it.copy(fadeIn = !it.fadeIn) } } }
-        Chip(name("Nhỏ dần ra (1 giây)", "Fade out (1 s)"), sound.fadeOut) { vm.edit { p -> p.updateSound(sound.id) { it.copy(fadeOut = !it.fadeOut) } } }
-    }
+    fun seconds(v: Float) = (v * 10).roundToInt() * 100L
+    val shown = { v: Float -> "%.1fs".format(java.util.Locale.ROOT, v) }
+    SliderRow(
+        name("Nhỏ dần vào", "Fade in"), sound.fadeInMs / 1000f, 0f..5f,
+        onChange = { v -> vm.live { p -> p.updateSound(sound.id) { it.copy(fadeInMs = seconds(v)) } } }, onDone = vm::commit, format = shown,
+    )
+    SliderRow(
+        name("Nhỏ dần ra", "Fade out"), sound.fadeOutMs / 1000f, 0f..5f,
+        onChange = { v -> vm.live { p -> p.updateSound(sound.id) { it.copy(fadeOutMs = seconds(v)) } } }, onDone = vm::commit, format = shown,
+    )
 }
 
 @Composable
@@ -267,26 +278,49 @@ private fun AdjustPanel(vm: EditorViewModel, actions: PanelActions) {
     SliderRow(name(knob.vi, knob.en), knob.get(clip.adjust), knob.min..1f, onChange = { v -> vm.liveClip { it.copy(adjust = knob.set(it.adjust, v)) } }, onDone = vm::commit)
 }
 
+/** Plays one stretch of the video, for the things a still picture cannot show. */
+@Composable
+private fun Watch(vm: EditorViewModel, clip: Clip, before: Long, length: Long) {
+    TextAction(name("▶ Xem thử", "▶ Watch"), {
+        val i = vm.project.clips.indexOfFirst { it.id == clip.id }
+        if (i >= 0) {
+            val start = vm.project.startOf(i)
+            vm.playRange((start - before).coerceAtLeast(0), start + length)
+        }
+    })
+}
+
+private val times = { v: Float -> "%.1fx".format(java.util.Locale.ROOT, v) }
+
 @Composable
 private fun FxPanel(vm: EditorViewModel, actions: PanelActions) {
     val clip = vm.current ?: return NeedClip(name("Hiệu ứng", "Effects"), actions)
     PanelHeader(name("Hiệu ứng", "Effects"), actions.close) {
-        ApplyAll { vm.setClip(all = true) { it.copy(fx = clip.fx, fxStrength = clip.fxStrength) } }
+        if (clip.fx != Fx.NONE) Watch(vm, clip, 0, minOf(3000L, clip.durationMs))
+        ApplyAll { vm.setClip(all = true) { it.copy(fx = clip.fx, fxStrength = clip.fxStrength, fxSpeed = clip.fxSpeed) } }
     }
-    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.height(150.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.height(if (clip.fx == Fx.NONE) 180.dp else 96.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(Fx.entries) { f -> Chip(name(f.vi, f.en), clip.fx == f) { vm.setClip { it.copy(fx = f) } } }
     }
     if (clip.fx != Fx.NONE) {
         SliderRow(name("Cường độ", "Strength"), clip.fxStrength, 0.1f..1f, onChange = { v -> vm.liveClip { it.copy(fxStrength = v) } }, onDone = vm::commit)
+        SliderRow(name("Tốc độ", "Speed"), clip.fxSpeed, 0.2f..3f, onChange = { v -> vm.liveClip { it.copy(fxSpeed = v) } }, onDone = vm::commit, format = times)
     }
 }
 
 @Composable
 private fun MotionPanel(vm: EditorViewModel, actions: PanelActions) {
     val clip = vm.current ?: return NeedClip(name("Chuyển động", "Animation"), actions)
-    PanelHeader(name("Chuyển động", "Animation"), actions.close) { ApplyAll { vm.setClip(all = true) { it.copy(motion = clip.motion) } } }
-    LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.heightIn(max = 170.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PanelHeader(name("Chuyển động", "Animation"), actions.close) {
+        if (clip.motion != Motion.NONE) Watch(vm, clip, 0, clip.durationMs)
+        ApplyAll { vm.setClip(all = true) { it.copy(motion = clip.motion, motionStrength = clip.motionStrength, motionSpeed = clip.motionSpeed) } }
+    }
+    LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.height(if (clip.motion == Motion.NONE) 180.dp else 96.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(Motion.entries) { m -> Chip(name(m.vi, m.en), clip.motion == m) { vm.setClip { it.copy(motion = m) } } }
+    }
+    if (clip.motion != Motion.NONE) {
+        SliderRow(name("Cường độ", "Strength"), clip.motionStrength, 0.2f..2.5f, onChange = { v -> vm.liveClip { it.copy(motionStrength = v) } }, onDone = vm::commit, format = times)
+        SliderRow(name("Tốc độ", "Speed"), clip.motionSpeed, 0.3f..3f, onChange = { v -> vm.liveClip { it.copy(motionSpeed = v) } }, onDone = vm::commit, format = times)
     }
 }
 
@@ -295,11 +329,19 @@ private fun TransitionPanel(vm: EditorViewModel, actions: PanelActions) {
     // The transition belongs to the clip that comes in, so the first clip can only use the ones that need no clip before.
     val clip = vm.current ?: return NeedClip(name("Chuyển cảnh", "Transition"), actions)
     val first = vm.project.clips.firstOrNull()?.id == clip.id
-    PanelHeader(name("Chuyển cảnh vào đoạn này", "Transition into this clip"), actions.close) {
-        ApplyAll { vm.edit { p -> p.copy(clips = p.clips.mapIndexed { i, c -> if (i == 0) c else c.copy(transition = clip.transition) }) } }
+    PanelHeader(name("Chuyển cảnh", "Transition"), actions.close) {
+        if (clip.transition != Transition.NONE) Watch(vm, clip, 700, clip.transitionMs + 500)
+        ApplyAll { vm.edit { p -> p.copy(clips = p.clips.mapIndexed { i, c -> if (i == 0) c else c.copy(transition = clip.transition, transitionMs = clip.transitionMs) }) } }
     }
-    LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.heightIn(max = 180.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.height(if (clip.transition == Transition.NONE) 180.dp else 140.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(Transition.entries.filter { !first || !it.usesPrevious }) { t -> Chip(name(t.vi, t.en), clip.transition == t) { vm.setClip { it.copy(transition = t) } } }
+    }
+    if (clip.transition != Transition.NONE) {
+        SliderRow(
+            name("Thời lượng", "Length"), clip.transitionMs / 1000f, 0.2f..2f,
+            onChange = { v -> vm.liveClip { it.copy(transitionMs = (v * 10).roundToInt() * 100L) } }, onDone = vm::commit,
+            format = { "%.1fs".format(java.util.Locale.ROOT, it) },
+        )
     }
 }
 
@@ -358,8 +400,8 @@ private fun TextPanel(vm: EditorViewModel, actions: PanelActions) {
     var tab by remember { mutableIntStateOf(0) }
     PanelHeader(name(if (layer.kind == LayerKind.TEXT) "Chữ" else "Lớp phủ", if (layer.kind == LayerKind.TEXT) "Text" else "Overlay"), actions.close)
     fun style(change: (TextStyle) -> TextStyle) = vm.setLayer { it.copy(style = change(it.style)) }
-    val tabs = if (layer.kind == LayerKind.TEXT) listOf(name("Kiểu", "Style"), name("Phông", "Font"), name("Hiệu ứng chữ", "Animation"), name("Cỡ", "Size"))
-    else listOf(name("Hiệu ứng", "Animation"), name("Cỡ", "Size"))
+    val tabs = if (layer.kind == LayerKind.TEXT) listOf(name("Kiểu", "Style"), name("Phông", "Font"), name("Hiệu ứng chữ", "Animation"), name("Cỡ và chỗ", "Size"))
+    else listOf(name("Hiệu ứng", "Animation"), name("Cỡ và chỗ", "Size"))
     if (layer.kind == LayerKind.TEXT) {
         InputField(layer.text, name("Nhập chữ", "Type here"), { text -> vm.liveLayer { it.copy(text = text) } })
     }
@@ -375,12 +417,29 @@ private fun TextPanel(vm: EditorViewModel, actions: PanelActions) {
                 Colors(name("Nền", "Box"), BOX_COLORS, layer.style.box) { c -> style { it.copy(box = c) } }
             }
             name("Phông", "Font") -> FontRow(layer.style.font) { id -> style { it.copy(font = id) } }
-            name("Hiệu ứng chữ", "Animation"), name("Hiệu ứng", "Animation") -> ChipRow {
-                Anim.entries.filter { layer.kind == LayerKind.TEXT || it != Anim.TYPE }.forEach { a -> Chip(name(a.vi, a.en), layer.anim == a) { vm.setLayer { it.copy(anim = a) } } }
+            name("Hiệu ứng chữ", "Animation"), name("Hiệu ứng", "Animation") -> {
+                ChipRow {
+                    Anim.entries.filter { layer.kind == LayerKind.TEXT || it != Anim.TYPE }.forEach { a -> Chip(name(a.vi, a.en), layer.anim == a) { vm.setLayer { it.copy(anim = a) } } }
+                }
+                if (layer.anim != Anim.NONE) {
+                    SliderRow(
+                        name("Thời gian", "Time"), layer.animMs / 1000f, 0.1f..2f,
+                        onChange = { v -> vm.liveLayer { it.copy(animMs = (v * 100).roundToInt() * 10L) } }, onDone = vm::commit,
+                        format = { "%.1fs".format(java.util.Locale.ROOT, it) },
+                    )
+                    TextAction(name("▶ Xem thử", "▶ Watch"), { vm.playRange(layer.startMs, layer.startMs + minOf(layer.durationMs, layer.animMs * 4)) })
+                }
             }
             else -> {
                 val now = layer.at(vm.positionMs)
                 SliderRow(name("Cỡ", "Size"), now.scale, 0.2f..4f, onChange = { v -> vm.liveLayerPose { it.copy(scale = v) } }, onDone = vm::commit)
+                SliderRow(name("Ngang", "Sideways"), now.x, 0f..1f, onChange = { v -> vm.liveLayerPose { it.copy(x = v) } }, onDone = vm::commit)
+                SliderRow(name("Dọc", "Up and down"), now.y, 0f..1f, onChange = { v -> vm.liveLayerPose { it.copy(y = v) } }, onDone = vm::commit)
+                SliderRow(name("Độ đậm", "Opacity"), layer.alpha, 0.05f..1f, onChange = { v -> vm.liveLayer { it.copy(alpha = v) } }, onDone = vm::commit)
+                if (layer.kind == LayerKind.TEXT) {
+                    SliderRow(name("Viền chữ", "Outline"), layer.style.strokeWidth, 0f..0.3f, onChange = { v -> vm.liveLayer { it.copy(style = it.style.copy(strokeWidth = v)) } }, onDone = vm::commit)
+                    ChipRow { Chip(name("Bóng chữ", "Shadow"), layer.style.shadow) { style { it.copy(shadow = !it.shadow) } } }
+                }
                 SliderRow(name("Xoay", "Rotate"), now.rotation, -180f..180f, onChange = { v -> vm.liveLayerPose { it.copy(rotation = v) } }, onDone = vm::commit, format = { "${it.roundToInt()}°" })
                 SliderRow(
                     name("Thời lượng", "Length"), layer.durationMs / 1000f, 0.5f..30f,
@@ -542,6 +601,8 @@ private fun CoverPanel(vm: EditorViewModel, actions: PanelActions) {
     }
     SliderRow(name("Rộng", "Width"), layer.w, 0.05f..1f, onChange = { v -> vm.liveLayer { it.copy(w = v) } }, onDone = vm::commit)
     SliderRow(name("Cao", "Height"), layer.h, 0.02f..0.6f, onChange = { v -> vm.liveLayer { it.copy(h = v) } }, onDone = vm::commit)
+    SliderRow(name("Ngang", "Sideways"), layer.x, 0f..1f, onChange = { v -> vm.liveLayer { it.copy(x = v) } }, onDone = vm::commit)
+    SliderRow(name("Dọc", "Up and down"), layer.y, 0f..1f, onChange = { v -> vm.liveLayer { it.copy(y = v) } }, onDone = vm::commit)
     Text(name("Kéo khung trắng trên video tới đúng chỗ cần che.", "Drag the white frame on the video onto what you want to hide."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 }
 
@@ -567,7 +628,7 @@ private fun CaptionsPanel(vm: EditorViewModel, actions: PanelActions) {
         }
     } else {
         LazyColumn(Modifier.height(150.dp)) {
-            items(lines, key = { "${it.clipId}-${it.index}" }) { cap ->
+            items(lines, key = { it.id }) { cap ->
                 Row(Modifier.fillMaxWidth().clickable { vm.seek(cap.startMs); actions.editCaption(cap) }.padding(horizontal = 16.dp, vertical = 9.dp)) {
                     Text(timeLabel(cap.startMs), color = Mint, fontSize = 12.sp, modifier = Modifier.width(62.dp))
                     Text(cap.text, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -582,6 +643,18 @@ private fun CaptionsPanel(vm: EditorViewModel, actions: PanelActions) {
             TextAction(name("Xoá hết", "Delete all"), { vm.edit { p -> p.updateAll { it.copy(captions = emptyList()) } } }, Danger)
         }
     }
+}
+
+@Composable
+private fun CaptionTextPanel(vm: EditorViewModel, actions: PanelActions) {
+    val cap = vm.caption ?: return run { PanelHeader(name("Sửa phụ đề", "Edit caption"), actions.close) }
+    val focus = remember { FocusRequester() }
+    PanelHeader(name("Sửa phụ đề", "Edit caption"), actions.close) {
+        TextAction(name("Kiểu chữ", "Style"), { actions.open(Tool.CAPTION_STYLE) })
+        TextAction(name("Xoá dòng", "Delete line"), { vm.removeSelected() }, Danger)
+    }
+    InputField(cap.text, name("Nhập phụ đề", "Caption text"), { vm.liveCaption(it) }, Modifier.focusRequester(focus).testTag("caption-text"))
+    LaunchedEffect(cap.id) { focus.requestFocus() }
 }
 
 @Composable
@@ -603,6 +676,7 @@ private fun CaptionStylePanel(vm: EditorViewModel, actions: PanelActions) {
             2 -> {
                 SliderRow(name("Cỡ chữ", "Size"), cs.size, 0.6f..2.2f, onChange = { v -> live { it.copy(size = v) } }, onDone = vm::commit)
                 SliderRow(name("Cao / thấp", "Height"), cs.y, 0.08f..0.94f, onChange = { v -> live { it.copy(y = v) } }, onDone = vm::commit)
+                SliderRow(name("Trái / phải", "Sideways"), cs.x, 0.05f..0.95f, onChange = { v -> live { it.copy(x = v) } }, onDone = vm::commit)
                 SliderRow(name("Viền chữ", "Outline"), cs.style.strokeWidth, 0f..0.3f, onChange = { v -> live { it.copy(style = it.style.copy(strokeWidth = v)) } }, onDone = vm::commit)
             }
             else -> {
@@ -629,13 +703,14 @@ private fun voicePicker(vm: EditorViewModel): Voice? {
 @Composable
 private fun VoicePanel(vm: EditorViewModel, actions: PanelActions) {
     val from = vm.layer?.takeIf { it.kind == LayerKind.TEXT }
-    var text by remember(from?.id) { mutableStateOf(from?.text.orEmpty()) }
+    val line = vm.caption
+    var text by remember(from?.id, line?.id) { mutableStateOf(from?.text ?: line?.text.orEmpty()) }
     PanelHeader(name("Giọng đọc", "Text to speech"), actions.close)
     InputField(text, name("Nhập lời cần đọc", "Type what to say"), { text = it })
     val voice = voicePicker(vm)
     BigButton(
         name("Đọc và đặt vào dòng thời gian", "Speak and add to timeline"),
-        { voice?.let { vm.speak(text, it, from?.startMs ?: vm.positionMs) } },
+        { voice?.let { vm.speak(text, it, from?.startMs ?: line?.startMs ?: vm.positionMs) } },
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
         enabled = text.isNotBlank() && voice != null,
     )

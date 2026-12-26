@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -123,7 +124,7 @@ fun SliderRow(
             onValueChange = onChange,
             onValueChangeFinished = onDone,
             valueRange = range,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).testTag("slider-$text"),
             colors = SliderDefaults.colors(thumbColor = Mint, activeTrackColor = Mint, inactiveTrackColor = Raised),
         )
         Text(format(value), color = Color.White, fontSize = 12.sp, modifier = Modifier.width(48.dp), textAlign = TextAlign.End)

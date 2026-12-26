@@ -10,6 +10,13 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -100,7 +107,7 @@ class ExportTest {
             ),
             sounds = listOf(
                 Sound(Uri.fromFile(music).toString(), "bg", length, loop = true, volume = 0.4f),
-                Sound(Uri.fromFile(music).toString(), "fx", length, startMs = 1500, outMs = minOf(1500L, length), speed = 1.5f, fadeIn = true, fadeOut = true),
+                Sound(Uri.fromFile(music).toString(), "fx", length, startMs = 1500, outMs = minOf(1500L, length), speed = 1.5f, fadeInMs = 500, fadeOutMs = 500),
             ),
         )
         project = project.addCaption(200, "phụ đề thử nghiệm chạy chữ")
@@ -140,7 +147,7 @@ class ExportTest {
             "turned" to one(a.copy(mirror = true, rotation = 90)),
             "titles" to one(a).copy(layers = listOf(Layer(LayerKind.TEXT, 0, 1500, "ATCut", anim = Anim.POP))).addCaption(100, "xin chao"),
             "music" to one(a, b).copy(sounds = listOf(Sound(tune, "bg", length, loop = true, volume = 0.4f))),
-            "sound" to one(a, b).copy(sounds = listOf(Sound(tune, "fx", length, startMs = 800, outMs = minOf(1500L, length), speed = 1.5f, fadeIn = true, fadeOut = true))),
+            "sound" to one(a, b).copy(sounds = listOf(Sound(tune, "fx", length, startMs = 800, outMs = minOf(1500L, length), speed = 1.5f, fadeInMs = 500, fadeOutMs = 500))),
         )
         val report = StringBuilder("a=${a.durationMs}ms audio=${a.hasAudio} b=${b.durationMs}ms audio=${b.hasAudio} music=${length}ms")
         var failures = 0
@@ -340,10 +347,8 @@ class ScreenTest {
     @Test
     fun editsAndPlaysOnScreen() {
         val vm = ViewModelProvider(rule.activity)[EditorViewModel::class.java]
-        shot("1-home")
         rule.onNodeWithText("Templates").performClick()
         rule.onNodeWithText("Travel").assertExists()
-        shot("8-templates")
         rule.onNodeWithText("Projects").performClick()
         val a = asset("a.mp4")
         val b = asset("b.mp4")
@@ -380,7 +385,6 @@ class ScreenTest {
         rule.onNodeWithText("Captions").performScrollTo().performClick()
         back()
         rule.onNodeWithText("Stickers").performScrollTo().performClick()
-        shot("3-stickers")
         back()
         rule.onNodeWithText("Hide").performScrollTo().performClick()
         rule.waitUntil(10_000) { vm.project.layers.any { it.kind == LayerKind.BLUR } }
@@ -396,7 +400,6 @@ class ScreenTest {
         rule.onNodeWithText("New background").assertExists()
         rule.onNodeWithText("Color").performClick()
         Thread.sleep(6000)
-        shot("7-remove-bg")
         rule.runOnUiThread {
             assertEquals(null, vm.message)
             vm.setClip { it.copy(cutout = Cutout.NONE) }
@@ -409,10 +412,8 @@ class ScreenTest {
         rule.waitUntil(20_000) { vm.projects.isNotEmpty() }
         rule.runOnUiThread { vm.settingsOpen = true }
         rule.onNodeWithText("App language").assertExists()
-        shot("5-settings")
         rule.runOnUiThread { Prefs.setLanguage("zh") }
         rule.onNodeWithText("应用语言").assertExists()
-        shot("6-settings-zh")
         rule.runOnUiThread {
             Prefs.setLanguage("auto")
             vm.settingsOpen = false
@@ -422,5 +423,273 @@ class ScreenTest {
     private fun back() {
         rule.waitForIdle()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+    }
+}
+
+/** Fingers on the real screen: what the timeline and the sliders do when they are touched. */
+@RunWith(AndroidJUnit4::class)
+class TouchTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private val vm get() = ViewModelProvider(rule.activity)[EditorViewModel::class.java]
+
+    private fun ui(block: EditorViewModel.() -> Unit) {
+        val model = vm
+        rule.runOnUiThread { model.block() }
+        rule.waitForIdle()
+    }
+
+    private fun screen(): Bitmap {
+        // The test drives the screen's clock: without this the picture shows the screen before the last change.
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1000)
+        Thread.sleep(2500)
+        return instrumentation.uiAutomation.takeScreenshot()!!.copy(Bitmap.Config.ARGB_8888, false)
+    }
+
+    private fun shot(name: String) {
+        val full = screen()
+        val small = Bitmap.createScaledBitmap(full, 270, full.height * 270 / full.width, true)
+        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File) ?: File(app.filesDir, "shots")
+        dir.mkdirs()
+        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 28, it) }
+    }
+
+    /** A grid of points of the video as it is on the screen right now. */
+    private fun sample(): IntArray {
+        val full = screen()
+        val node = rule.onNodeWithTag("preview").fetchSemanticsNode()
+        val window = IntArray(2)
+        rule.runOnUiThread { rule.activity.window.decorView.getLocationOnScreen(window) }
+        val at = node.positionInWindow
+        return IntArray(19 * 19) { n ->
+            val x = window[0] + at.x + node.size.width * (n % 19 + 1) / 20f
+            val y = window[1] + at.y + node.size.height * (n / 19 + 1) / 20f
+            full.getPixel(x.toInt(), y.toInt())
+        }
+    }
+
+    private fun IntArray.colourful() = map { c -> maxOf(Color.red(c), Color.green(c), Color.blue(c)) - minOf(Color.red(c), Color.green(c), Color.blue(c)) }.average()
+    private fun IntArray.light() = map { (Color.red(it) + Color.green(it) + Color.blue(it)) / 3 }.average()
+    private fun IntArray.differs(other: IntArray) =
+        indices.map { abs(Color.red(this[it]) - Color.red(other[it])) + abs(Color.green(this[it]) - Color.green(other[it])) + abs(Color.blue(this[it]) - Color.blue(other[it])) }.average()
+
+    /** Puts a finger on [tag] and slides it sideways; with [hold] it rests there first. */
+    private fun drag(tag: String, by: Float, hold: Boolean = false) {
+        rule.onNodeWithTag(tag).performTouchInput {
+            down(center)
+            if (hold) advanceEventTime(900)
+            repeat(12) {
+                advanceEventTime(16)
+                moveBy(Offset(by.dp.toPx() / 12, 0f))
+            }
+            advanceEventTime(16)
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    private fun tool(name: String) {
+        rule.onNodeWithText(name).performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun back() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+    }
+
+    private fun near(want: Long, got: Long, what: String) = assertTrue("$what: wanted about $want, got $got", abs(want - got) <= 200)
+
+    @Test
+    fun fingersEditTheTimeline() {
+        val a = Uri.fromFile(asset("a.mp4"))
+        val b = Uri.fromFile(asset("b.mp4"))
+        val music = Uri.fromFile(asset("music.m4a"))
+        ui {
+            newProject()
+            addMedia(listOf(a, b, Uri.fromFile(picture())))
+        }
+        rule.waitUntil(30_000) { vm.project.clips.size == 3 }
+        rule.waitForIdle()
+        val first = vm.project.clips[0].id
+
+        // A tap picks, and the ends can then be pulled.
+        rule.onNodeWithTag("clip0").performClick()
+        rule.waitForIdle()
+        assertEquals(first, vm.selectedId)
+        shot("1-picked")
+        drag("clip0-end", -56f)
+        near(2000, vm.project.clips[0].durationMs, "right end of a clip")
+        // (a finger near the edge of the screen scrolls the timeline, so ends are brought to the middle first)
+        ui { seek(1500) }
+        drag("clip0-end", 56f)
+        near(3000, vm.project.clips[0].durationMs, "right end pulled back out")
+        drag("clip0-start", 56f)
+        near(1000, vm.project.clips[0].startMs, "left end of a clip")
+        ui { undo() }
+        assertEquals(0L, vm.project.clips[0].startMs)
+
+        // Cut in two at the playhead.
+        ui {
+            selectedId = first
+            seek(1500)
+        }
+        tool("Split")
+        assertEquals(4, vm.project.clips.size)
+        ui {
+            undo()
+            selectedId = null
+            seek(0)
+        }
+
+        // Holding a clip turns the track into squares, and it can be carried elsewhere.
+        rule.onNodeWithTag("clip0").performTouchInput {
+            down(center)
+            advanceEventTime(900)
+            moveBy(Offset(30.dp.toPx(), 0f))
+        }
+        shot("5-reorder")
+        rule.onNodeWithTag("clip0").performTouchInput {
+            advanceEventTime(16)
+            moveBy(Offset(75.dp.toPx(), 0f))
+            advanceEventTime(16)
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(first, vm.project.clips.last().id)
+        ui {
+            undo()
+            selectedId = null
+            seek(0)
+        }
+
+        // Titles: move by holding, then pull an end.
+        ui {
+            addText("Chữ thử")
+            selectedId = null
+        }
+        drag("layer0", 56f, hold = true)
+        near(1000, vm.project.layers[0].startMs, "moved title")
+        ui { seek(2000) }
+        drag("layer0-end", -56f)
+        near(2000, vm.project.layers[0].durationMs, "shortened title")
+
+        // A sound that was added: move, trim, fade, volume.
+        ui {
+            selectedId = null
+            seek(0)
+            addAudio(music, loop = false)
+        }
+        rule.waitUntil(15_000) { vm.project.sounds.size == 1 }
+        rule.waitForIdle()
+        drag("sound0", 56f)
+        near(1000, vm.project.sounds[0].startMs, "moved sound")
+        drag("sound0-end", -28f)
+        near(1500, vm.project.sounds[0].durationMs, "trimmed sound")
+        tool("Fade")
+        rule.onNodeWithTag("slider-Fade in").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        assertTrue("fade slider: ${vm.project.sounds[0].fadeInMs}", vm.project.sounds[0].fadeInMs > 3000)
+        back()
+        tool("Volume")
+        rule.onNodeWithTag("slider-Volume").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        assertTrue("volume slider: ${vm.project.sounds[0].volume}", vm.project.sounds[0].volume > 2f)
+        back()
+
+        // Captions: tap, tap again, type in the bar at the bottom.
+        ui {
+            selectedId = null
+            seek(0)
+            edit { it.addCaption(0, "phu de") }
+        }
+        drag("caption0", 56f, hold = true)
+        near(1000, vm.project.timedCaptions()[0].startMs, "moved caption")
+        ui { seek(1500) }
+        drag("caption0-end", 56f)
+        near(3000, vm.project.timedCaptions()[0].let { it.endMs - it.startMs }, "longer caption")
+        rule.onNodeWithTag("caption0").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("caption-text").performTextReplacement("Xin chao ban")
+        rule.waitForIdle()
+        assertEquals("Xin chao ban", vm.project.timedCaptions()[0].text)
+        shot("6-caption")
+        back()
+        ui {
+            assertEquals(null, message)
+            close()
+        }
+    }
+
+    @Test
+    fun slidersChangeThePausedPicture() {
+        val a = Uri.fromFile(asset("a.mp4"))
+        ui {
+            newProject()
+            addMedia(listOf(a))
+        }
+        rule.waitUntil(30_000) { vm.project.clips.size == 1 }
+        ui { seek(1500) }
+        Thread.sleep(3000)
+        val plain = sample()
+        assertTrue("the video is not on the screen: ${plain.colourful()}", plain.colourful() > 90)
+
+        ui { selectedId = project.clips[0].id }
+        tool("Filters")
+        tool("Mono")
+        val mono = sample()
+        assertTrue("the filter did not show: ${plain.colourful()} then ${mono.colourful()}", mono.colourful() < 30)
+        shot("8-filter")
+        rule.onNodeWithTag("slider-Strength").performTouchInput { swipeLeft() }
+        val weak = sample()
+        assertTrue("filter strength did nothing: ${weak.colourful()}", weak.colourful() > 90)
+        back()
+
+        tool("Adjust")
+        val before = sample()
+        rule.onNodeWithTag("slider-Brightness").performTouchInput { swipeLeft() }
+        val dark = sample()
+        assertTrue("brightness did nothing: ${before.light()} then ${dark.light()}", dark.light() < before.light() - 30)
+        back()
+        ui {
+            undo()
+        }
+
+        ui { setClip { it.copy(fx = Fx.NEGATIVE) } }
+        tool("Effects")
+        val negative = sample()
+        rule.onNodeWithTag("slider-Strength").performTouchInput { swipeLeft() }
+        val faint = sample()
+        assertTrue("effect strength did nothing: ${negative.differs(faint)}", negative.differs(faint) > 40)
+        back()
+        ui { setClip { it.copy(fx = Fx.NONE) } }
+
+        tool("Zoom, crop")
+        val whole = sample()
+        rule.onNodeWithTag("slider-Zoom").performTouchInput { swipeRight() }
+        val close = sample()
+        assertTrue("zoom did nothing: ${whole.differs(close)}", whole.differs(close) > 30)
+        back()
+
+        // A title: its own sliders move it on the picture.
+        ui {
+            selectedId = null
+            seek(1500)
+            addText("ATCUT ATCUT")
+            setLayer { it.copy(startMs = 0, scale = 2f) }
+        }
+        tool("Edit")
+        tool("Size")
+        val middle = sample()
+        rule.onNodeWithTag("slider-Up and down").performTouchInput { swipeLeft() }
+        val top = sample()
+        assertTrue("moving the title did nothing: ${middle.differs(top)}", middle.differs(top) > 2)
+        back()
+        ui {
+            assertEquals(null, message)
+            close()
+        }
     }
 }

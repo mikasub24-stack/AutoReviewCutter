@@ -2,6 +2,7 @@ package app.atcut.editor
 
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 import kotlin.math.sin
@@ -68,6 +69,9 @@ enum class Ratio(val w: Int, val h: Int, val label: String) {
 
 const val MIN_CLIP_MS = 100L
 const val TRANSITION_MS = 500L
+const val ANIM_MS = 450L
+/** The shortest a title, caption or sound can be dragged to. */
+const val MIN_ITEM_MS = 200L
 const val IMAGE_DEFAULT_MS = 3000L
 const val IMAGE_MAX_MS = 60_000L
 
@@ -86,8 +90,11 @@ data class Adjust(
 
 data class Word(val startMs: Long, val endMs: Long, val text: String)
 
-/** A caption line, in the time of the source file, so it follows its clip through trims, splits and moves. */
-data class Cap(val startMs: Long, val endMs: Long, val text: String, val words: List<Word> = emptyList())
+/**
+ * A caption line, in the time of the source file, so it follows its clip through trims, splits and moves.
+ * A [free] one was stretched or moved by hand: it keeps its length even past the end of its clip.
+ */
+data class Cap(val startMs: Long, val endMs: Long, val text: String, val words: List<Word> = emptyList(), val free: Boolean = false, val id: Long = nextId())
 
 /** How much of each side of the source picture is cut away, as fractions. */
 data class Edges(val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f) {
@@ -131,6 +138,11 @@ data class Clip(
     /** The colour of the screen being removed, and how freely colours close to it go too. */
     val keyColor: Int = 0xFF00FF00.toInt(),
     val keyLevel: Float = 0.5f,
+    /** How fast the effect moves, how strong and how fast the animation is, and how long the way in takes. */
+    val fxSpeed: Float = 1f,
+    val motionStrength: Float = 1f,
+    val motionSpeed: Float = 1f,
+    val transitionMs: Long = TRANSITION_MS,
     val id: Long = nextId(),
 ) {
     val placed: Boolean get() = zoom != 1f || panX != 0f || panY != 0f
@@ -178,6 +190,9 @@ data class Layer(
     val h: Float = 0.1f,
     val cover: Cover = Cover.BLUR,
     val keys: List<Key> = emptyList(),
+    val alpha: Float = 1f,
+    /** How long the way in (and out) of the animation takes. */
+    val animMs: Long = ANIM_MS,
 ) {
     val endMs: Long get() = startMs + durationMs
 
@@ -216,7 +231,10 @@ data class Layer(
     }
 }
 
-/** A sound on the timeline. A looping one is background music: it starts at zero and repeats to the end. */
+/**
+ * A sound on the timeline. A looping one is background music: from [startMs] it repeats up to [untilMs],
+ * or to the end of the video when that is 0.
+ */
 data class Sound(
     val uri: String,
     val name: String,
@@ -226,13 +244,36 @@ data class Sound(
     val outMs: Long = sourceMs,
     val speed: Float = 1f,
     val volume: Float = 1f,
-    val fadeIn: Boolean = false,
-    val fadeOut: Boolean = false,
+    val fadeInMs: Long = 0,
+    val fadeOutMs: Long = 0,
     val loop: Boolean = false,
     val id: Long = nextId(),
+    val untilMs: Long = 0,
+    /** For one piece of a repeated sound: how much of the whole run comes before and after it, so fades span the run. */
+    val headMs: Long = 0,
+    val tailMs: Long = 0,
 ) {
     val durationMs: Long get() = ((outMs - inMs) / speed.toDouble()).roundToLong().coerceAtLeast(1)
     val endMs: Long get() = startMs + durationMs
+
+    /** Where it stops on a video [total] ms long. */
+    fun endOn(total: Long): Long = if (!loop) endMs else if (untilMs > 0) min(untilMs, total) else total
+
+    /** The plain pieces that are played: a looping sound is repeated, and nothing goes past the end of the video. */
+    fun pieces(total: Long): List<Sound> {
+        val end = min(endOn(total), total)
+        val out = mutableListOf<Sound>()
+        var at = startMs
+        while (at < end && out.size < 500) {
+            val length = min(end - at, durationMs)
+            val stop = if (length == durationMs) outMs else inMs + (length * speed.toDouble()).toLong()
+            if (stop - inMs < 20) break
+            out += copy(startMs = at, outMs = stop, loop = false, untilMs = 0, headMs = at - startMs, tailMs = (end - at - length).coerceAtLeast(0))
+            at += length
+            if (!loop) break
+        }
+        return out
+    }
 }
 
 data class CaptionStyle(
@@ -242,10 +283,14 @@ data class CaptionStyle(
     val karaoke: Boolean = true,
     val highlight: Int = 0xFFFFE14D.toInt(),
     val anim: Anim = Anim.NONE,
-)
+    val x: Float = 0.5f,
+) {
+    /** Lines on screen at the same time are stacked upwards. */
+    fun laneY(lane: Int): Float = y - lane * 0.085f * size
+}
 
 /** A caption placed on the timeline. */
-data class TimedCap(val clipId: Long, val index: Int, val startMs: Long, val endMs: Long, val text: String, val words: List<Word>)
+data class TimedCap(val clipId: Long, val index: Int, val startMs: Long, val endMs: Long, val text: String, val words: List<Word>, val id: Long = 0)
 
 data class Project(
     val clips: List<Clip> = emptyList(),
@@ -288,15 +333,24 @@ data class Project(
         val c = clips[i]
         val at = c.startMs + ((ms - startOf(i)) * c.speed.toDouble()).roundToLong()
         if (at - c.startMs < MIN_CLIP_MS || c.endMs - at < MIN_CLIP_MS) return this
-        val left = c.copy(endMs = at)
-        val right = c.copy(startMs = at, transition = Transition.NONE, id = nextId())
+        val first = c.lines(c.startMs, at)
+        val taken = first.mapTo(HashSet()) { it.id }
+        val left = c.copy(endMs = at, captions = first)
+        val right = c.copy(
+            startMs = at, transition = Transition.NONE, id = nextId(),
+            captions = c.lines(at, c.endMs).map { if (it.id in taken) it.copy(id = nextId()) else it },
+        )
         return copy(clips = clips.take(i) + left + right + clips.drop(i + 1))
     }
 
     /** Replaces one clip by several; the first keeps its id and way in. */
     private fun pieces(i: Int, parts: List<Clip>): Project {
         val c = clips[i]
-        val list = parts.mapIndexed { n, part -> if (n == 0) part.copy(id = c.id, transition = c.transition) else part.copy(id = nextId(), transition = Transition.NONE) }
+        val taken = HashSet<Long>()
+        val list = parts.mapIndexed { n, part ->
+            val lines = c.lines(part.startMs, part.endMs).map { if (taken.add(it.id)) it else it.copy(id = nextId()) }
+            if (n == 0) part.copy(id = c.id, transition = c.transition, captions = lines) else part.copy(id = nextId(), transition = Transition.NONE, captions = lines)
+        }
         return copy(clips = clips.take(i) + list + clips.drop(i + 1))
     }
 
@@ -352,13 +406,21 @@ data class Project(
         clips = clips.filterNot { it.id == id },
         layers = layers.filterNot { it.id == id },
         sounds = sounds.filterNot { it.id == id },
-    )
+    ).removeCaption(id)
 
     fun duplicate(id: Long): Project {
         val i = clips.indexOfFirst { it.id == id }
-        if (i >= 0) return copy(clips = clips.take(i + 1) + clips[i].copy(id = nextId()) + clips.drop(i + 1))
+        if (i >= 0) return copy(clips = clips.take(i + 1) + clips[i].copy(id = nextId(), captions = clips[i].captions.map { it.copy(id = nextId()) }) + clips.drop(i + 1))
         layer(id)?.let { return copy(layers = layers + it.copy(id = nextId(), startMs = it.startMs + 200, y = (it.y + 0.06f).coerceAtMost(0.95f))) }
-        sound(id)?.let { return copy(sounds = sounds + it.copy(id = nextId(), startMs = it.endMs, loop = false)) }
+        sound(id)?.let { return copy(sounds = sounds + it.copy(id = nextId(), startMs = if (it.loop) 0 else it.endMs, loop = false, untilMs = 0)) }
+        timedCaption(id)?.let { line ->
+            val copyId = nextId()
+            val both = copy(clips = clips.map { c ->
+                val n = c.captions.indexOfFirst { it.id == id }
+                if (n < 0) c else c.copy(captions = c.captions.toMutableList().apply { add(n + 1, c.captions[n].copy(id = copyId)) })
+            })
+            return both.placeCaption(copyId, line.endMs, line.endMs + (line.endMs - line.startMs))
+        }
         return this
     }
 
@@ -371,22 +433,49 @@ data class Project(
 
     fun timedCaptions(): List<TimedCap> {
         val out = mutableListOf<TimedCap>()
+        val total = durationMs
         var at = 0L
         for (c in clips) {
             fun place(src: Long) = at + ((src.coerceIn(c.startMs, c.endMs) - c.startMs) / c.speed.toDouble()).roundToLong()
             c.captions.forEachIndexed { n, cap ->
                 if (cap.endMs > c.startMs && cap.startMs < c.endMs) {
                     val from = place(cap.startMs)
-                    val to = place(cap.endMs)
+                    val to = if (cap.free) min(total, at + ((cap.endMs - c.startMs) / c.speed.toDouble()).roundToLong()) else place(cap.endMs)
                     if (to - from >= 50) {
                         val words = cap.words.filter { it.endMs > c.startMs && it.startMs < c.endMs }.map { Word(place(it.startMs), place(it.endMs), it.text) }
-                        out += TimedCap(c.id, n, from, to, cap.text, words)
+                        out += TimedCap(c.id, n, from, to, cap.text, words, cap.id)
                     }
                 }
             }
             at += c.durationMs
         }
-        return out
+        return out.sortedBy { it.startMs }
+    }
+
+    fun timedCaption(id: Long?): TimedCap? = if (id == null) null else timedCaptions().firstOrNull { it.id == id }
+
+    fun updateCaption(id: Long, change: (Cap) -> Cap): Project =
+        copy(clips = clips.map { c -> if (c.captions.none { it.id == id }) c else c.copy(captions = c.captions.map { if (it.id == id) change(it) else it }) })
+
+    fun removeCaption(id: Long): Project =
+        copy(clips = clips.map { c -> if (c.captions.none { it.id == id }) c else c.copy(captions = c.captions.filterNot { it.id == id }) })
+
+    /** Puts a caption where the finger left it, at timeline times [from] to [to]; from then on it keeps that length. */
+    fun placeCaption(id: Long, from: Long, to: Long): Project {
+        val line = timedCaption(id) ?: return this
+        val cap = clips.firstNotNullOfOrNull { c -> c.captions.firstOrNull { it.id == id } } ?: return this
+        val start = from.coerceIn(0, (durationMs - MIN_CLIP_MS).coerceAtLeast(0))
+        val end = to.coerceIn(start + MIN_CLIP_MS, max(durationMs, start + MIN_CLIP_MS))
+        val i = indexAt(start)
+        if (i < 0) return this
+        val c = clips[i]
+        val at = startOf(i)
+        fun source(t: Long) = c.startMs + ((t - at) * c.speed.toDouble()).roundToLong()
+        // Word times only survive a move; a new length spreads the words evenly again.
+        val moved = abs((end - start) - (line.endMs - line.startMs)) <= 2
+        val words = if (moved) line.words.map { Word(source(it.startMs - line.startMs + start), source(it.endMs - line.startMs + start), it.text) } else emptyList()
+        val next = Cap(source(start), source(end), cap.text, words, free = true, id = id)
+        return removeCaption(id).update(c.id) { it.copy(captions = (it.captions + next).sortedBy { l -> l.startMs }) }
     }
 
     /** Replaces all captions by [lines], whose times are timeline times (what speech recognition returns). */
@@ -424,6 +513,198 @@ data class Project(
         return update(c.id) { it.copy(captions = (it.captions + Cap(src, end, text)).sortedBy { cap -> cap.startMs }) }
     }
 }
+
+/** The caption lines that belong to the part [from, to) of this clip's source; a hand-placed one goes where it starts. */
+private fun Clip.lines(from: Long, to: Long): List<Cap> =
+    captions.filter { if (it.free) maxOf(it.startMs, startMs) in from until to else it.endMs > from && it.startMs < to }
+
+// ----- touching the timeline: the same three moves for every kind of item
+
+/** Where an item stands on the timeline. */
+data class Span(val from: Long, val to: Long)
+
+fun Project.span(id: Long): Span? {
+    val i = clips.indexOfFirst { it.id == id }
+    if (i >= 0) return Span(startOf(i), startOf(i) + clips[i].durationMs)
+    layer(id)?.let { return Span(it.startMs, it.endMs) }
+    sound(id)?.let { return Span(it.startMs, maxOf(it.endOn(durationMs), it.startMs + 1)) }
+    return timedCaption(id)?.let { Span(it.startMs, it.endMs) }
+}
+
+/**
+ * The project with one item changed by a finger that travelled [delta] ms: [edge] -1 pulls its start,
+ * 1 its end, 0 moves the whole item. Always worked out from where the item stood when the finger went down.
+ */
+fun Project.dragged(id: Long, edge: Int, delta: Long): Project {
+    val total = durationMs
+    val i = clips.indexOfFirst { it.id == id }
+    if (i >= 0) {
+        val c = clips[i]
+        val source = (delta * c.speed.toDouble()).roundToLong()
+        return when {
+            edge == 0 -> reordered(id, delta)
+            // A photo has no time of its own: either end only changes how long it stays.
+            c.image -> {
+                val length = c.endMs - if (edge < 0) delta else -delta
+                update(id) { it.copy(startMs = 0, endMs = length.coerceIn(300, IMAGE_MAX_MS)) }
+            }
+            edge < 0 -> trim(id, (c.startMs + source).coerceAtMost(c.endMs - MIN_CLIP_MS), c.endMs)
+            else -> trim(id, c.startMs, c.endMs + source)
+        }
+    }
+    layer(id)?.let { l ->
+        return updateLayer(id) {
+            when {
+                edge < 0 -> {
+                    val shift = delta.coerceIn(-l.startMs, maxOf(-l.startMs, l.durationMs - MIN_ITEM_MS))
+                    // Keyframes stay at their moment of the video.
+                    l.copy(startMs = l.startMs + shift, durationMs = l.durationMs - shift, keys = l.keys.map { k -> k.copy(t = (k.t - shift).coerceAtLeast(0)) })
+                }
+                edge > 0 -> l.copy(durationMs = (l.durationMs + delta).coerceAtLeast(MIN_ITEM_MS))
+                else -> l.copy(startMs = (l.startMs + delta).coerceIn(0, maxOf(0, total - MIN_ITEM_MS)))
+            }
+        }
+    }
+    sound(id)?.let { s ->
+        return updateSound(id) {
+            if (s.loop) {
+                val end = s.endOn(total)
+                when {
+                    edge < 0 -> s.copy(startMs = (s.startMs + delta).coerceIn(0, maxOf(0, end - MIN_ITEM_MS)))
+                    edge > 0 -> {
+                        val until = (end + delta).coerceIn(minOf(total, s.startMs + MIN_ITEM_MS), total)
+                        s.copy(untilMs = if (until >= total) 0 else until)
+                    }
+                    else -> {
+                        val start = (s.startMs + delta).coerceIn(0, maxOf(0, total - MIN_ITEM_MS))
+                        s.copy(startMs = start, untilMs = if (s.untilMs == 0L) 0 else s.untilMs + (start - s.startMs))
+                    }
+                }
+            } else {
+                val speed = s.speed.toDouble()
+                when {
+                    edge < 0 -> {
+                        // Cannot go before the start of its file or of the video, nor eat the whole sound.
+                        val lowest = maxOf(-s.inMs, -(s.startMs * speed).roundToLong())
+                        val src = (delta * speed).roundToLong().coerceIn(lowest, maxOf(lowest, s.outMs - s.inMs - MIN_ITEM_MS))
+                        s.copy(inMs = s.inMs + src, startMs = (s.startMs + (src / speed).roundToLong()).coerceAtLeast(0))
+                    }
+                    edge > 0 -> s.copy(outMs = (s.outMs + (delta * speed).roundToLong()).coerceIn(minOf(s.sourceMs, s.inMs + MIN_ITEM_MS), s.sourceMs))
+                    else -> s.copy(startMs = (s.startMs + delta).coerceIn(0, maxOf(0, total - MIN_ITEM_MS)))
+                }
+            }
+        }
+    }
+    val line = timedCaption(id) ?: return this
+    return when {
+        delta == 0L -> this
+        edge < 0 -> placeCaption(id, (line.startMs + delta).coerceIn(0, maxOf(0, line.endMs - MIN_ITEM_MS)), line.endMs)
+        edge > 0 -> placeCaption(id, line.startMs, (line.endMs + delta).coerceAtLeast(line.startMs + MIN_ITEM_MS))
+        else -> {
+            val start = (line.startMs + delta).coerceIn(0, maxOf(0, total - MIN_ITEM_MS))
+            placeCaption(id, start, start + (line.endMs - line.startMs))
+        }
+    }
+}
+
+/** Moves a clip to the place where its middle now is, [delta] ms from where it was. */
+private fun Project.reordered(id: Long, delta: Long): Project {
+    val i = clips.indexOfFirst { it.id == id }
+    val c = clips[i]
+    val middle = startOf(i) + c.durationMs / 2 + delta
+    var at = 0L
+    var place = 0
+    for (other in clips) {
+        if (other.id == id) continue
+        if (at + other.durationMs / 2 < middle) place++
+        at += other.durationMs
+    }
+    if (place == i) return this
+    val list = clips.filterNot { it.id == id }.toMutableList()
+    list.add(place, c)
+    return copy(clips = list)
+}
+
+/** Every time an edge can stick to: the ends of the video and of all other items. */
+fun Project.snapPoints(except: Long): List<Long> {
+    val out = mutableListOf(0L, durationMs)
+    var at = 0L
+    clips.forEach { if (it.id != except) { out += at; out += at + it.durationMs }; at += it.durationMs }
+    layers.filter { it.id != except }.forEach { out += it.startMs; out += it.endMs }
+    sounds.filter { it.id != except }.forEach { out += it.startMs; out += it.endOn(durationMs) }
+    timedCaptions().filter { it.id != except }.forEach { out += it.startMs; out += it.endMs }
+    return out
+}
+
+/** [delta] adjusted so that one of the [edges] lands exactly on a point, when it comes within [reach]. */
+fun stick(delta: Long, edges: List<Long>, points: List<Long>, reach: Long): Long {
+    var best: Long? = null
+    for (edge in edges) {
+        for (point in points) {
+            val gap = point - (edge + delta)
+            if (abs(gap) <= reach && (best == null || abs(gap) < abs(best))) best = gap
+        }
+    }
+    return delta + (best ?: 0L)
+}
+
+/** Cuts a title, sticker, sound or caption in two at [ms]. Unchanged when [ms] is not well inside it. */
+fun Project.splitItem(id: Long, ms: Long): Project {
+    fun inside(from: Long, to: Long) = ms - from >= MIN_CLIP_MS && to - ms >= MIN_CLIP_MS
+    layer(id)?.let { l ->
+        if (!inside(l.startMs, l.endMs)) return this
+        val cut = ms - l.startMs
+        val whole = if (l.keys.isEmpty()) l else l.withKey(ms)
+        val pose = l.at(ms)
+        val left = whole.copy(durationMs = cut, keys = whole.keys.filter { it.t <= cut })
+        val right = whole.copy(
+            id = nextId(), startMs = ms, durationMs = l.durationMs - cut,
+            x = pose.x, y = pose.y, scale = pose.scale, rotation = pose.rotation,
+            keys = whole.keys.filter { it.t >= cut }.map { it.copy(t = it.t - cut) },
+        )
+        return copy(layers = layers.flatMap { if (it.id == id) listOf(left, right) else listOf(it) })
+    }
+    sound(id)?.let { s ->
+        val end = s.endOn(durationMs)
+        if (!inside(s.startMs, end)) return this
+        // A repeated sound is first written out as the pieces it is made of.
+        val parts = if (!s.loop) listOf(s) else s.pieces(durationMs).let { made ->
+            made.mapIndexed { n, p ->
+                p.copy(
+                    id = if (n == 0) p.id else nextId(), headMs = 0, tailMs = 0,
+                    fadeInMs = if (n == 0) s.fadeInMs else 0, fadeOutMs = if (n == made.lastIndex) s.fadeOutMs else 0,
+                )
+            }
+        }
+        val cut = parts.flatMap { p ->
+            if (!inside(p.startMs, p.endMs)) listOf(p) else {
+                val src = p.inMs + ((ms - p.startMs) * p.speed.toDouble()).roundToLong()
+                listOf(p.copy(outMs = src, fadeOutMs = 0), p.copy(id = nextId(), inMs = src, startMs = ms, fadeInMs = 0))
+            }
+        }
+        return copy(sounds = sounds.flatMap { if (it.id == id) cut else listOf(it) })
+    }
+    val line = timedCaption(id) ?: return this
+    if (!inside(line.startMs, line.endMs)) return this
+    val copyId = nextId()
+    val both = copy(clips = clips.map { c ->
+        val n = c.captions.indexOfFirst { it.id == id }
+        if (n < 0) c else c.copy(captions = c.captions.toMutableList().apply { add(n + 1, c.captions[n].copy(id = copyId)) })
+    })
+    return both.placeCaption(id, line.startMs, ms).placeCaption(copyId, ms, line.endMs)
+}
+
+/** Items that overlap in time go one above the other. */
+fun <T> lanes(items: List<T>, from: (T) -> Long, to: (T) -> Long): List<List<T>> {
+    val lanes = mutableListOf<MutableList<T>>()
+    for (item in items.sortedBy(from)) {
+        val lane = lanes.firstOrNull { to(it.last()) <= from(item) }
+        if (lane != null) lane += item else lanes += mutableListOf(item)
+    }
+    return lanes
+}
+
+fun captionLanes(captions: List<TimedCap>): List<List<TimedCap>> = lanes(captions, { it.startMs }, { it.endMs })
 
 /** Ready-made speed changes. */
 enum class Curve(val vi: String, val en: String, val speeds: FloatArray) {
@@ -489,8 +770,8 @@ fun activeWord(cap: TimedCap, ms: Long): Int {
 /** How an animated layer looks [t] ms after it appears. Offsets are fractions of the frame. */
 data class Pose(val alpha: Float = 1f, val scale: Float = 1f, val dx: Float = 0f, val dy: Float = 0f, val rotation: Float = 0f, val reveal: Float = 1f)
 
-fun poseAt(anim: Anim, t: Long, duration: Long): Pose {
-    val span = min(450L, duration / 2).coerceAtLeast(1)
+fun poseAt(anim: Anim, t: Long, duration: Long, way: Long = ANIM_MS): Pose {
+    val span = min(way, duration / 2).coerceAtLeast(1)
     val inP = (t.toFloat() / span).coerceIn(0f, 1f)
     val outP = ((duration - t).toFloat() / span).coerceIn(0f, 1f)
     val eased = 1f - (1f - inP) * (1f - inP)
@@ -503,7 +784,7 @@ fun poseAt(anim: Anim, t: Long, duration: Long): Pose {
         Anim.SLIDE_LEFT -> Pose(alpha = min(inP * 2, 1f), dx = -0.9f * (1 - eased))
         Anim.ZOOM -> Pose(alpha = min(inP, outP), scale = 0.2f + 0.8f * eased)
         Anim.BOUNCE -> Pose(dy = -0.18f * (1 - inP) - 0.025f * abs(sin(s * 6f)))
-        Anim.TYPE -> Pose(reveal = (t.toFloat() / min(1500L, duration * 2 / 3).coerceAtLeast(1)).coerceIn(0f, 1f))
+        Anim.TYPE -> Pose(reveal = (t.toFloat() / min(way * 10 / 3, duration * 2 / 3).coerceAtLeast(1)).coerceIn(0f, 1f))
         Anim.SHAKE -> Pose(dx = 0.008f * sin(s * 47f), dy = 0.006f * sin(s * 39f))
         Anim.SWING -> Pose(rotation = 8f * sin(s * 4f))
     }

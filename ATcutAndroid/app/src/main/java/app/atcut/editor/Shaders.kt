@@ -291,15 +291,9 @@ private abstract class QuadProgram(useHdr: Boolean, fragment: String) : BaseGlSh
     }
 }
 
-/** Visual effect, sharpen / vignette / grain and the shader transitions of one clip. */
+/** Visual effect, sharpen / vignette / grain and the shader transitions of one clip, all read as they are now. */
 @OptIn(UnstableApi::class)
-class FxEffect(
-    private val fx: Fx,
-    private val strength: Float,
-    private val adjust: Adjust,
-    private val into: Transition,
-    private val startUs: Long,
-) : GlEffect {
+class FxEffect(private val clip: () -> Clip, private val startUs: Long) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, FX_FRAGMENT) {
         private var width = 1
         private var height = 1
@@ -311,22 +305,23 @@ class FxEffect(
         }
 
         override fun bind(presentationTimeUs: Long) {
+            val c = clip()
             val t = localTime(presentationTimeUs, startUs).coerceAtLeast(0)
-            val trans = when (into) {
+            val trans = when (c.transition) {
                 Transition.BLUR -> 1
                 Transition.GLITCH -> 2
                 Transition.PIXEL -> 3
                 Transition.CIRCLE -> 4
                 else -> 0
             }
-            program.setIntUniform("uFx", fx.ordinal)
+            program.setIntUniform("uFx", c.fx.ordinal)
             program.setIntUniform("uTrans", trans)
-            program.setFloatUniform("uStrength", strength)
-            program.setFloatUniform("uTime", t / 1_000_000f)
-            program.setFloatUniform("uProgress", (t / (TRANSITION_MS * 1000f)).coerceIn(0f, 1f))
-            program.setFloatUniform("uSharpen", adjust.sharpen)
-            program.setFloatUniform("uVignette", adjust.vignette)
-            program.setFloatUniform("uGrain", adjust.grain)
+            program.setFloatUniform("uStrength", c.fxStrength)
+            program.setFloatUniform("uTime", t / 1_000_000f * c.fxSpeed)
+            program.setFloatUniform("uProgress", (t / (c.transitionMs.coerceAtLeast(1) * 1000f)).coerceIn(0f, 1f))
+            program.setFloatUniform("uSharpen", c.adjust.sharpen)
+            program.setFloatUniform("uVignette", c.adjust.vignette)
+            program.setFloatUniform("uGrain", c.adjust.grain)
             program.setFloatsUniform("uSize", floatArrayOf(width.toFloat(), height.toFloat()))
         }
     }
@@ -334,45 +329,39 @@ class FxEffect(
 
 /**
  * Puts the picture into the output frame: fitted (or filling it), then zoomed and moved by hand, over black,
- * white or a blurred copy. [panX] and [panY] are fractions of the frame, right and down positive.
+ * white or a blurred copy. The pan of a clip is a fraction of the frame, right and down positive.
  */
 @OptIn(UnstableApi::class)
 class CanvasEffect(
     private val width: Int,
     private val height: Int,
-    private val background: Canvas,
-    private val zoom: Float = 1f,
-    private val panX: Float = 0f,
-    private val panY: Float = 0f,
+    private val clip: () -> Clip,
+    private val canvas: () -> Canvas,
 ) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, CANVAS_FRAGMENT) {
-        private val fit = floatArrayOf(1f, 1f)
-        private val cover = floatArrayOf(1f, 1f)
+        private var source = 1f
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
-            val source = inputWidth.toFloat() / inputHeight
-            val target = width.toFloat() / height
-            if (source > target) {
-                fit[0] = 1f; fit[1] = target / source
-                cover[0] = target / source; cover[1] = 1f
-            } else {
-                fit[0] = source / target; fit[1] = 1f
-                cover[0] = 1f; cover[1] = source / target
-            }
-            if (background == Canvas.FILL) {
-                val grow = 1f / min(fit[0], fit[1])
-                fit[0] *= grow; fit[1] *= grow
-            }
-            fit[0] *= zoom; fit[1] *= zoom
+            source = inputWidth.toFloat() / inputHeight
             return Size(width, height)
         }
 
         override fun bind(presentationTimeUs: Long) {
+            val c = clip()
+            val background = canvas()
+            val target = width.toFloat() / height
+            val wide = source > target
+            val fit = if (wide) floatArrayOf(1f, target / source) else floatArrayOf(source / target, 1f)
+            val cover = if (wide) floatArrayOf(target / source, 1f) else floatArrayOf(1f, source / target)
+            var grow = c.zoom
+            if (background == Canvas.FILL) grow /= min(fit[0], fit[1])
+            fit[0] *= grow
+            fit[1] *= grow
             program.setIntUniform("uBack", when (background) { Canvas.WHITE -> 1; Canvas.BLUR -> 2; else -> 0 })
             program.setFloatsUniform("uFit", fit)
             program.setFloatsUniform("uCover", cover)
             // Texture coordinates grow upwards.
-            program.setFloatsUniform("uShift", floatArrayOf(panX, -panY))
+            program.setFloatsUniform("uShift", floatArrayOf(c.panX, -c.panY))
         }
     }
 }
@@ -409,7 +398,7 @@ void main() {
 
 /** Hides a rectangle of the video (burnt-in subtitles, a logo) while the cover layer is on screen. */
 @OptIn(UnstableApi::class)
-class BoxEffect(private val layer: Layer, private val startUs: Long) : GlEffect {
+class BoxEffect(private val box: () -> Layer, private val startUs: Long) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, BOX_FRAGMENT) {
         private var width = 1
         private var height = 1
@@ -422,6 +411,7 @@ class BoxEffect(private val layer: Layer, private val startUs: Long) : GlEffect 
 
         override fun bind(presentationTimeUs: Long) {
             val ms = (localTime(presentationTimeUs, startUs) + startUs) / 1000
+            val layer = box()
             val pose = layer.at(ms)
             program.setFloatsUniform("uRect", floatArrayOf(pose.x, 1f - pose.y, layer.w * pose.scale / 2, layer.h * pose.scale / 2))
             program.setIntUniform("uMode", when (layer.cover) { Cover.BLUR -> 0; Cover.MOSAIC -> 1; Cover.SOLID -> 2 })

@@ -42,12 +42,28 @@ import kotlin.math.sin
 
 /* Turns a Project into the Composition used both by the preview and by the export. */
 
+/**
+ * What the preview's effects read while they draw. A slider only has to change [project] and ask for the
+ * picture again, without building the player anew. The export passes none and reads its own fixed project.
+ */
+class Live(@Volatile var project: Project)
+
 /** Time inside the clip. Effects normally receive timeline time; fall back to the raw value if it is already local. */
 internal fun localTime(timeUs: Long, startUs: Long): Long = if (timeUs >= startUs - 100_000) timeUs - startUs else timeUs
 
 @OptIn(UnstableApi::class)
-private class ColorEffect(private val matrix: FloatArray) : RgbMatrix {
-    override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray = matrix
+private class ColorEffect(private val clip: () -> Clip) : RgbMatrix {
+    private var seen: Clip? = null
+    private var matrix = ColorMath.columns(ColorMath.IDENTITY)
+
+    override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray {
+        val c = clip()
+        if (c !== seen) {
+            seen = c
+            matrix = ColorMath.columns(ColorMath.matrix(c.filter, c.filterStrength, c.adjust))
+        }
+        return matrix
+    }
 }
 
 /** Darkens or whitens the first / last moments of a clip. */
@@ -55,21 +71,27 @@ private class ColorEffect(private val matrix: FloatArray) : RgbMatrix {
 private class FadeEffect(
     private val startUs: Long,
     private val durationUs: Long,
-    private val into: Transition,
-    private val outOf: Transition,
+    private val clip: () -> Clip,
+    private val next: () -> Clip?,
 ) : RgbMatrix {
     private fun fades(t: Transition) = t == Transition.FADE_BLACK || t == Transition.FLASH_WHITE
 
     override fun getMatrix(presentationTimeUs: Long, useHdr: Boolean): FloatArray {
         val t = localTime(presentationTimeUs, startUs)
-        val span = min(TRANSITION_MS * 1000, durationUs / 2).coerceAtLeast(1)
+        val here = clip()
+        val after = next()
+        val into = here.transition
+        val outOf = after?.transition ?: Transition.NONE
+        fun span(ms: Long) = min(ms * 1000, durationUs / 2).coerceAtLeast(1)
+        val come = span(here.transitionMs)
+        val leave = span(after?.transitionMs ?: TRANSITION_MS)
         var keep = 1f
         var white = false
-        if (fades(into) && t < span) {
-            keep = (t.toFloat() / span).coerceIn(0f, 1f)
+        if (fades(into) && t < come) {
+            keep = (t.toFloat() / come).coerceIn(0f, 1f)
             white = into == Transition.FLASH_WHITE
-        } else if (fades(outOf) && t > durationUs - span) {
-            keep = ((durationUs - t).toFloat() / span).coerceIn(0f, 1f)
+        } else if (fades(outOf) && t > durationUs - leave) {
+            keep = ((durationUs - t).toFloat() / leave).coerceIn(0f, 1f)
             white = outOf == Transition.FLASH_WHITE
         }
         val add = if (white) 1f - keep else 0f
@@ -80,8 +102,7 @@ private class FadeEffect(
 /** Zoom, pan, shake… and the moving transitions. Coordinates run from -1 to 1. */
 @OptIn(UnstableApi::class)
 private class MotionEffect(
-    private val motion: Motion,
-    private val into: Transition,
+    private val clip: () -> Clip,
     private val startUs: Long,
     private val durationUs: Long,
 ) : MatrixTransformation {
@@ -94,13 +115,14 @@ private class MotionEffect(
 
     override fun getMatrix(presentationTimeUs: Long): Matrix {
         val t = localTime(presentationTimeUs, startUs).coerceIn(0, durationUs)
-        val p = t.toFloat() / durationUs.coerceAtLeast(1)
-        val s = t / 1_000_000f
+        val c = clip()
+        val p = (t.toFloat() / durationUs.coerceAtLeast(1) * c.motionSpeed).coerceIn(0f, 1f)
+        val s = t / 1_000_000f * c.motionSpeed
         var scale = 1f
         var dx = 0f
         var dy = 0f
         var degrees = 0f
-        when (motion) {
+        when (c.motion) {
             Motion.NONE -> {}
             Motion.ZOOM_IN -> scale = 1f + 0.25f * p
             Motion.ZOOM_OUT -> scale = 1.25f - 0.25f * p
@@ -114,10 +136,16 @@ private class MotionEffect(
             Motion.SWING -> { scale = 1.18f; degrees = 4f * sin(s * 3f) }
             Motion.BOUNCE -> { scale = 1.12f; dy = 0.09f * abs(sin(s * 6f)) - 0.045f }
         }
-        val span = min(TRANSITION_MS * 1000, durationUs / 2).coerceAtLeast(1)
+        // Stronger or weaker than it comes.
+        val k = c.motionStrength
+        scale = 1f + (scale - 1f) * k
+        dx *= k
+        dy *= k
+        degrees *= k
+        val span = min(c.transitionMs * 1000, durationUs / 2).coerceAtLeast(1)
         if (t < span) {
             val left = 1f - t.toFloat() / span
-            when (into) {
+            when (c.transition) {
                 Transition.ZOOM -> scale *= 1f + 0.6f * left * left
                 Transition.SLIDE -> dx += 2f * left * left
                 Transition.SLIDE_UP -> dy -= 2f * left * left
@@ -151,8 +179,8 @@ private fun settings(x: Float, y: Float, scale: Float = 1f, rotation: Float = 0f
 
 /** The last picture of the clip before, leaving. */
 @OptIn(UnstableApi::class)
-private class PreviousFrame(private val frame: Bitmap, private val into: Transition, private val startUs: Long) : BitmapOverlay() {
-    private fun progress(timeUs: Long) = (localTime(timeUs, startUs) / (TRANSITION_MS * 1000f)).coerceIn(0f, 1f)
+private class PreviousFrame(private val frame: Bitmap, private val into: Transition, private val startUs: Long, private val clip: () -> Clip) : BitmapOverlay() {
+    private fun progress(timeUs: Long) = (localTime(timeUs, startUs) / (clip().transitionMs.coerceAtLeast(1) * 1000f)).coerceIn(0f, 1f)
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap = if (progress(presentationTimeUs) < 1f) frame else EMPTY
 
@@ -186,14 +214,14 @@ private class LayerOverlay(
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val age = age(presentationTimeUs) ?: return EMPTY
-        return TextArt.layer(context, drawn, width, height, poseAt(layer.anim, age, layer.durationMs).reveal, age)
+        return TextArt.layer(context, drawn, width, height, poseAt(layer.anim, age, layer.durationMs, layer.animMs).reveal, age)
     }
 
     override fun getOverlaySettings(presentationTimeUs: Long): StaticOverlaySettings {
         val age = age(presentationTimeUs) ?: return settings(0f, 0f, alpha = 0f)
-        val pose = poseAt(layer.anim, age, layer.durationMs)
+        val pose = poseAt(layer.anim, age, layer.durationMs, layer.animMs)
         val now = layer.at(layer.startMs + age)
-        return settings((now.x + pose.dx) * 2 - 1, 1 - (now.y + pose.dy) * 2, pose.scale * now.scale / drawn.scale, -(now.rotation + pose.rotation), pose.alpha)
+        return settings((now.x + pose.dx) * 2 - 1, 1 - (now.y + pose.dy) * 2, pose.scale * now.scale / drawn.scale, -(now.rotation + pose.rotation), pose.alpha * layer.alpha)
     }
 }
 
@@ -205,6 +233,7 @@ private class CaptionOverlay(
     private val width: Int,
     private val height: Int,
     private val startUs: Long,
+    private val lane: Int,
 ) : BitmapOverlay() {
     private fun ms(timeUs: Long) = (localTime(timeUs, startUs) + startUs) / 1000
     private fun at(ms: Long) = captions.firstOrNull { ms >= it.startMs && ms < it.endMs }
@@ -219,7 +248,7 @@ private class CaptionOverlay(
         val ms = ms(presentationTimeUs)
         val cap = at(ms) ?: return settings(0f, 0f, alpha = 0f)
         val pose = poseAt(style.anim, ms - cap.startMs, cap.endMs - cap.startMs)
-        return settings(pose.dx * 2, 1 - (style.y + pose.dy) * 2, pose.scale, -pose.rotation, pose.alpha)
+        return settings((style.x + pose.dx) * 2 - 1, 1 - (style.laneY(lane) + pose.dy) * 2, pose.scale, -pose.rotation, pose.alpha)
     }
 }
 
@@ -237,23 +266,26 @@ private fun volumeProcessor(volume: Float): AudioProcessor = ChannelMixingAudioP
     }
 }
 
-/** One second fade at the start and / or the end. */
+/** Loudness rising over the first [fadeInUs] and falling over the last [fadeOutUs]. */
 @OptIn(UnstableApi::class)
-internal class Fade(private val durationUs: Long, private val fadeIn: Boolean, private val fadeOut: Boolean) : GainProcessor.GainProvider {
-    private val span = min(1_000_000L, durationUs / 2).coerceAtLeast(1)
+internal class Fade(durationUs: Long, fadeInUs: Long, fadeOutUs: Long, private val headUs: Long = 0, tailUs: Long = 0) : GainProcessor.GainProvider {
+    // The fades belong to the whole run; this piece of it starts [headUs] in.
+    private val whole = (headUs + durationUs + tailUs).coerceAtLeast(0)
+    private val rise = fadeInUs.coerceIn(0, whole)
+    private val fall = fadeOutUs.coerceIn(0, whole - rise)
 
     override fun getGainFactorAtSamplePosition(samplePosition: Long, sampleRate: Int): Float {
-        val t = samplePosition * 1_000_000 / sampleRate
+        val t = headUs + samplePosition * 1_000_000 / sampleRate
         var gain = 1f
-        if (fadeIn && t < span) gain = t.toFloat() / span
-        if (fadeOut && t > durationUs - span) gain = min(gain, (durationUs - t).toFloat() / span)
+        if (rise > 0 && t < rise) gain = t.toFloat() / rise
+        if (fall > 0 && t > whole - fall) gain = min(gain, (whole - t).toFloat() / fall)
         return gain.coerceIn(0f, 1f)
     }
 
     override fun isUnityUntil(samplePosition: Long, sampleRate: Int): Long {
         if (getGainFactorAtSamplePosition(samplePosition, sampleRate) != 1f) return C.TIME_UNSET
-        if (!fadeOut) return C.TIME_END_OF_SOURCE
-        val end = (durationUs - span) * sampleRate / 1_000_000
+        if (fall == 0L) return C.TIME_END_OF_SOURCE
+        val end = (whole - fall - headUs) * sampleRate / 1_000_000
         // Gain is 1 here, so the answer must lie after this sample, also on the very last full-volume one.
         return max(end, samplePosition + 1)
     }
@@ -357,12 +389,14 @@ fun stillFrame(context: Context, project: Project, ms: Long): Bitmap? {
     }
     visible.filter { it.kind != LayerKind.BLUR }.forEach { layer ->
         val now = layer.at(ms)
-        val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs)
-        stamp(TextArt.layer(context, now, width, height, pose.reveal, ms - layer.startMs), (now.x + pose.dx) * width, (now.y + pose.dy) * height, pose.scale, now.rotation + pose.rotation, pose.alpha)
+        val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs, layer.animMs)
+        stamp(TextArt.layer(context, now, width, height, pose.reveal, ms - layer.startMs), (now.x + pose.dx) * width, (now.y + pose.dy) * height, pose.scale, now.rotation + pose.rotation, pose.alpha * layer.alpha)
     }
-    project.timedCaptions().firstOrNull { ms >= it.startMs && ms < it.endMs }?.let { cap ->
-        val style = project.captionStyle
-        stamp(TextArt.caption(context, cap, style, width, height, ms), width / 2f, style.y * height, 1f, 0f, 1f)
+    captionLanes(project.timedCaptions()).forEachIndexed { lane, lines ->
+        lines.firstOrNull { ms >= it.startMs && ms < it.endMs }?.let { cap ->
+            val style = project.captionStyle
+            stamp(TextArt.caption(context, cap, style, width, height, ms), style.x * width, style.laneY(lane) * height, 1f, 0f, 1f)
+        }
     }
     return out
 }
@@ -382,9 +416,15 @@ private fun mediaItem(clip: Clip): MediaItem {
 
 @OptIn(UnstableApi::class)
 private fun clipItem(
-    context: Context, project: Project, index: Int, width: Int, height: Int, burnText: Boolean, captions: List<TimedCap>, fps: Int,
+    context: Context, project: Project, index: Int, width: Int, height: Int, burnText: Boolean, captions: List<List<TimedCap>>, fps: Int, live: Live?,
 ): EditedMediaItem {
     val clip = project.clips[index]
+    // What the effects draw with: the clip as it is now in the editor, or as it is in the project being exported.
+    val clipId = clip.id
+    val followingId = project.clips.getOrNull(index + 1)?.id
+    val now: () -> Clip = if (live == null) ({ clip }) else ({ live.project.clip(clipId) ?: clip })
+    val after: () -> Clip? = if (live == null) ({ project.clips.getOrNull(index + 1) }) else ({ live.project.clip(followingId) })
+    val canvas: () -> Canvas = if (live == null) ({ project.canvas }) else ({ live.project.canvas })
     val startMs = project.startOf(index)
     val startUs = startMs * 1000
     val durationUs = clip.durationMs * 1000
@@ -404,35 +444,39 @@ private fun clipItem(
     }
     // The subject is cut out before the colours change, so that the screen colour is the one that was picked.
     if (clip.cutout != Cutout.NONE) video += CutoutEffect(clip)
-    if (clip.filter != Filter.NONE || clip.adjust != Adjust()) {
-        val rows = ColorMath.matrix(clip.filter, clip.filterStrength, clip.adjust)
-        if (!rows.contentEquals(ColorMath.IDENTITY)) video += ColorEffect(ColorMath.columns(rows))
-    }
+    // The preview always has the effects in place, doing nothing until a slider moves.
+    if (live != null || clip.filter != Filter.NONE || clip.adjust != Adjust()) video += ColorEffect(now)
     val moving = clip.transition == Transition.ZOOM || clip.transition == Transition.SLIDE || clip.transition == Transition.SLIDE_UP || clip.transition == Transition.SPIN
-    if (clip.motion != Motion.NONE || moving) video += MotionEffect(clip.motion, clip.transition, startUs, durationUs)
+    if (live != null || clip.motion != Motion.NONE || moving) video += MotionEffect(now, startUs, durationUs)
     video += when {
-        clip.placed || project.canvas == Canvas.BLUR || project.canvas == Canvas.WHITE -> CanvasEffect(width, height, project.canvas, clip.zoom, clip.panX, clip.panY)
+        live != null || clip.placed || project.canvas == Canvas.BLUR || project.canvas == Canvas.WHITE -> CanvasEffect(width, height, now, canvas)
         project.canvas == Canvas.FIT -> Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT)
         else -> Presentation.createForWidthAndHeight(width, height, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
     }
-    if (clip.fx != Fx.NONE || clip.adjust.sharpen > 0f || clip.adjust.vignette > 0f || clip.adjust.grain > 0f || clip.transition.usesShader) {
-        video += FxEffect(clip.fx, clip.fxStrength, clip.adjust, clip.transition, startUs)
+    if (live != null || clip.fx != Fx.NONE || clip.adjust.sharpen > 0f || clip.adjust.vignette > 0f || clip.adjust.grain > 0f || clip.transition.usesShader) {
+        video += FxEffect(now, startUs)
     }
     val clipEnd = startMs + clip.durationMs
-    project.layers.filter { it.kind == LayerKind.BLUR && it.startMs < clipEnd && it.endMs > startMs }.take(8).forEach { video += BoxEffect(it, startUs) }
+    project.layers.filter { it.kind == LayerKind.BLUR && (live != null || (it.startMs < clipEnd && it.endMs > startMs)) }.take(8).forEach { box ->
+        val boxId = box.id
+        val boxNow: () -> Layer = if (live == null) ({ box }) else ({ live.project.layer(boxId) ?: box.copy(durationMs = 0) })
+        video += BoxEffect(boxNow, startUs)
+    }
     if (listOf(clip.transition, next).any { it == Transition.FADE_BLACK || it == Transition.FLASH_WHITE }) {
-        video += FadeEffect(startUs, durationUs, clip.transition, next)
+        video += FadeEffect(startUs, durationUs, now, after)
     }
 
     val overlays = mutableListOf<TextureOverlay>()
     if (index > 0 && clip.transition.usesPrevious) {
-        lastFrame(context, project.clips[index - 1], project.canvas, width, height)?.let { overlays += PreviousFrame(it, clip.transition, startUs) }
+        lastFrame(context, project.clips[index - 1], project.canvas, width, height)?.let { overlays += PreviousFrame(it, clip.transition, startUs, now) }
     }
     if (burnText) {
         val endMs = startMs + clip.durationMs
-        project.layers.filter { it.kind != LayerKind.BLUR && it.startMs < endMs && it.endMs > startMs }.take(13).forEach { overlays += LayerOverlay(context, it, width, height, startUs) }
-        val mine = captions.filter { it.startMs < endMs && it.endMs > startMs }
-        if (mine.isNotEmpty()) overlays += CaptionOverlay(context, mine, project.captionStyle, width, height, startUs)
+        project.layers.filter { it.kind != LayerKind.BLUR && it.startMs < endMs && it.endMs > startMs }.take(12).forEach { overlays += LayerOverlay(context, it, width, height, startUs) }
+        captions.take(2).forEachIndexed { lane, lines ->
+            val mine = lines.filter { it.startMs < endMs && it.endMs > startMs }
+            if (mine.isNotEmpty()) overlays += CaptionOverlay(context, mine, project.captionStyle, width, height, startUs, lane)
+        }
     }
     if (overlays.isNotEmpty()) video += OverlayEffect(overlays)
 
@@ -450,8 +494,9 @@ private fun soundItem(sound: Sound, outMs: Long): EditedMediaItem {
         .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(sound.inMs).setEndPositionMs(outMs).build())
         .build()
     val processors = mutableListOf(volumeProcessor(sound.volume))
-    if (sound.fadeIn || sound.fadeOut) {
-        processors += GainProcessor(Fade(((outMs - sound.inMs) / sound.speed.toDouble() * 1000).toLong(), sound.fadeIn, sound.fadeOut))
+    if (sound.fadeInMs > sound.headMs || sound.fadeOutMs > sound.tailMs) {
+        val length = ((outMs - sound.inMs) / sound.speed.toDouble() * 1000).toLong()
+        processors += GainProcessor(Fade(length, sound.fadeInMs * 1000, sound.fadeOutMs * 1000, sound.headMs * 1000, sound.tailMs * 1000))
     }
     val builder = EditedMediaItem.Builder(media)
         .setDurationUs(sound.sourceMs * 1000)
@@ -465,21 +510,13 @@ private fun soundItem(sound: Sound, outMs: Long): EditedMediaItem {
 private fun soundSequences(project: Project): List<EditedMediaItemSequence> {
     val total = project.durationMs
     val result = mutableListOf<EditedMediaItemSequence>()
-    project.sounds.filter { it.loop }.forEach { music ->
-        result += EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
-            .addItem(soundItem(music, music.outMs))
-            .setIsLooping(true)
-            .build()
-    }
-    fun audibleEnd(s: Sound) = min(s.outMs, s.inMs + ((total - s.startMs) * s.speed.toDouble()).toLong())
-    soundRows(project.sounds.filter { !it.loop && it.startMs < total && audibleEnd(it) - it.inMs >= 20 }).forEach { row ->
+    soundRows(project.sounds.flatMap { it.pieces(total) }.filter { it.outMs - it.inMs >= 20 }).forEach { row ->
         val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
         var at = 0L
         for (s in row) {
             if (s.startMs > at) builder.addGap((s.startMs - at) * 1000)
-            val out = audibleEnd(s)
-            builder.addItem(soundItem(s, out))
-            at = s.startMs + ((out - s.inMs) / s.speed.toDouble()).toLong()
+            builder.addItem(soundItem(s, s.outMs))
+            at = s.startMs + s.durationMs
         }
         result += builder.build()
     }
@@ -491,12 +528,12 @@ private fun soundSequences(project: Project): List<EditedMediaItemSequence> {
  * the preview draws them itself, on top, so typing and dragging are instant. Blocking when a transition needs a frame.
  */
 @OptIn(UnstableApi::class)
-fun buildComposition(context: Context, project: Project, shortSide: Int, burnText: Boolean, fps: Int = 0): Composition {
+fun buildComposition(context: Context, project: Project, shortSide: Int, burnText: Boolean, fps: Int = 0, live: Live? = null): Composition {
     require(project.clips.isNotEmpty())
     val (width, height) = project.outputSize(shortSide)
-    val captions = project.timedCaptions()
+    val captions = captionLanes(project.timedCaptions())
     val sequences = mutableListOf(
-        EditedMediaItemSequence.withAudioAndVideoFrom(project.clips.indices.map { clipItem(context, project, it, width, height, burnText, captions, fps) }),
+        EditedMediaItemSequence.withAudioAndVideoFrom(project.clips.indices.map { clipItem(context, project, it, width, height, burnText, captions, fps, live) }),
     )
     sequences += soundSequences(project)
     return Composition.Builder(sequences).build()
