@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Prefs.init(this)
         loadWords(this)
+        if (intent.getBooleanExtra("check_cutout", false)) checkPersonFinder()
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Color.Black, surface = Panel, surfaceContainerHigh = Panel, background = Bg)) {

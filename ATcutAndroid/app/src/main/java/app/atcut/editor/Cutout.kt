@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.opengl.GLES20
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.util.GlProgram
@@ -21,6 +22,7 @@ import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 
@@ -61,6 +63,14 @@ private fun lookSize(width: Int, height: Int): Pair<Int, Int> =
 
 /** The person finder for still pictures, kept for the next one. */
 private val still by lazy { finder(stream = false) }
+
+/** Runs the person finder once and says in the log whether it works; the build check asks for this. */
+fun checkPersonFinder() {
+    thread {
+        val outcome = runCatching { still.look(Bitmap.createBitmap(LOOK, LOOK, Bitmap.Config.ARGB_8888)) }
+        Log.i("ATCUT", "person finder " + outcome.fold({ "works ${it.size}" }, { "FAILS $it" }))
+    }
+}
 
 /** [source] with what is behind the subject replaced, as [clip] asks. Blocking. */
 fun cutStill(context: Context, source: Bitmap, clip: Clip): Bitmap {

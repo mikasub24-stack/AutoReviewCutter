@@ -25,8 +25,12 @@ echo "::notice::device tests passed"
 timeout 60 adb uninstall app.atcut.editor >/dev/null 2>&1
 timeout 180 adb install -r app/build/outputs/apk/release/app-release.apk >install.log 2>&1 || { echo "::error::release install failed: $(tail -3 install.log | tr '\n' ' ' | cut -c1-600)"; exit 1; }
 timeout 30 adb logcat -c || true
-timeout 60 adb shell am start -W -n app.atcut.editor/.MainActivity
-sleep 8
+timeout 60 adb shell am start -W -n app.atcut.editor/.MainActivity --ez check_cutout true
+sleep 15
+# the optimiser must not have broken the person finder in the APK people install
+finder=$(timeout 60 adb logcat -d -s ATCUT:I | grep -o "person finder .*" | head -1 | cut -c1-600)
+echo "::warning::release ${finder:-person finder: no answer}"
+case "$finder" in "person finder works"*) ;; *) exit 1 ;; esac
 if timeout 30 adb shell pidof app.atcut.editor >/dev/null && ! timeout 60 adb logcat -d | grep -q "FATAL EXCEPTION"; then
   echo "::warning::release build starts fine"
   exit 0
