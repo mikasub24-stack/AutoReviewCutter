@@ -48,3 +48,57 @@ test('mẹo: trộn lời, tiếng xưởng và nhạc ra file WAV', () => {
   assert.equal(fs.statSync(file).size, 44 + 3 * 48000 * 4);
   fs.rmSync(file, { force: true });
 });
+
+test('ảnh bìa: chạy đúng một việc trên tài khoản được chọn, không đụng việc đang chờ khác', async () => {
+  const { Queue } = require('../src/queue.cjs');
+  const seen = [];
+  const queue = new Queue({ jobs: [], save: async () => {}, notify: () => {}, accounts: () => 3, run: async (job, slot) => { seen.push([job.prompt, slot]); return '/x/anh.png'; } });
+  await queue.add([{ kind: 'image', prompt: 'viec khac' }, { kind: 'image', prompt: 'anh bia' }]);
+  const job = queue.jobs[1];
+  job.wantAccount = 2;
+  await queue.runOne(job.id);
+  assert.deepEqual(seen, [['anh bia', 1]]);
+  assert.equal(job.status, 'completed');
+  assert.equal(queue.jobs[0].status, 'pending');
+  assert.equal(queue.active, false);
+});
+
+test('ảnh bìa: main chọn tài khoản đăng nhập được, hỏng thì đổi; tab có nút vẽ lại', () => {
+  const read = f => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', f), 'utf8');
+  const main = read('main.cjs');
+  assert.match(main, /leaseMuseAccount\('cover-image'\)/);
+  assert.match(main, /await queue\.runOne\(job\.id\)/);
+  assert.match(main, /tipsThumb: async/);
+  assert.match(read('preload.cjs'), /'tipsThumb'/);
+  assert.match(read('index.html'), /id="meoThumb"/);
+});
+
+test('mẹo mới: kịch bản dựng được, góc 45° lật không chồng lên nhau, mẹo mẫu cho Muse đúng', () => {
+  const step = (op, extra = {}) => ({ do: op, on: 'A', say: 'x y z', label: op, ...extra });
+  const piece = { id: 'A', wood: 'pine', length: 420, width: 80, thickness: 20 };
+  const make = (title, steps) => ({ title, why: 'w', pieces: [piece], steps });
+  const script = Plan.normalizeScript({ tips: [
+    make('góc', [step('line', { from: [0.4, 0], to: [0.6, 1] }), step('corner', { at: [0.5, 0.5] }), step('check')]),
+    make('uốn', [step('kerf', { area: [0.35, 0, 0.65, 1] }), step('bend', { angle: 80 }), step('check')]),
+    make('băng dính', [step('tape', { from: [0.6, 0], to: [0.6, 1] }), step('saw', { from: [0.6, 0], to: [0.6, 1] }), step('peel'), step('check')]),
+    make('vít', [step('screw', { at: [0.5, 0.5] }), step('rubberband'), step('unscrew'), step('toothpick', { at: [0.5, 0.5] }), step('check')]),
+    make('đinh', [step('peg', { at: [0.5, 0.5] }), step('nail', { at: [0.5, 0.5] }), step('blunt', { at: [0.3, 0.5] }), step('crack', { at: [0.93, 0.5] }), step('check', { ok: false })]),
+    make('keo', [step('soap', { at: [0.3, 0.5] }), step('glue', { area: [0.6, 0.2, 0.9, 0.8] }), step('salt', { area: [0.6, 0.2, 0.9, 0.8] }), step('check')])
+  ] });
+  assert.deepEqual(script.problems, []);
+  // đường chì trước đó được kéo trùng mạch cưa 45°
+  const [line, corner] = script.tips[0].steps;
+  assert.ok(Math.abs((line.from[0] - line.to[0]) * piece.length - piece.width) < 1e-6);
+  const board = Plan.statesOf(script.tips[0])[1].pieces[0];
+  const cut = Plan.cornerParts(board, corner);
+  const after = Plan.statesOf(script.tips[0])[2].pieces[0];
+  const moved = after.blocks.filter(b => b.axis);
+  assert.ok(cut.keep.length && moved.length);
+  const u0 = corner.at[0] * piece.length, side = q => (q[0] - u0) + (q[1] - piece.width / 2);
+  for (const block of cut.keep) for (const q of block.poly) assert.ok(side(q) <= 0.1, 'nửa giữ ở một bên mạch');
+  for (const block of moved) for (const q of block.poly) assert.ok(side(q) >= -0.1, 'nửa lật nằm bên kia mạch, không chồng lên nhau');
+  for (const t of script.tips) assert.ok(Plan.compile({ ...script, tips: [t] }, {}).total > 10);
+  assert.equal(Writer.checkTip(Writer.EXAMPLE).steps.length, 6);
+  assert.match(Writer.topicsInstruction({ count: 11, marker: 'm' }), /toothpicks/);
+  assert.match(Writer.tipsInstruction({ topics: [{ n: 1, title: 'a', idea: 'b' }], marker: 'm' }), /"do":"toothpick"/);
+});

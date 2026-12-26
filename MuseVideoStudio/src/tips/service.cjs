@@ -133,6 +133,56 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
     await fs.rm(wav, { force: true });
   }
 
+  // Danh sách ảnh bìa của một video mẹo: video dài (nếu có) và từng Shorts (nếu chọn).
+  function thumbList(dir, script, opt) {
+    const list = [];
+    if (opt.long) list.push({ name: cleanName(script.title, 'Meo-vat') + '-anh-bia', folder: dir, index: null, aspect: '16:9' });
+    if (opt.shorts && opt.shortThumbs) script.tips.forEach((tip, i) => list.push({ name: `${String(i + 1).padStart(2, '0')}-${cleanName(tip.title, 'Meo')}-anh-bia`, folder: path.join(dir, 'Shorts'), index: i, aspect: '9:16' }));
+    return list;
+  }
+  const filesOf = async w => (await fs.readdir(w.folder).catch(() => [])).filter(f => f.startsWith(w.name + '.'));
+  // redraw: vẽ lại cả ảnh đã có.
+  async function drawThumbs({ dir, script, opt, signal, redraw = false }) {
+    const wanted = thumbList(dir, script, opt), failed = [];
+    let done = 0;
+    for (const [k, w] of wanted.entries()) {
+      check(signal);
+      if (!redraw && (await filesOf(w)).length) continue;
+      say(`Muse đang vẽ ảnh bìa ${k + 1}/${wanted.length}…`, { phase: 'thumbs' });
+      try { await thumbnail({ prompt: thumbPrompt(script, w.index, w.aspect), dir: w.folder, name: w.name, aspect: w.aspect, signal }); done++; }
+      catch (e) { if (e.name === 'AbortError') throw e; failed.push(String(e.message)); break; }
+    }
+    state.warning = failed.length ? 'Video đã xong nhưng chưa vẽ được ảnh bìa: ' + failed[0] + ' · Bấm «Muse vẽ ảnh bìa» để thử lại.' : '';
+    return done;
+  }
+
+  // Vẽ (hoặc vẽ lại) ảnh bìa cho video đã làm xong.
+  async function thumbs({ dir }) {
+    if (state.busy) throw Error('Đang làm một video mẹo. Chờ xong hoặc bấm Dừng.');
+    if (!thumbnail) throw Error('Chưa nối được Muse vẽ ảnh.');
+    const project = JSON.parse(await fs.readFile(path.join(dir, 'meo.json'), 'utf8').catch(() => { throw Error('Không thấy video mẹo để vẽ ảnh bìa.'); }));
+    if (!project.script) throw Error('Video này chưa có kịch bản. Bấm «Làm tiếp video dang dở».');
+    controller = new AbortController();
+    const signal = controller.signal;
+    Object.assign(state, { busy: true, phase: 'thumbs', progress: 'Muse đang vẽ ảnh bìa…', error: '', warning: '', dir, outputs: [], preview: '', previewAt: 0 });
+    notify();
+    try {
+      await ensureAllowed();
+      const wanted = thumbList(dir, project.script, project.options), missing = [];
+      for (const w of wanted) if (!(await filesOf(w)).length) missing.push(w);
+      const done = await drawThumbs({ dir, script: project.script, opt: project.options, signal, redraw: !missing.length });
+      say(state.warning ? 'Chưa vẽ được ảnh bìa.' : `Đã vẽ ${done} ảnh bìa`, { phase: 'done' });
+      return { dir, warning: state.warning };
+    } catch (error) {
+      state.error = error.name === 'AbortError' ? '' : String(error.message);
+      state.progress = error.name === 'AbortError' ? 'Đã dừng.' : '';
+      throw error;
+    } finally {
+      state.busy = false; controller = null;
+      notify();
+    }
+  }
+
   // options: { count, note, long, shorts, thumbs, shortThumbs, musicVolume, workers }. resumeDir: làm tiếp video dang dở.
   async function make({ root, options = {}, resumeDir = '', avoid = [], onProject = () => {} }) {
     if (state.busy) throw Error('Đang làm một video mẹo. Chờ xong hoặc bấm Dừng.');
@@ -205,22 +255,8 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
         say(`${job.label} đã xong`, { phase: 'render', preview: '', previewAt: 0 });
       }
 
-      // 4. Ảnh bìa (Muse vẽ). Lỗi ảnh bìa không làm hỏng video.
-      if (opt.thumbs && thumbnail) {
-        const wanted = [];
-        if (opt.long) wanted.push({ name: jobs[0].name + '-anh-bia', folder: dir, index: null, aspect: '16:9' });
-        if (opt.shorts && opt.shortThumbs) for (const job of jobs.filter(x => x.only != null)) wanted.push({ name: job.name + '-anh-bia', folder: job.folder, index: job.only, aspect: job.aspect });
-        const failed = [];
-        for (const [k, w] of wanted.entries()) {
-          check(signal);
-          const have = (await fs.readdir(w.folder).catch(() => [])).some(f => f.startsWith(w.name + '.'));
-          if (have) continue;
-          say(`Muse đang vẽ ảnh bìa ${k + 1}/${wanted.length}…`, { phase: 'thumbs' });
-          try { await thumbnail({ prompt: thumbPrompt(script, w.index, w.aspect), dir: w.folder, name: w.name, aspect: w.aspect }); }
-          catch (e) { failed.push(String(e.message)); break; }
-        }
-        if (failed.length) state.warning = 'Video đã xong nhưng chưa vẽ được ảnh bìa: ' + failed[0];
-      }
+      // 4. Ảnh bìa (Muse vẽ). Lỗi ảnh bìa không làm hỏng video; bấm «Muse vẽ ảnh bìa» để vẽ sau.
+      if (opt.thumbs && thumbnail) await drawThumbs({ dir, script, opt, signal });
 
       await fs.rm(temp, { recursive: true, force: true });
       project.done = true;
@@ -239,7 +275,7 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
   }
 
   const cancel = () => { controller?.abort(); writer?.cancel(); };
-  return { make, cancel, status, get busy() { return state.busy; } };
+  return { make, thumbs, cancel, status, get busy() { return state.busy; } };
 }
 
 module.exports = { createTipsService, loadAssets, longPack, shortPack, packText, thumbPrompt, FOLDER, VOICE };

@@ -26,7 +26,8 @@ function grain(ctx, w, h, sp, rand, y0 = 0) {
     g.addColorStop(0, rgb(c, 0)); g.addColorStop(0.5, rgb(c, 0.32)); g.addColorStop(1, rgb(c, 0));
     ctx.fillStyle = g; ctx.fillRect(0, Math.max(y0, y - t), w, Math.min(2 * t, y0 + h - y + t));
   }
-  const knots = Array.from({ length: sp.knots }, () => ({ x: rand() * w, y: y0 + h * (0.15 + rand() * 0.7), r: 9 + rand() * 17 }));
+  // mắt gỗ dồn về hai đầu, sát mép: ở giữa tấm trông như lỗ khoan thừa
+  const knots = Array.from({ length: sp.knots }, () => ({ x: w * (rand() < 0.5 ? 0.03 + rand() * 0.07 : 0.9 + rand() * 0.07), y: y0 + h * ((rand() < 0.5 ? 0.12 : 0.72) + rand() * 0.16), r: 8 + rand() * 11 }));
   const phase = rand() * 9, amp = 3 + rand() * 9, freq = 1.3 + rand() * 1.8;
   const bend = (x, y) => {
     let off = Math.sin(x / w * Math.PI * freq + phase + y * 0.006) * amp + Math.sin(x / w * Math.PI * 7.3 + y * 0.05) * 1.6;

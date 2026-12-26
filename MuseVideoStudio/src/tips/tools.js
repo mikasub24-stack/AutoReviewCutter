@@ -64,7 +64,8 @@ export function ruler(len = 0.4) {
     const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#d9dde1'); g.addColorStop(0.5, '#eef1f3'); g.addColorStop(1, '#c3c8cd');
     c.fillStyle = g; c.fillRect(0, 0, w, h); c.fillStyle = '#1a1c1f'; c.textAlign = 'center'; c.font = 'bold 38px sans-serif';
     for (let i = 0; i <= cm * 10; i++) c.fillRect(i * w / (cm * 10) - 1, 0, i % 10 === 0 ? 3 : 2, i % 10 === 0 ? 56 : i % 5 === 0 ? 40 : 26);
-    for (let i = 1; i < cm; i++) c.fillText(String(i), i * w / cm, 104);
+    const every = cm > 30 ? 5 : cm > 20 ? 2 : 1;   // thước dài thì ghi số thưa, khỏi chồng chữ
+    for (let i = every; i < cm; i += every) c.fillText(String(i), i * w / cm, 108);
   });
   const side = MAT.steel;
   const top = std(0xffffff, 0.34, 0.45, { map: face });
@@ -137,7 +138,7 @@ export function screw(length = 0.032) {
 }
 
 // Máy khoan pin: đầu mũi ở gốc, mũi hướng -Y; thân nằm trên, báng súng theo +X. spin.rotation.y làm mũi quay.
-export function drill(radius = 0.004) {
+export function drill(radius = 0.004, driver = false) {   // driver: mũi bắt vít (thanh lục giác trơn) thay mũi khoan xoắn
   const twist = canvasTexture(64, 256, (c, w, h) => { c.fillStyle = '#c4c9ce'; c.fillRect(0, 0, w, h); c.strokeStyle = '#4b4f55'; c.lineWidth = 9; for (let y = -w; y < h + w; y += 30) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y - w * 0.7); c.stroke(); } });
   const spin = group(
     cyl(radius, radius, 0.055, std(0xffffff, 0.3, 0.8, { map: twist }), 0, 0.0315, 0, 20),
@@ -145,6 +146,10 @@ export function drill(radius = 0.004) {
     cyl(0.011, 0.0065, 0.022, MAT.steel, 0, 0.07, 0), cyl(0.0135, 0.0135, 0.012, MAT.dark, 0, 0.087, 0)
   );
   spin.children[1].rotation.x = Math.PI;
+  if (driver) {
+    spin.children[0].geometry = new THREE.CylinderGeometry(0.0036, 0.0036, 0.055, 6); spin.children[0].material = MAT.steel;
+    spin.children[1].geometry = new THREE.CylinderGeometry(0.0036, 0.0012, 0.006, 6); spin.children[1].rotation.x = 0;
+  }
   const body = group(
     cyl(0.029, 0.024, 0.1, MAT.teal, 0, 0.145, 0), cyl(0.03, 0.03, 0.018, MAT.black, 0, 0.11, 0), cyl(0.026, 0.02, 0.014, MAT.black, 0, 0.2, 0),
     box(0.11, 0.032, 0.03, MAT.rubber, 0.072, 0.142, 0, 0.012),
@@ -194,6 +199,44 @@ export function compass(r = 0.04) {
 }
 
 export function pin() { return group(cyl(0.0012, 0.0004, 0.022, MAT.steel, 0, 0.011, 0, 10), mesh(new THREE.SphereGeometry(0.005, 18, 12), MAT.red, 0, 0.025, 0)); }
+
+// ---------- đồ quanh nhà cho các mẹo xử lý lỗi ----------
+// Tăm: đầu nhọn ở gốc, thân theo +Y.
+export function toothpick() {
+  const wood = std(0xe8cf9a, 0.6);
+  const tip = mesh(new THREE.ConeGeometry(0.0012, 0.008, 10), wood, 0, 0.004, 0); tip.rotation.x = Math.PI;
+  return group(tip, cyl(0.0012, 0.0012, 0.05, wood, 0, 0.033, 0, 10), cyl(0.0004, 0.0012, 0.007, wood, 0, 0.0615, 0, 10));
+}
+// Cuộn băng dính xanh nằm đứng, tâm ở gốc.
+export function tapeRoll() {
+  const ring = mesh(new THREE.TorusGeometry(0.027, 0.009, 16, 40), std(0x2f79c4, 0.75));
+  ring.scale.z = 1.35;
+  return group(ring, mesh(new THREE.TorusGeometry(0.018, 0.0022, 10, 36), std(0xc7a878, 0.8)));
+}
+// Dây thun dẹt căng hình bầu, nằm ngang, tâm ở gốc.
+export function rubberBand() {   // dây thun bản to (cắt ra) vắt ngang đầu vít, hai đầu rủ xuống mặt gỗ
+  const rubber = std(0x2faa62, 0.6);
+  const top = box(0.026, 0.0016, 0.012, rubber, 0, 0, 0, 0.0006);
+  const end = s => { const b = box(0.02, 0.0016, 0.012, rubber, s * 0.0222, -0.0017, 0, 0.0006); b.rotation.z = -s * 0.19; return b; };
+  return group(top, end(1), end(-1));
+}
+// Kẹp quần áo gỗ: mỏ kẹp ở gốc, thân theo +X.
+export function clothespin() {
+  const wood = std(0xd9a766, 0.55);
+  const jaw = s => { const b = box(0.072, 0.0085, 0.006, wood, 0.034, 0, s * 0.0048, 0.0015); b.rotation.y = -s * 0.07; return b; };
+  const spring = mesh(new THREE.TorusGeometry(0.0062, 0.0012, 8, 24), MAT.steel, 0.036, 0.005, 0); spring.rotation.x = Math.PI / 2;
+  return group(jaw(1), jaw(-1), spring);
+}
+// Bánh xà phòng, đáy giữa ở gốc.
+export function soapBar() { return group(box(0.066, 0.022, 0.04, std(0xbfe3c4, 0.35), 0, 0.011, 0, 0.01)); }
+// Đinh dùng cho mẹo đập tù mũi: đứng ngược, đầu đinh ở gốc, mũi hướng +Y. blunt = đã đập tù.
+export function upNail(length = 0.042) {
+  const tip = mesh(new THREE.ConeGeometry(0.0021, 0.008, 12), MAT.steel, 0, length + 0.004, 0);
+  const flat = cyl(0.0021, 0.0021, 0.002, MAT.steel, 0, length + 0.001, 0, 12);
+  const g = group(cyl(0.005, 0.005, 0.0022, MAT.steel, 0, 0.0011, 0), cyl(0.0021, 0.0021, length, MAT.steel, 0, length / 2, 0, 12), tip, flat);
+  flat.visible = false; g.userData = { tip, flat, length };
+  return g;
+}
 
 // Vồ gỗ hoặc dụng cụ bày trên bàn lúc mở đầu.
 export function spread() {

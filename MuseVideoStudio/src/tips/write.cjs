@@ -14,20 +14,53 @@ const clean = (v, max) => String(v == null ? '' : v).replace(/[*_`#]+/g, '').rep
 const countOf = n => Math.max(MIN_TIPS, Math.min(MAX_TIPS, Math.round(Number(n)) || DEFAULT_TIPS));
 const fixable = (message, fix = message) => Object.assign(Error(message), { fixable: true, fix });
 
+const EXAMPLE = {
+  n: 1, title: 'Screw Spins Forever? Fix It', hook: 'Your screw just spins and the door keeps sagging. Do not buy a bigger one.',
+  why: 'The glued toothpicks put fresh wood back, so the thread has something to bite.', need: ['Toothpicks', 'Wood glue', 'Driver'],
+  pieces: [{ id: 'A', wood: 'pine', length: 320, width: 90, thickness: 24 }],
+  steps: [
+    { do: 'screw', on: 'A', at: [0.5, 0.5], say: 'This screw turns and turns, but it never gets tight.', label: 'It never gets tight' },
+    { do: 'check', on: 'A', ok: false, say: 'The thread has chewed the wood away inside the hole.', label: 'Stripped hole' },
+    { do: 'unscrew', on: 'A', at: [0.5, 0.5], say: 'Back the screw all the way out of the loose hole.', label: 'Take it out' },
+    { do: 'toothpick', on: 'A', at: [0.5, 0.5], say: 'Dip a few toothpicks in glue, push them in, and snap them off flush.', label: 'Pack the hole' },
+    { do: 'screw', on: 'A', at: [0.5, 0.5], say: 'Drive the same screw back in and feel it grab hard.', label: 'Drive it again' },
+    { do: 'check', on: 'A', ok: true, say: 'Rock solid, with the screw you already had.', label: 'Rock solid' }
+  ]
+};
+
 const tail = marker => [`End your reply with one more line containing only this word: MSDONE${marker}`, `MSEND${marker}`];
+
+// Kho ý tưởng cho Muse: chỉ những mẹo mà khung hình 3D diễn được và làm được thật.
+const IDEAS = [
+  'stripped screw head: lay a wide rubber band over it, then back it out (screw, check false, rubberband, unscrew)',
+  'screw spins in a stripped hole: glued toothpicks make the thread bite again (screw, check false, unscrew, toothpick, screw)',
+  'saw splinters the edge: tape over the cut line first (tape, saw, peel)',
+  'glued boards skate around under the clamp: a pinch of salt on the glue (glue, salt, place, clamp)',
+  'glue squeeze-out ruins the surface: tape beside the joint, peel it after (tape, glue, place, peel)',
+  'hammering your fingers on a tiny nail: hold the nail with a clothes peg (peg, nail)',
+  'a nail splits the end of a board: tap the point flat first (nail near the end, crack, check false, then blunt, nail on the other end)',
+  'screw is very hard to drive: rub the thread on a bar of soap (soap, screw)',
+  'bend a straight board without steam: saw a row of slots halfway and it curves (kerf, bend)',
+  'a perfect corner from one board with a single 45 degree cut, then flip the offcut (corner)'
+];
 
 function topicsInstruction({ count, avoid = [], note = '', marker, fix = '' }) {
   return [
-    'You write an English YouTube channel of practical woodworking tricks for beginners and hobbyists.',
-    `Choose ${count} different tricks that are genuinely useful, proven and safe, that a viewer can copy with basic hand tools. Search the web if you can, and keep only tricks that really work.`,
-    'Order them so the video stays interesting: a strong one first, easy and harder ones mixed, the most satisfying one last.',
-    'Each trick will be animated as a 3D scene of two hands on a workbench, so it must be something you can SEE on 1–3 flat boards or discs: marking, measuring, finding a centre, drawing circles or angles, cutting, drilling, nailing, screwing, gluing, sanding, simple joints.',
-    'Only these things exist in the scene: pencil, try square, ruler, compass, back saw, chisel and hammer, drill, nails, screws, wood glue, sanding block, clamp, string with two pins. No power saw, router, lathe, plane, tape, coins, bottles, metal parts, paint or finishes.',
+    'You write an English YouTube channel of clever woodworking tricks. Viewers stay only when a trick solves a real, annoying problem in a way they did NOT expect.',
+    `Choose ${count} different tricks. Each one must be: a painful problem (something breaks, splits, slips, hurts or looks ugly), then a surprising cheap fix, then visible proof that it worked.`,
+    'Also welcome: satisfying transformations where one simple cut or action makes a shape nobody expects.',
+    'BANNED because everyone knows them: measuring or marking tips, drawing a square line, marking the waste side, finding a centre with diagonals, testing a try square, using a compass, basic clamping, sanding with the grain.',
+    'Only tricks that really work and are safe. Search the web if you can, especially for tricks carpenters are surprised by.',
+    'Order them so the video is hard to leave: the most surprising one first, the most satisfying one last, never two similar tricks in a row.',
+    'Each trick is animated as a 3D scene of two hands on a workbench with 1-3 flat boards or discs.',
+    'Only these things exist in the scene: pencil, try square, ruler, compass, back saw, chisel and hammer, drill and driver, nails, screws, wood glue, sanding block, clamp, string with two pins, blue masking tape, toothpicks, a rubber band, table salt, a clothes peg, a bar of soap. No power saw, router, lathe, plane, coins, bottles, metal parts, paint or finishes.',
+    'Proven ideas you may use and build on (mix them with your own, do not repeat one):',
+    ...IDEAS.map(t => `- ${t}`),
     ...(note ? [`The channel owner asks for: ${clean(note, 300)}`] : []),
     ...(avoid.length ? [`Already used in earlier videos, do NOT repeat: ${avoid.slice(-60).join(' | ')}`] : []),
     ...(fix ? [`Your previous reply could not be used: ${fix}`] : []),
     'Reply with ONE JSON object only, no other text:',
-    '{"title":"video title, at most 80 characters","intro":"1-2 spoken sentences that hook the viewer","outro":"1 spoken sentence that asks the viewer a question","description":"3-5 sentences for the YouTube description","hashtags":["#woodworking"],"keywords":["10 to 20 search tags"],"topics":[{"title":"at most 48 characters","idea":"2 sentences: what the hands do and why it works"}]}',
+    '{"title":"video title that makes people curious, at most 80 characters","intro":"1-2 spoken sentences that hook the viewer with the most painful problem","outro":"1 spoken sentence that asks the viewer a question","description":"3-5 sentences for the YouTube description","hashtags":["#woodworking"],"keywords":["10 to 20 search tags"],"topics":[{"title":"at most 48 characters, names the problem or the surprise","idea":"2 sentences: the problem, then what the hands do to fix it"}]}',
     ...tail(marker)
   ].join('\n');
 }
@@ -38,29 +71,42 @@ function tipsInstruction({ topics, marker, fix = '' }) {
     ...topics.map(t => `${t.n}. ${t.title} — ${t.idea}`),
     '',
     'The video is a 3D animation of hands working on a workbench, seen from above at an angle. Every step is animated exactly from your data, so the numbers must be right.',
+    'STORY of every trick: first show the problem happening (a few quick steps and a check with "ok": false), then the surprising fix done slowly, then a check with "ok": true that proves it. When there is nothing to break (a satisfying shape), go straight to the action and end with the proof.',
     'COORDINATES: a board is seen flat from above. x = fraction along its length (0 = left end, 1 = right end). y = fraction across its width (0 = edge nearest the viewer, 1 = far edge).',
     'PIECES: 1 to 3 per trick, e.g. {"id":"A","wood":"pine","length":400,"width":110,"thickness":22}. wood: pine, oak, walnut, maple, cherry or plywood. length 150-600 mm, width 40-200 mm, thickness 10-45 mm. A round piece is {"id":"A","shape":"disc","wood":"oak","length":240,"thickness":20}. A is on the bench; B and C wait beside it until a "place" step moves them.',
-    'STEPS: 4 to 7 per trick, in real working order. Every step is {"do":...,"on":"A","say":"...","label":"..."} plus these fields:',
-    '- mark (pencil dot): "at":[x,y]',
-    '- line (pencil line along a square): "from":[x,y], "to":[x,y]',
-    '- measure (ruler): "from", "to", "text":"250 mm" (the text must match the distance between the points)',
-    '- circle (compass): "at":[x,y], "r": radius in mm',
-    '- xwaste (big X on the part to throw away, or on wood to remove): "area":[x1,y1,x2,y2]',
-    '- saw (cuts along from-to, the part with the X falls away; put an xwaste step first and run the line across the whole piece): "from", "to"',
-    '- chisel (cuts a pocket): "area", "depth": 0.1 to 0.9 of the thickness. For a notch across a board use y from 0 to 1',
+    'STEPS: 3 to 7 per trick, in real working order. Every step is {"do":...,"on":"A","say":"...","label":"..."} plus these fields:',
+    '- screw, nail: "at":[x,y]',
     '- drill: "at", "d": hole size in mm',
-    '- nail, screw, clamp: "at":[x,y]',
+    '- saw (cuts along from-to, the part with the X falls away; run the line across the whole piece; put xwaste before it): "from", "to"',
+    '- xwaste (big X on the part to throw away, or on wood to remove): "area":[x1,y1,x2,y2]',
+    '- tape (lays blue masking tape along a line): "from", "to"',
+    '- peel (pulls the tape off again, needs an earlier tape step): no extra field',
+    '- rubberband (lays a wide rubber band over the head of the screw at "at", needs that screw first): "at"',
+    '- unscrew (backs the screw at "at" out again, needs that screw first): "at"',
+    '- toothpick (pushes glued toothpicks into the hole at "at" and snaps them off): "at"',
+    '- salt (sprinkles salt on the glue): "area"',
+    '- soap (rubs a screw on a bar of soap; follow with "screw" at the same "at"): "at"',
+    '- peg (holds a nail upright with a clothes peg; follow with "nail" at the same "at"): "at"',
+    '- blunt (stands a nail upside down and taps its point flat; follow with "nail"): "at" (a free spot)',
+    '- crack (the wood splits from "at" to the nearest end; use x near 0.9 after a nail or screw there): "at"',
+    '- kerf (saws a row of slots part of the way through, so the board can bend; board about 420 x 90 x 20): "area":[x1,0,x2,1], at least 70 mm long, inside x 0.15-0.85',
+    '- bend (bends the board at the slots, needs kerf): "angle": 30 to 110 degrees',
+    '- corner (ONE 45 degree saw cut at x, then the right part flips over and makes a 90 degree corner; board length at least 4 times its width, no other cut on it): "at":[x,0.5] with x near 0.5',
     '- glue (zigzag): "area"',
-    '- sand: whole top face, no extra field',
+    '- clamp: "at"',
     '- place (piece moves onto the piece in "on"): "piece":"B", "at":[x,y] on "on" where the centre of B lands, "angle": degrees against A',
-    '- flip (turns "piece" over; later coordinates are as seen after flipping; never saw or chisel a flipped piece): "piece":"A"',
-    '- string (string stretched between two pins): "from", "to"',
-    '- check (the result): "ok": true for a green tick, false for a red cross that shows the common mistake',
+    '- chisel (cuts a pocket): "area", "depth": 0.1 to 0.9 of the thickness',
+    '- sand: whole top face, no extra field',
+    '- flip (turns "piece" over; never saw or chisel a flipped piece): "piece":"A"',
+    '- mark (pencil dot): "at"',
+    '- line, measure, string: "from", "to" (measure also "text":"250 mm"; string is stretched between two pins)',
+    '- circle (compass): "at", "r": radius in mm',
+    '- check (the result): "ok": true for a green tick, false for a red cross on the problem',
     'Every trick ends with a check step. Keep every point inside the wood.',
-    '"say": one or two short spoken sentences (12 to 30 words) telling exactly what the hands do now, plain English, no numbering, no emoji. "label": at most 36 characters.',
-    'Each trick also has "n" (its number above), "title", "hook" (one spoken sentence naming the problem), "why" (1-2 sentences on why it works) and "need" (up to 4 short tool names).',
+    '"say": one or two short spoken sentences (10 to 26 words), lively plain English, say what the hands do and why it matters now, no numbering, no emoji. "label": at most 36 characters.',
+    'Each trick also has "n" (its number above), "title", "hook" (one spoken sentence that makes the viewer feel the problem), "why" (one short spoken sentence on why it works) and "need" (up to 4 short tool names).',
     'Example of one trick:',
-    '{"n":1,"title":"Mark The Waste Side","hook":"Never cut on the wrong side of the line again.","why":"The X keeps the blade on the waste side, so the cut never steals from the part you keep.","need":["Pencil","Square","Back saw"],"pieces":[{"id":"A","wood":"pine","length":400,"width":110,"thickness":22}],"steps":[{"do":"measure","on":"A","from":[0,0.5],"to":[0.62,0.5],"text":"250 mm","say":"Measure the length you need from the left end of the board.","label":"Measure the length"},{"do":"line","on":"A","from":[0.62,0],"to":[0.62,1],"say":"Hold the square against the edge and draw a clean line across.","label":"Draw a square line"},{"do":"xwaste","on":"A","area":[0.66,0.12,0.96,0.88],"say":"Now mark a big X on the piece you will throw away.","label":"X the waste side"},{"do":"saw","on":"A","from":[0.63,0],"to":[0.63,1],"say":"Saw just on the X side of the line, with long, light strokes.","label":"Cut on the X side"},{"do":"check","on":"A","ok":true,"say":"The part you keep is exactly the right length.","label":"Exact length"}]}',
+    JSON.stringify(EXAMPLE),
     ...(fix ? ['', `Your previous reply could not be used, fix these problems: ${fix}`] : []),
     'Reply with ONE JSON object only, no other text: {"tips":[ ... ]}',
     ...tail(marker)
@@ -125,7 +171,7 @@ function assemble(outline, tips) {
   if (list.length < MIN_TIPS) throw Error(`Mới viết được ${list.length} mẹo, cần ít nhất ${MIN_TIPS}. Bấm lại để Muse viết tiếp.`);
   const script = {
     title: outline.title || `${list.length} Woodworking Tricks That Actually Work`,
-    intro: outline.intro || 'Here are some simple woodworking tricks that save wood, time and patience.',
+    intro: outline.intro || 'These simple tricks fix the most annoying problems in any workshop.',
     outro: outline.outro || 'Which trick will you try first? Tell us in the comments.',
     description: outline.description, hashtags: outline.hashtags, keywords: outline.keywords, tips: list
   };
@@ -253,4 +299,4 @@ function createTipsWriter({ dom, openMuse, getMuse, getSettings, delay, notify =
   return { write, cancel, status, get busy() { return state.busy; } };
 }
 
-module.exports = { createTipsWriter, topicsInstruction, tipsInstruction, parseTopics, parseTips, checkTip, assemble, countOf, DEFAULT_TIPS, MIN_TIPS, MAX_TIPS };
+module.exports = { createTipsWriter, EXAMPLE, IDEAS, topicsInstruction, tipsInstruction, parseTopics, parseTips, checkTip, assemble, countOf, DEFAULT_TIPS, MIN_TIPS, MAX_TIPS };

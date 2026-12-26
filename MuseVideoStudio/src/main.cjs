@@ -723,8 +723,9 @@ async function runJobOnce(job,worker,signal,{recover=false}={}) {
     throw Error('Không còn tài khoản tạo được video.');
   };
   const want=Math.trunc(Number(job.wantAccount)||0);delete job.wantAccount;   // «Thử TK khác» có chọn đích danh tài khoản
-  const slot=want>=1&&want<=settings.accountCount?want-1:pinned&&job.account?Number(job.account)-1:settings.dispatchMode==='parallel'?worker:pickNext();
-  validAccount(slot);
+  // oneOff: việc lẻ (ảnh bìa) chạy trên tài khoản vừa thuê, kể cả tài khoản ngoài số luồng đang chọn.
+  const slot=want>=1&&want<=(job.oneOff?MAX_ACCOUNTS:settings.accountCount)?want-1:pinned&&job.account?Number(job.account)-1:settings.dispatchMode==='parallel'?worker:pickNext();
+  if(job.oneOff)validLoginAccount(slot);else validAccount(slot);
   const muse=browsers.get(slot),check=()=>{if(signal.aborted)throw stoppedError();},step=p=>abortable(p,signal);
   check();job.account=slot+1;assertMuse(muse);muse.pinPage?.(job.id);
   const profileKey=accountProfileKey(slot),currentSession=sessionId(profileKey);
@@ -1657,32 +1658,53 @@ app.whenReady().then(async () => {
     meta.portrait=dest;meta.portraitFor=figure;meta.portraitAt=Date.now();if(fresh)meta.portraitN=(Number(meta.portraitN)||0)+1;
     return readUrl(dest);
   }
-  // Một ảnh do Muse vẽ cho tính năng khác (ảnh bìa AI của Truyện đời thường): gửi MỘT việc kind image (kèm ảnh tham chiếu nếu có), đợi xong (tối đa 8 phút),
-  // chép về dir/<name>.<đuôi> rồi bỏ việc khỏi hàng đợi. Trả đường dẫn file; ném lỗi (có chữ giải thích) nếu hàng đợi bận hoặc Muse không vẽ được.
-  async function museImageFile({prompt,references=[],dir,name,aspect='16:9'}){
-    if(queue.active||starting)throw Error('Hàng đợi Muse đang chạy nên chưa vẽ được ảnh bìa AI. Chờ hàng đợi xong rồi bấm lại.');
+  // Một ảnh do Muse vẽ cho tính năng khác (ảnh bìa): gửi MỘT việc kind image (kèm ảnh tham chiếu nếu có) trên một tài khoản đang đăng nhập được,
+  // tài khoản đó hỏng (không thấy ô chat, hết lượt…) thì đổi tài khoản khác (tối đa 3). Chép về dir/<name>.<đuôi> rồi bỏ việc khỏi hàng đợi.
+  // Trả đường dẫn file; ném lỗi (có chữ giải thích) nếu hàng đợi bận hoặc Muse không vẽ được.
+  async function museImageFile({prompt,references=[],dir,name,aspect='16:9',signal}){
+    const busy=()=>queue.active||starting;
+    if(busy())throw Error('Hàng đợi Muse đang chạy nên chưa vẽ được ảnh bìa AI. Chờ hàng đợi xong rồi bấm lại.');
+    if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
     const refs=[...references].filter(Boolean);
     await queue.add([{kind:'image',prompt,references:refs,image:refs[0]||'',aspect}]);
     const job=[...queue.jobs].reverse().find(j=>j.kind==='image'&&j.prompt===prompt.trim());
     if(!job)throw Error('Không thêm được việc vẽ ảnh bìa vào hàng đợi.');
-    try{await handlers.start({kind:'image'});}catch(e){await queue.remove(job.id).catch(()=>{});throw e;}
-    const t0=Date.now();let cur=job;
-    while(Date.now()-t0<8*60*1000){
-      await new Promise(r=>setTimeout(r,2000));
-      cur=queue.jobs.find(j=>j.id===job.id);
-      if(!cur||['failed','interrupted'].includes(cur.status))break;
-      if(cur.status==='completed'&&cur.output)break;
+    const stopped=()=>{if(signal?.aborted)throw Object.assign(Error('Đã dừng.'),{name:'AbortError'});};
+    const halt=()=>queue.controllers.get(job.id)?.abort();
+    signal?.addEventListener('abort',halt);
+    let problem='';
+    try{
+      for(let attempt=0;attempt<3;attempt++){
+        stopped();
+        if(busy())throw Error('Hàng đợi Muse đang chạy nên chưa vẽ được ảnh bìa AI. Chờ hàng đợi xong rồi bấm lại.');
+        const lease=leaseMuseAccount('cover-image');
+        if(!lease){problem=problem||'không có tài khoản Muse nào đang rảnh và đăng nhập được';break;}
+        const limit=setTimeout(halt,8*60*1000);
+        try{
+          const browser=browsers.get(lease.index);
+          if(!browser||browser.isDestroyed()||!browser.museStarted)await openMuse(lease.index);
+          stopped();
+          job.oneOff=true;job.wantAccount=lease.index+1;
+          await queue.runOne(job.id);
+          const out=job.status==='completed'?job.output:'';
+          if(out&&await fs.stat(out).then(x=>x.isFile()&&x.size>2000,()=>false)){
+            lease.good();
+            await fs.mkdir(dir,{recursive:true});
+            const dest=path.join(dir,name+(path.extname(out).toLowerCase()||'.png'));
+            await fs.copyFile(out,dest);
+            return dest;
+          }
+          problem='tài khoản '+(lease.index+1)+': '+String(job.error||'chưa nhận được ảnh');
+          lease.fail();
+        }catch(e){if(e.name==='AbortError')throw e;problem='tài khoản '+(lease.index+1)+': '+String(e.message);lease.fail();}
+        finally{clearTimeout(limit);lease.release();}
+      }
+      stopped();
+      throw Error('Muse chưa vẽ được ảnh bìa: '+problem.slice(0,160));
+    }finally{
+      signal?.removeEventListener('abort',halt);
+      if(job.status!=='running')await queue.remove(job.id).catch(()=>{});
     }
-    const out=cur&&cur.status==='completed'?cur.output:'';
-    if(!out||!await fs.stat(out).then(s=>s.isFile()&&s.size>2000,()=>false)){
-      if(cur&&cur.status!=='running')await queue.remove(job.id).catch(()=>{});
-      throw Error('Muse chưa vẽ được ảnh bìa'+(cur&&cur.error?': '+String(cur.error).slice(0,120):'')+'. Bấm «Tạo 3 ảnh bìa» để thử lại.');
-    }
-    await fs.mkdir(dir,{recursive:true});
-    const dest=path.join(dir,name+(path.extname(out).toLowerCase()||'.png'));
-    await fs.copyFile(out,dest);
-    await queue.remove(job.id).catch(()=>{});
-    return dest;
   }
   mapService=createMapService({getSettings:()=>settings,voice:voiceService,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,...(()=>{const f=createWindowFrames({BrowserWindow,ipcMain});return{renderFrames:f.renderFrames,renderStill:f.renderStill};})(),userDataDir:app.getPath('userData')});
   zoomService=createZoomService({getSettings:()=>settings,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,renderFrames:createWindowFrames({BrowserWindow,ipcMain,page:'zoom-render.html',preload:'zoom-render-preload.cjs',channel:'zoom:frame',api:'ZoomRender',ready:'__zoomRenderReady',initOf:({timeline})=>JSON.stringify({timeline})}).renderFrames});
@@ -2237,6 +2259,15 @@ app.whenReady().then(async () => {
         .then(async r=>{settings.tipsTitles=[...new Set([...(settings.tipsTitles||[]),...r.titles])].slice(-300);await keep(r.dir,{done:true,outputs:r.outputs});},
           async()=>{const s=tipsService.status();await keep(s.dir,{outputs:s.outputs});})
         .catch(()=>{});
+      return snapshot();
+    },
+    // «Muse vẽ ảnh bìa»: vẽ (lại) ảnh bìa cho video mẹo vừa làm, không dựng lại video.
+    tipsThumb: async()=>{
+      if(tipsService.busy||zoomService.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
+      const dir=String(settings.tipsLast?.dir||'');
+      if(!dir)throw Error('Chưa có video mẹo để vẽ ảnh bìa.');
+      await licenseManager.requireLongTerm();
+      void tipsService.thumbs({dir}).catch(()=>{});
       return snapshot();
     },
     tipsCancel: async()=>{tipsService?.cancel();return snapshot();},

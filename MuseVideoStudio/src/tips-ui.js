@@ -29,6 +29,7 @@
     $('meoStop').hidden = !t.busy;
     const unfinished = !active && t.last && t.last.dir && !t.last.done;
     $('meoResume').hidden = !unfinished;
+    $('meoThumb').hidden = active || !(t.last && t.last.dir && t.last.done);
     $('meoVoiceSetup').hidden = ready || !voice.ready;
     $('meoVoiceSetup').disabled = Boolean(voice.setupBusy);
     $('meoVoiceSetup').textContent = voice.setupBusy ? 'Đang cài giọng…' : 'Cài Chatterbox (giọng đọc)';
@@ -65,6 +66,7 @@
   };
   $('meoStart').onclick = () => { if (!$('meoStart').disabled) make(false); };
   $('meoResume').onclick = () => make(true);
+  $('meoThumb').onclick = async () => { $('meoThumb').disabled = true; try { const snap = await call('tipsThumb'); if (snap) render(snap); } finally { $('meoThumb').disabled = false; } };
   $('meoStop').onclick = async () => { const snap = await call('tipsCancel'); if (snap) render(snap); };
   $('meoVoiceSetup').onclick = async () => { const snap = await call('storySetupChatterbox'); if (snap) render(snap); };
   $('meoOpen').onclick = () => call('tipsReveal');

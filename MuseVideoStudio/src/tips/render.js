@@ -76,6 +76,7 @@ function pieceView(piece, seed) {
 
   const blockMeshes = (blocks, into) => {
     for (const block of blocks) {
+      if (block.axis) { into.add(flipped(block, blocks)); continue; }
       const mesh = new THREE.Mesh(blockGeometry(piece, block, blocks, P.inside, seed), mats);
       mesh.castShadow = mesh.receiveShadow = true;
       const shape = block.poly.map(q => new THREE.Vector2(q[0], q[1]));
@@ -96,6 +97,17 @@ function pieceView(piece, seed) {
   };
   const drop = group => { for (const child of [...group.children]) { group.remove(child); child.traverse(o => o.geometry && o.geometry.dispose()); } };
   const local = (u, v, h) => V((u - piece.L / 2) / 1000, h / 1000, -(v - piece.W / 2) / 1000);
+  // nửa đã lật thành góc vuông: dựng từ hình trước khi lật rồi quay 180° quanh đường cắt
+  const flipped = (block, blocks) => {
+    const source = { poly: block.src, top: block.top }, others = blocks.filter(b => b.axis && b !== block).map(b => ({ poly: b.src, top: b.top }));
+    const mesh = new THREE.Mesh(blockGeometry(piece, source, [source, ...others], P.inside, seed), mats);
+    mesh.castShadow = mesh.receiveShadow = true;
+    const [p, q] = block.axis, from = local(p[0], p[1], piece.t / 2), axis = local(q[0], q[1], piece.t / 2).sub(from).normalize();
+    mesh.geometry.translate(-from.x, -from.y, -from.z);
+    mesh.geometry.applyQuaternion(new THREE.Quaternion().setFromAxisAngle(axis, Math.PI));
+    mesh.geometry.translate(from.x, from.y, from.z);
+    return mesh;
+  };
 
   const view = {
     piece, root, roll, inner, items, face, local, offGroups: [],
@@ -104,6 +116,18 @@ function pieceView(piece, seed) {
       roll.position.y = p.t / 2000; roll.rotation.x = p.roll; inner.position.y = -p.t / 2000;
     },
     blocks(list) { drop(body); blockMeshes(list, body); },
+    part(list) { const g = new THREE.Group(); blockMeshes(list, g); inner.add(g); return g; },
+    bend(spec, k = 1) {   // uốn tấm đã cưa rãnh: dời từng đỉnh của khối gỗ và lớp hình vẽ
+      body.traverse(o => {
+        const g = o.geometry; if (!g) return;
+        const pos = g.attributes.position, base = g.userData.base || (g.userData.base = pos.array.slice());
+        for (let i = 0; i < pos.count; i++) {
+          const [u, h] = P.bent(spec, base[i * 3] * 1000 + piece.L / 2, base[i * 3 + 1] * 1000, k);
+          pos.setXY(i, (u - piece.L / 2) / 1000, h / 1000);
+        }
+        pos.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingSphere();
+      });
+    },
     off(list) {
       for (const g of view.offGroups) { inner.remove(g); drop(g); }
       view.offGroups = list.map(part => {
@@ -138,7 +162,25 @@ function pieceView(piece, seed) {
       for (const d of list) {
         const k = d.p == null ? 1 : d.p;
         if (k <= 0) continue;
-        if (d.k === 'mark') { stroke([d.u - 7, d.v - 7], [d.u + 7, d.v + 7], sat(k * 2), 1.5, lead); stroke([d.u - 7, d.v + 7], [d.u + 7, d.v - 7], sat(k * 2 - 1), 1.5, lead); }
+        ctx.globalAlpha = d.alpha == null ? 1 : sat(d.alpha);
+        if (d.k === 'crack') {
+          const n = 16, pts = Array.from({ length: n + 1 }, (_, i) => { const f = i / n; return [lerp(d.u, d.end, f), d.v + (i ? Math.sin(i * 12.9898) * 4.5 + Math.sin(i * 4.1) * 2.5 : 0)]; });
+          const upto = Math.max(1, Math.round(n * k));
+          for (let i = 0; i < upto; i++) { const w = 3.4 * (1 - i / (n + 2)); stroke([pts[i][0], pts[i][1] - 1.6], [pts[i + 1][0], pts[i + 1][1] - 1.6], 1, w * 0.6, 'rgba(255,230,190,.85)'); stroke(pts[i], pts[i + 1], 1, w, 'rgba(38,16,4,.96)'); }
+        } else if (d.k === 'tape') {
+          ctx.lineCap = 'butt';
+          for (const [width, color] of [[26, 'rgba(36,112,190,.95)'], [17, 'rgba(58,136,212,.95)']]) {
+            ctx.strokeStyle = color; ctx.lineWidth = width * px; ctx.beginPath(); ctx.moveTo(X(d.a[0]), Y(d.a[1])); ctx.lineTo(X(lerp(d.a[0], d.b[0], k)), Y(lerp(d.a[1], d.b[1], k))); ctx.stroke();
+          }
+        } else if (d.k === 'salt') {
+          const [u1, v1, u2, v2] = d.area, frac = x => x - Math.floor(x);
+          for (let i = 0; i < 160 * k; i++) {
+            const u = u1 + (u2 - u1) * frac(i * 0.618034), v = v1 + (v2 - v1) * frac(i * 0.381966 + i * i * 0.0137), r = (0.7 + frac(i * 0.27)) * px;
+            ctx.fillStyle = i % 3 ? 'rgba(255,255,255,.97)' : 'rgba(214,226,235,.95)'; ctx.fillRect(X(u), Y(v), r * 1.5, r * 1.5);
+          }
+        } else if (d.k === 'plug') {
+          for (const [du, dv] of [[-1.7, -1], [1.7, -0.6], [0, 1.8]]) { ctx.beginPath(); ctx.arc(X(d.u + du), Y(d.v + dv), 2 * px, 0, 7); ctx.fillStyle = '#efdcab'; ctx.fill(); ctx.strokeStyle = 'rgba(90,58,24,.9)'; ctx.lineWidth = 0.7 * px; ctx.stroke(); }
+        } else if (d.k === 'mark') { stroke([d.u - 7, d.v - 7], [d.u + 7, d.v + 7], sat(k * 2), 1.5, lead); stroke([d.u - 7, d.v + 7], [d.u + 7, d.v - 7], sat(k * 2 - 1), 1.5, lead); }
         else if (d.k === 'line') stroke(d.a, d.b, k, 1.4, lead);
         else if (d.k === 'measure') {
           stroke(d.a, d.b, k, 0.9, lead);
@@ -168,6 +210,7 @@ function pieceView(piece, seed) {
           stroke(d.a, d.b, 1, 1 + 1.8 * k, 'rgba(58,30,12,' + (0.55 + 0.4 * k) + ')');
         }
       }
+      ctx.globalAlpha = 1;
       tex.needsUpdate = true;
     },
     dispose() { drop(body); for (const g of view.offGroups) drop(g); drop(items); tex.dispose(); decalMat.dispose(); face.dispose(); }
@@ -187,9 +230,21 @@ function zigzag(area, count) {
 }
 
 // Đinh, vít, cảo, ghim, dây đã nằm trên tấm gỗ từ các bước trước.
-function fixtures(view, list) {   // cảo đứng theo bàn (không theo tấm gỗ) nên dựng riêng
+// Đinh được giữ bằng kẹp quần áo: trả nhóm gồm đinh và kẹp (kẹp quay theo hướng heading).
+function pegged(view, d, heading) {
+  const g = new THREE.Group(), top = P.heightAt(view.piece, [d.u, d.v]);
+  const nail = Tools.nail(), pin = Tools.clothespin();
+  nail.position.copy(view.local(d.u, d.v, top)).y += 0.036;
+  pin.position.copy(view.local(d.u, d.v, top)).y += 0.024; pin.rotation.y = heading;
+  g.add(nail, pin); g.userData = { nail, pin };
+  return g;
+}
+function fixtures(view, list, skip = () => false) {   // cảo đứng theo bàn (không theo tấm gỗ) nên dựng riêng
   const piece = view.piece;
   for (const d of list) {
+    if (skip(d)) continue;
+    if (d.k === 'band') { const band = Tools.rubberBand(); band.position.copy(view.local(d.u, d.v, P.heightAt(piece, [d.u, d.v]))).y += 0.0022; view.items.add(band); continue; }
+    if (d.k === 'peg') { view.items.add(pegged(view, d, Math.PI)); continue; }
     if (d.k === 'nail' || d.k === 'screw') {
       const obj = d.k === 'nail' ? Tools.nail() : Tools.screw(), lift = d.k === 'nail' ? 0.0017 : 0.0008;
       if (piece.flipped) { obj.position.copy(view.local(d.u, piece.W - d.v, 0)).y -= lift; obj.rotation.x = Math.PI; }
@@ -280,7 +335,7 @@ function cameraKeys() {
   const lim = v ? { min: 0.165, max: 0.33, pad: 0.075 } : { min: 0.27, max: 0.52, pad: 0.12 };
   for (const seg of tl.segments) {
     const tip = script.tips[seg.tip], st = states[seg.tip];
-    const all = state => state.pieces.flatMap(p => [W3(p, 0, 0, p.t), W3(p, p.L, p.W, p.t)]);
+    const all = state => state.pieces.flatMap(p => P.outline(p).map(q => V(q[0] / 1000, q[1] / 1000, q[2] / 1000)));
     let k;
     if (seg.kind === 'step') {
       const before = st[seg.step], step = tip.steps[seg.step];
@@ -296,7 +351,10 @@ function cameraKeys() {
           pts.push(line.near.clone().addScaledVector(line.d, v ? 0.07 : 0.13).setY(line.near.y + 0.07));
         }
         if (step.do === 'drill' || step.do === 'screw') { elev = 36 * rad; pts.push(pts[0].clone().setY(pts[0].y + 0.19)); }
-        if (step.do === 'nail' || step.do === 'chisel') { elev = 36 * rad; pts.push(pts[0].clone().setY(pts[0].y + 0.15)); }
+        if (step.do === 'nail' || step.do === 'chisel' || step.do === 'blunt') { elev = 36 * rad; pts.push(pts[0].clone().setY(pts[0].y + 0.15)); }
+        if (step.do === 'toothpick' || step.do === 'unscrew' || step.do === 'rubberband' || step.do === 'peg' || step.do === 'salt') { elev = 38 * rad; pts.push(pts[0].clone().setY(pts[0].y + 0.11)); }
+        if (step.do === 'bend') elev = 26 * rad;
+        if (step.do === 'corner' || step.do === 'kerf') elev = 52 * rad;
         k = frameFor(pts, { ...lim, elev, azim });
       }
     } else if (seg.kind === 'card') {
@@ -348,7 +406,10 @@ function buildStage(seg) {
   const state = list[index], views = new Map();
   state.pieces.forEach((source, i) => {
     const piece = { ...source }, view = pieceView(piece, seg.tip * 37 + i * 11 + 5);
-    view.pose(piece); view.blocks(piece.blocks); view.off(piece.off); view.decals(piece.decals); fixtures(view, piece.decals);
+    const step = seg.kind === 'step' ? tip.steps[seg.step] : null;
+    // đồ mà bước này tự diễn (đinh đang kẹp, vít đang gỡ) thì không dựng sẵn
+    const mine = d => step && step.on === piece.id && ((step.do === 'nail' && d.k === 'peg') || (step.do === 'unscrew' && (d.k === 'screw' || d.k === 'band')));
+    view.pose(piece); view.blocks(piece.blocks); view.off(piece.off); view.decals(piece.decals); fixtures(view, piece.decals, mine); view.bend(piece.bend);
     views.set(piece.id, view); group.add(view.root);
   });
   // cảo còn kẹp ở các bước giữa; bước kiểm tra và cảnh giải thích thì tháo ra để thấy thành phẩm
@@ -374,8 +435,14 @@ function buildStage(seg) {
     if (ops.includes('chisel')) flat(Tools.chisel(), Math.PI / 2, 0.012, -0.8);
     if (ops.includes('nail') || ops.includes('chisel')) flat(Tools.hammer(), Math.PI / 2, 0.014, -0.2);
     if (ops.includes('drill') || ops.includes('screw')) flat(Tools.drill(), -Math.PI / 2, 0.03, 2.3);
-    if (ops.includes('glue')) flat(Tools.glueBottle(), 0, 0, 0);
+    if (ops.includes('glue') || ops.includes('toothpick')) flat(Tools.glueBottle(), 0, 0, 0);
     if (ops.includes('sand')) flat(Tools.sander(), 0, 0, 0.4);
+    if (ops.includes('tape')) flat(Tools.tapeRoll(), -Math.PI / 2, 0.012, 0);
+    if (ops.includes('toothpick')) flat(Tools.toothpick(), Math.PI / 2, 0.002, 0.5);
+    if (ops.includes('rubberband')) flat(Tools.rubberBand(), 0, 0.002, 0);
+    if (ops.includes('peg')) flat(Tools.clothespin(), 0, 0.006, 0.6);
+    if (ops.includes('soap')) flat(Tools.soapBar(), 0, 0, 0.3);
+    if ((ops.includes('kerf') || ops.includes('corner')) && !ops.includes('saw')) flat(Tools.backSaw(), -Math.PI / 2, 0.009, 0.15);
     const first = state.pieces[0], z = first.W / 2000 + 0.13, gap = vertical() ? 0.11 : 0.2;
     lay.slice(0, vertical() ? 4 : 5).forEach((w, i, a) => {
       const holder = new THREE.Group(); holder.add(w);
@@ -569,7 +636,7 @@ function setupStep(st, seg, tip, list) {
     }
     case 'drill': case 'screw': {
       const [u, v] = uv(step.at), surface = at(u, v), isScrew = step.do === 'screw';
-      const tool = hold(Tools.drill(isScrew ? 0.0024 : Math.min(0.011, step.d / 2000)));
+      const tool = hold(Tools.drill(isScrew ? 0.0024 : Math.min(0.011, step.d / 2000), isScrew));
       const screw = isScrew ? hold(Tools.screw()) : null;
       const draw = isScrew ? null : addDecal({ k: 'hole', u, v, d: step.d });
       const chips = particles(isScrew ? 1 : 240, piece.wood === 'walnut' ? 0x7a5236 : 0xe6c592, 0.0032); hold(chips.mesh);
@@ -605,6 +672,7 @@ function setupStep(st, seg, tip, list) {
       const [u, v] = uv(step.at), surface = at(u, v), hits = P.strikes(step, seg);
       const nail = hold(Tools.nail()), ham = hold(Tools.hammer());
       const proud = n => 0.034 * (1 - Math.min(1, n / hits.length));
+      const held = piece.decals.some(d => d.k === 'peg' && Math.hypot(d.u - u, d.v - v) < 14) ? hold(Tools.clothespin()) : null;
       update((t, ax) => {
         view.decals(piece.decals);
         const done = hits.filter(h => t >= h).length;
@@ -612,7 +680,11 @@ function setupStep(st, seg, tip, list) {
         const strikeAt = surface.clone().add(V(0, proud(done) + 0.0018, 0));
         swingHammer(ham, strikeAt, t, hits, a, ax, away(t, ax.armR), present(t));
         const let_go = ease((t - hits[0] - 0.12) / 0.45);
-        if (let_go < 1) {
+        if (held) {
+          held.position.copy(surface).add(V(0, 0.024, 0)).addScaledVector(ax.r, -0.3 * let_go); held.rotation.y = Math.atan2(ax.r.z, -ax.r.x); held.visible = let_go < 1 && present(t);
+          if (let_go < 1) hands.pinch('left', surface.clone().add(V(0, 0.026, 0)).addScaledVector(ax.r, -0.062 - 0.3 * let_go).add(away(t, ax.armL)), dirOf([ax.r, 0.8], [ax.f, -0.35], [UP, -0.4]));
+          else rest(t, ax, u);
+        } else if (let_go < 1) {
           const grab = surface.clone().add(V(0, 0.02, 0)).addScaledVector(ax.armL, 0.3 * let_go);
           hands.pinch('left', grab.add(away(t, ax.armL)), dirOf([ax.r, 0.75], [ax.f, -0.45], [UP, -0.35]));
         } else rest(t, ax, u);
@@ -645,7 +717,7 @@ function setupStep(st, seg, tip, list) {
         block.position.copy(under); block.rotation.y = piece.angle + 0.08 * Math.sin(t * 3); block.visible = present(t);
         hands.press('right', under.clone().add(V(0, 0.034, 0)).addScaledVector(ax.f, -0.012), dirOf([ax.r, -0.55], [ax.f, -0.8], [UP, -0.12]));
         view.face.color.copy(base).multiplyScalar(1 + 0.13 * sweep); view.face.roughness = rough - 0.16 * sweep;
-        view.decals(piece.decals);
+        view.decals(piece.decals.map(d => ['mark', 'line', 'measure', 'x', 'circle'].includes(d.k) ? { ...d, alpha: 1 - sweep * 1.25 } : d));
         rest(t, ax, u);
         dust.update(t, a + 0.2, a + span * 0.9, r => {
           const uu = lerp(piece.L * 0.1, piece.L * 0.9, r[0]), from = at(uu, piece.W * r[1], 2);
@@ -713,6 +785,261 @@ function setupStep(st, seg, tip, list) {
       });
       break;
     }
+    case 'crack': {
+      const [u, v] = uv(step.at), draw = addDecal({ k: 'crack', u, v, end: u < piece.L / 2 ? 0 : piece.L });
+      update((t, ax) => { draw(ease((busy(t) - 0.12) / 0.45)); rest(t, ax, u); });
+      break;
+    }
+    case 'tape': {
+      const A = uv(step.from), B = uv(step.to), draw = addDecal({ k: 'tape', a: A, b: B });
+      const pa = at(...A), pb = at(...B), len = pa.distanceTo(pb), d = pb.clone().sub(pa); d.y = 0; d.normalize();
+      const roll = hold(new THREE.Group()), wheel = Tools.tapeRoll(); roll.add(wheel); roll.rotation.y = Math.atan2(-d.z, d.x);
+      update((t, ax) => {
+        const q = ease((busy(t) - 0.14) / 0.68); draw(q);
+        const lift = 0.09 * ease((t - (a + span * 0.86)) / 0.5);
+        roll.position.copy(pa).lerp(pb, q).add(V(0, 0.036 + lift, 0)).add(away(t, ax.armR)); roll.visible = present(t);
+        wheel.rotation.z = -q * len / 0.036;
+        hands.pinch('right', roll.position.clone().add(V(0, 0.028, 0)), dirOf([ax.r, -0.5], [ax.f, -0.35], [UP, -0.8]), dirOf([ax.r, 0.6], [UP, 0.5], [ax.f, 0.3]));
+        rest(t, ax, Math.min(A[0], B[0]));
+      });
+      break;
+    }
+    case 'peel': {
+      const tape = [...piece.decals].reverse().find(d => d.k === 'tape');
+      if (!tape) break;
+      const others = piece.decals.filter(d => d.k !== 'tape');
+      const pa = at(...tape.a), pb = at(...tape.b);
+      const ribbon = hold(new THREE.Mesh(new THREE.BoxGeometry(1, 0.0006, 0.026), new THREE.MeshStandardMaterial({ color: 0x3a88d4, roughness: 0.75 })));
+      ribbon.castShadow = true;
+      update((t, ax) => {
+        const q = ease((busy(t) - 0.18) / 0.66);
+        view.decals(q < 1 ? [...others, { ...tape, a: [lerp(tape.a[0], tape.b[0], q), lerp(tape.a[1], tape.b[1], q)] }] : others);
+        const point = pa.clone().lerp(pb, q), d = pb.clone().sub(pa).normalize();
+        const hand = point.clone().addScaledVector(d, -0.02).add(V(0, 0.035 + 0.06 * Math.min(1, q * 2), 0)).add(away(t, ax.armR));
+        const x = hand.clone().sub(point), length = Math.max(0.01, x.length()); x.normalize();
+        const z = x.clone().cross(UP).lengthSq() > 1e-6 ? x.clone().cross(UP).normalize() : V(0, 0, 1);
+        ribbon.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
+        ribbon.scale.x = length; ribbon.position.copy(point).addScaledVector(x, length / 2);
+        ribbon.visible = q > 0 && present(t);
+        hands.pinch('right', hand, dirOf([ax.r, -0.55], [ax.f, -0.4], [UP, -0.7]));
+        rest(t, ax, tape.b[0]);
+      });
+      break;
+    }
+    case 'toothpick': {
+      const [u, v] = uv(step.at), surface = at(u, v);
+      const picks = [[-1.8, -1], [1.8, -0.6], [0, 1.9]].map(([du, dv]) => hold(Tools.toothpick()));
+      const bits = particles(24, 0xe8cf9a, 0.004); hold(bits.mesh);
+      const draw = addDecal({ k: 'plug', u, v });
+      update((t, ax) => {
+        const k = busy(t), snap = k > 0.8;
+        let lead = null;
+        picks.forEach((pick, i) => {
+          const q = ease((k - 0.08 - i * 0.2) / 0.18), off = [[-0.0017, 0.001], [0.0017, 0.0006], [0, -0.0018]][i];
+          const lean = dirOf([UP, 1], [ax.r, (i - 1) * 0.12 + 0.1]);
+          pick.position.copy(surface).add(V(off[0], lerp(0.09, -0.014, q), off[1])); pick.quaternion.setFromUnitVectors(UP, lean);
+          pick.visible = present(t) && k > 0.04 + i * 0.2 && !snap;
+          if (k > 0.04 + i * 0.2 && q < 1 && !lead) lead = pick.position.clone().addScaledVector(lean, 0.05);
+        });
+        draw(snap ? 1 : 0);
+        if (!snap) { if (lead) hands.pinch('right', lead.add(away(t, ax.armR)), dirOf([ax.r, -0.5], [ax.f, -0.4], [UP, -0.75])); else hands.pinch('right', surface.clone().add(V(0.004, 0.05, 0)).add(away(t, ax.armR)), dirOf([ax.r, -0.5], [ax.f, -0.4], [UP, -0.75])); }
+        else hands.pinch('right', surface.clone().add(V(0, 0.022, 0)).addScaledVector(ax.r, 0.05 * ease((k - 0.8) / 0.15)).add(away(t, ax.armR)), dirOf([ax.r, -0.6], [ax.f, -0.4], [UP, -0.6]));
+        rest(t, ax, u);
+        bits.update(t, a + span * 0.8, a + span * 0.83, r => ({ from: surface.clone().add(V(0, 0.004 + r[0] * 0.03, 0)), vel: dirOf([ax.r, r[1] - 0.3], [ax.f, r[2] - 0.5], [UP, 0.6]).multiplyScalar(0.08 + r[3] * 0.1), floor: 0.001 }));
+      });
+      break;
+    }
+    case 'rubberband': {
+      const [u, v] = uv(step.at), surface = at(u, v), band = hold(Tools.rubberBand());
+      update((t, ax) => {
+        view.decals(piece.decals);
+        const q = ease((busy(t) - 0.12) / 0.62);
+        band.position.copy(surface).add(V(0, lerp(0.075, 0.0024, q), 0)); band.visible = present(t);
+        band.scale.x = 1 + 0.35 * Math.sin(q * Math.PI);
+        const side = s => band.position.clone().add(V(s * 0.029 * band.scale.x, 0.001, 0));
+        const lift = V(0, 0.05 * ease((busy(t) - 0.82) / 0.18), 0);
+        hands.pinch('left', side(-1).add(lift).add(away(t, ax.armL)), dirOf([ax.r, 0.6], [ax.f, -0.4], [UP, -0.65]));
+        hands.pinch('right', side(1).add(lift).add(away(t, ax.armR)), dirOf([ax.r, -0.6], [ax.f, -0.4], [UP, -0.65]));
+      });
+      break;
+    }
+    case 'unscrew': {
+      const [u, v] = uv(step.at), surface = at(u, v);
+      const tool = hold(Tools.drill(0.0024, true)), screw = hold(Tools.screw());
+      const band = piece.decals.some(d => d.k === 'band') ? hold(Tools.rubberBand()) : null;
+      update((t, ax) => {
+        view.decals(piece.decals);
+        const k = busy(t), rise = ease((k - 0.26) / 0.44), lift = ease((k - 0.74) / 0.22);
+        const y = 0.0008 + 0.031 * rise + lift * 0.075;
+        screw.position.copy(surface).add(V(0, y, 0)); screw.rotation.y = (t - a) * 26 * (rise > 0 && rise < 1 ? 1 : 0); screw.visible = true;
+        const drop = 0.09 * (1 - ease((k - 0.04) / 0.2));
+        tool.position.copy(screw.position).add(V(0, 0.0006 + drop, 0)).add(away(t, ax.armR)); tool.visible = present(t);
+        if (band) { band.position.copy(screw.position).add(V(0, 0.0016, 0)).addScaledVector(ax.r, -0.06 * lift); band.visible = true; }
+        const handle = dirOf([ax.r, 0.72], [ax.f, 0.68]);
+        tool.rotation.y = Math.atan2(-handle.z, handle.x);
+        tool.userData.spin.rotation.y = k > 0.22 && k < 0.75 ? -(t - a) * 41 : 0;
+        const gp = tool.userData.grip.point.clone().applyQuaternion(tool.quaternion).add(tool.position);
+        const axis = tool.userData.grip.dir.clone().applyQuaternion(tool.quaternion);
+        hands.grip('right', gp, axis, dirOf([ax.r, 0.9], [ax.f, 0.05], [UP, 0.45]), 0.0165);
+        rest(t, ax, u);
+      });
+      break;
+    }
+    case 'salt': {
+      const area = [step.area[0] * piece.L, step.area[1] * piece.W, step.area[2] * piece.L, step.area[3] * piece.W];
+      const draw = addDecal({ k: 'salt', area }), grains = particles(200, 0xffffff, 0.0022); hold(grains.mesh);
+      const spot = k => at(lerp(area[0], area[2], 0.12 + 0.76 * sat(k)), (area[1] + area[3]) / 2 + Math.sin(k * 12) * (area[3] - area[1]) * 0.2);
+      update((t, ax) => {
+        const k = sat((busy(t) - 0.14) / 0.68); draw(sat(k * 1.1 - 0.08));
+        const hand = spot(k).add(V(0, 0.055 + Math.sin(t * 17) * 0.004, 0));
+        hands.pinch('right', hand.clone().add(away(t, ax.armR)), dirOf([ax.r, -0.45], [ax.f, -0.3], [UP, -0.82]));
+        grains.update(t, a + span * 0.16, a + span * 0.8, r => {
+          const kk = sat((r[0] * 0.999)), from = spot(kk).add(V((r[1] - 0.5) * 0.012, 0.05, (r[2] - 0.5) * 0.012));
+          return { from, vel: V((r[3] - 0.5) * 0.04, -0.02, (r[4] - 0.5) * 0.04), floor: spot(kk).y + 0.0006 };
+        });
+        rest(t, ax, area[0]);
+      });
+      break;
+    }
+    case 'peg': {
+      const [u, v] = uv(step.at), set = hold(pegged(view, { u, v }, 0));
+      view.items.add(set);
+      const { pin } = set.userData, home = view.local(u, v, P.heightAt(piece, [u, v])), pinHome = pin.position.clone();
+      update((t, ax) => {
+        view.decals(piece.decals);
+        const q = ease((busy(t) - 0.14) / 0.6), off = V(0, 0.07 * (1 - q), 0);
+        set.position.copy(off);
+        pin.rotation.y = Math.atan2(ax.r.z, -ax.r.x) - piece.angle;
+        set.visible = present(t);
+        const tail = W3(piece, u, v, top([u, v])).add(V(0, 0.026, 0)).addScaledVector(ax.r, -0.062).add(off);
+        hands.pinch('left', tail.add(away(t, ax.armL)), dirOf([ax.r, 0.8], [ax.f, -0.35], [UP, -0.4]));
+      });
+      break;
+    }
+    case 'soap': {   // chà ren vít lên bánh xà phòng
+      const [u, v] = uv(step.at), surface = at(u, v);
+      const screw = hold(Tools.screw()), soap = hold(Tools.soapBar()), flakes = particles(70, 0xf2fff4, 0.0022); hold(flakes.mesh);
+      screw.scale.setScalar(1.6);
+      update((t, ax) => {
+        view.decals(piece.decals);
+        const k = busy(t), moving = k > 0.18 && k < 0.84, s = moving ? Math.sin((t - a) * 9) * 0.013 : 0;
+        const axis = dirOf([ax.r, 1], [ax.f, 0.2]);
+        const down = ease((k - 0.04) / 0.16), up = ease((k - 0.84) / 0.16);
+        soap.position.copy(surface).add(V(0, 0.0005, 0)).add(away(t, ax.armL)); soap.rotation.y = Math.atan2(-axis.z, axis.x); soap.visible = present(t);
+        const rub = surface.clone().add(V(0, 0.0265 + 0.06 * (1 - down) + 0.05 * up, 0)).addScaledVector(axis, 0.028 + s);
+        screw.position.copy(rub).add(away(t, ax.armR)); screw.quaternion.setFromUnitVectors(UP, axis); screw.visible = present(t);
+        hands.pinch('right', screw.position.clone().addScaledVector(axis, 0.004), dirOf([ax.r, -0.85], [ax.f, -0.15], [UP, -0.5]));
+        hands.pinch('left', soap.position.clone().addScaledVector(axis, -0.031).add(V(0, 0.013, 0)), dirOf([ax.r, 0.75], [ax.f, -0.45], [UP, -0.45]));
+        flakes.update(t, a + span * 0.22, a + span * 0.8, r => ({ from: surface.clone().add(V((r[0] - 0.5) * 0.045, 0.024, (r[1] - 0.5) * 0.02)), vel: V((r[2] - 0.5) * 0.08, 0.02 + r[3] * 0.05, 0.02 + r[4] * 0.06), floor: surface.y + 0.0005 }));
+      });
+      break;
+    }
+    case 'blunt': {
+      const [u, v] = uv(step.at), surface = at(u, v), nail = hold(Tools.upNail()), ham = hold(Tools.hammer());
+      const hits = [a + span * 0.35, a + span * 0.6];
+      update((t, ax) => {
+        view.decals(piece.decals);
+        const done = hits.filter(h => t >= h).length, { tip, flat, length } = nail.userData;
+        tip.visible = done === 0; flat.visible = done >= 2;
+        if (done === 1) { tip.visible = true; tip.scale.y = 0.4; tip.position.y = length + 0.0016; }
+        nail.position.copy(surface); nail.visible = present(t);
+        swingHammer(ham, surface.clone().add(V(0, length + 0.006 - done * 0.002, 0)), t, hits, a, ax, away(t, ax.armR), present(t));
+        hands.pinch('left', surface.clone().add(V(0, length * 0.45, 0)).add(away(t, ax.armL)), dirOf([ax.r, 0.75], [ax.f, -0.45], [UP, -0.3]));
+      });
+      break;
+    }
+    case 'kerf': {
+      const after2 = P.pieceOf(after, piece.id), [u1, , u2] = [step.area[0] * piece.L, 0, step.area[2] * piece.L], slots = P.kerfSlots(u1, u2);
+      const saw = hold(Tools.backSaw()), grip = saw.userData.grip, length = saw.userData.length;
+      const dust = particles(420, piece.wood === 'walnut' ? 0x8a6242 : 0xe2bd86, 0.0022); hold(dust.mesh);
+      let shown = -1;
+      update((t, ax) => {
+        const k = sat((busy(t) - 0.04) / 0.9), at1 = k * slots.length, i = Math.min(slots.length - 1, Math.floor(at1)), done = k >= 1 ? slots.length : i;
+        if (done !== shown) { shown = done; view.blocks(done === slots.length ? after2.blocks : done ? P.kerfBlocks(piece.blocks, slots.slice(0, done), piece.t) : piece.blocks); }
+        view.decals(k > 0.5 ? after2.decals : piece.decals);
+        const line = sawLine(piece, { p: [slots[i], 0], q: [slots[i], piece.W] }), centre = line.far.clone().lerp(line.near, 0.5);
+        const s = k > 0 && k < 1 ? Math.sin((t - a) * Math.PI * 2 * 3) * 0.035 : 0;
+        const origin = centre.clone().addScaledVector(line.d, -length / 2 + s);
+        origin.y = piece.y / 1000 + piece.t / 1000 * (1 - 0.84 * sat((at1 - i) * 1.5));
+        saw.rotation.y = Math.atan2(-line.d.z, line.d.x);
+        saw.position.copy(origin).add(away(t, ax.armR)); saw.visible = present(t);
+        const gp = grip.point.clone().applyQuaternion(saw.quaternion).add(saw.position), axis = grip.dir.clone().applyQuaternion(saw.quaternion);
+        hands.grip('right', gp, axis, dirOf([line.d, 1], [UP, 0.1], [ax.r, 0.15]), 0.0155);
+        rest(t, ax, slots[i]);
+        dust.update(t, a + 0.15, a + span * 0.92, r => {
+          const q = slots[Math.min(slots.length - 1, Math.floor(r[2] * slots.length))], along = W3(piece, q, piece.W * r[1], piece.t + 1);
+          return { from: along, vel: dirOf([ax.r, r[3] - 0.5], [ax.f, r[4] - 0.3], [UP, 0.5]).multiplyScalar(0.05 + r[0] * 0.09), floor: 0.001 };
+        });
+      });
+      break;
+    }
+    case 'bend': {
+      const after2 = P.pieceOf(after, piece.id), spec = after2.bend;
+      if (!spec) break;
+      const pos = (u, v, h, k) => { const [bu, bh] = P.bent(spec, u, h, k); return W3(piece, bu, v, bh); };
+      update((t, ax) => {
+        const k = ease((busy(t) - 0.12) / 0.72);
+        view.decals(piece.decals); view.bend(spec, k);
+        hands.press('left', pos(Math.max(18, spec.u1 * 0.5), piece.W * 0.45, piece.t + 2, k).add(away(t, ax.armL)), dirOf([ax.r, 0.75], [ax.f, -0.6], [UP, -0.25]));
+        hands.pinch('right', pos(piece.L - 14, piece.W * 0.34, piece.t * 0.6, k).add(away(t, ax.armR)), dirOf([ax.r, -0.55], [ax.f, -0.5], [UP, -0.5]));
+      });
+      break;
+    }
+    case 'corner': {
+      const cut = P.cornerParts(piece, step), after2 = P.pieceOf(after, piece.id);
+      const { far, near, fa, na, d, width } = sawLine(piece, cut);
+      const centre = far.clone().lerp(near, 0.5), saw = hold(Tools.backSaw()), grip = saw.userData.grip, length = saw.userData.length;
+      saw.rotation.y = Math.atan2(-d.z, d.x);
+      const dust = particles(300, piece.wood === 'walnut' ? 0x8a6242 : 0xe2bd86, 0.0026); hold(dust.mesh);
+      const stroke = Math.max(0.03, Math.min(0.075, (length - width) / 2));
+      const pivot = new THREE.Group(), shift = new THREE.Group(); pivot.add(shift); view.inner.add(pivot);
+      const P0 = view.local(cut.axis[0][0], cut.axis[0][1], piece.t / 2), along = view.local(cut.axis[1][0], cut.axis[1][1], piece.t / 2).sub(P0).normalize();
+      const clear = (piece.W * 0.71 + 14) / 1000;   // nhấc đủ cao để mép dưới không quệt bàn khi lật
+      const out = view.local(cut.axis[1][0], cut.axis[0][1], 0).sub(view.local(cut.axis[0][0], cut.axis[1][1], 0)); out.y = 0; out.normalize();
+      if (out.dot(view.local(piece.L, piece.W / 2, 0).sub(view.local(0, piece.W / 2, 0))) < 0) out.negate();
+      pivot.position.copy(P0); shift.position.copy(P0).negate();
+      let mid = [0, 0], count = 0;
+      for (const blk of cut.move) for (const q of blk.poly) { mid[0] += q[0]; mid[1] += q[1]; count++; }
+      mid = [mid[0] / count, mid[1] / count];
+      const probe = view.local(mid[0], mid[1], piece.t / 2).sub(P0).applyAxisAngle(along, Math.PI / 2);
+      const turn = probe.y >= 0 ? 1 : -1;   // lật phần cắt lên trên, không xuyên xuống bàn
+      let moving = null, state = '';
+      const world = local => view.inner.localToWorld(local.clone());
+      update((t, ax) => {
+        const k = sat((busy(t) - 0.02) / 0.46), flip = ease((busy(t) - 0.58) / 0.36), done = flip >= 1;
+        const next = done ? 'done' : k >= 1 ? 'split' : 'whole';
+        if (next !== state) {
+          state = next;
+          if (moving) { shift.remove(moving); moving.traverse(o => o.geometry && o.geometry.dispose()); moving = null; }
+          if (state === 'whole') view.blocks(piece.blocks);
+          else if (state === 'done') view.blocks(after2.blocks);
+          else { view.blocks(cut.keep); moving = view.part(cut.move); shift.add(moving); }
+        }
+        view.decals(done ? after2.decals : k < 1 ? [...piece.decals, { k: 'kerf', a: fa, b: na, p: k }] : after2.decals);
+        const angle = turn * Math.PI * flip;
+        pivot.quaternion.setFromAxisAngle(along, angle);
+        pivot.position.copy(P0).add(V(0, Math.sin(flip * Math.PI) * clear, 0)).addScaledVector(out, Math.sin(flip * Math.PI) * 0.03);
+        const sawing = k < 1, s = t > a + 0.1 && sawing ? Math.sin((t - a) * Math.PI * 2 * 1.4) * stroke : 0;
+        const gone = ease((busy(t) - 0.49) / 0.09);
+        const origin = centre.clone().addScaledVector(d, -length / 2 + s);
+        origin.y = piece.y / 1000 + piece.t / 1000 * (1 - Math.min(1, k * 1.04)) + 0.12 * gone;
+        saw.position.copy(origin).add(away(t, ax.armR)).addScaledVector(ax.r, 0.25 * gone); saw.visible = present(t) && gone < 1;
+        if (busy(t) < 0.53) {
+          const gp = grip.point.clone().applyQuaternion(saw.quaternion).add(saw.position), axis = grip.dir.clone().applyQuaternion(saw.quaternion);
+          hands.grip('right', gp, axis, dirOf([d, 1], [UP, 0.1], [ax.r, 0.15]), 0.0155);
+        } else {
+          view.inner.updateMatrixWorld(true);
+          const end = view.local(mid[0], mid[1], piece.t).sub(P0).applyAxisAngle(along, angle).add(pivot.position);
+          hands.pinch('right', world(end).add(away(t, ax.armR)), dirOf([ax.r, -0.55], [ax.f, -0.45], [UP, -0.6]));
+        }
+        rest(t, ax, (fa[0] + na[0]) / 2);
+        dust.update(t, a + 0.15, a + span * 0.5, r => {
+          const from = far.clone().lerp(near, r[0] < 0.65 ? 1 : r[1]); from.y = piece.y / 1000 + piece.t / 1000 + 0.001;
+          return { from, vel: dirOf([d, 0.4 + r[2]], [UP, 0.3 + r[3]], [ax.r, (r[4] - 0.5) * 1.5]).multiplyScalar(0.08 + r[1] * 0.16), floor: 0.001 };
+        });
+      });
+      break;
+    }
     case 'check':
       update(() => {});
       break;
@@ -737,7 +1064,6 @@ function swingHammer(ham, target, t, hits, a, ax, offset, visible) {
 }
 
 // ---------- vẽ một khung ----------
-const shorten = (s, max) => { const v = String(s || ''); return v.length <= max ? v : v.slice(0, max).replace(/\s+\S*$/, '') + '…'; };
 
 function segmentAt(t) {
   const list = tl.segments;
@@ -763,7 +1089,7 @@ function draw(t) {
   drawOverlay(octx, tl.W, tl.H, {
     kind: seg.kind, local: t - seg.start, title: script.title, outroTitle: short ? 'Would you try this one?' : 'Which one will you try first?',
     number: seg.kind === 'intro' || seg.kind === 'outro' ? 0 : short ? '★' : seg.tip + 1, of: short ? 1 : script.tips.length,
-    tipTitle: tip.title, need: tip.need, label: seg.kind === 'why' ? shorten(tip.why, 120) : step ? step.label : '', step: step ? seg.step + 1 : 0, op: step ? step.do : '', ok: step ? step.ok !== false : true, pills
+    tipTitle: tip.title, need: tip.need, label: step ? step.label : '', step: step ? seg.step + 1 : 0, op: step ? step.do : '', ok: step ? step.ok !== false : true, pills
   });
   // chớp nhẹ khi sang mẹo mới
   const since = t - seg.start;

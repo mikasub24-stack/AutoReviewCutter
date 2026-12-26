@@ -60,6 +60,10 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     await page.click('#meoResume');
     await page.waitForFunction(() => window.calls.filter(c => c.name === 'tipsMake').length === 2);
     assert.equal(await page.evaluate(() => window.calls.filter(c => c.name === 'tipsMake')[1].data.resume), true);
+    // xong rồi: có nút «Muse vẽ ảnh bìa»
+    await page.evaluate(() => { Object.assign(window.s.tips, { busy: false, warning: 'Video đã xong nhưng chưa vẽ được ảnh bìa', last: { dir: 'C:\\Videos\\MeoVat\\x', done: true, outputs: [] } }); window.push(); });
+    await page.click('#meoThumb');
+    await page.waitForFunction(() => window.calls.some(c => c.name === 'tipsThumb'));
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     assert.deepEqual(errors, []);
     console.log('tips-tab-smoke: ok');

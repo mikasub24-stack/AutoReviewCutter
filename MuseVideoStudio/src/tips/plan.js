@@ -10,13 +10,16 @@
   const FPS = 30;
   const END_LINE = 'Follow for more woodworking tricks.';   // câu kết của bản Shorts một mẹo
   const WOODS = ['pine', 'oak', 'walnut', 'maple', 'cherry', 'plywood'];
-  const OPS = ['mark', 'line', 'measure', 'xwaste', 'circle', 'saw', 'chisel', 'drill', 'nail', 'screw', 'glue', 'sand', 'clamp', 'place', 'flip', 'string', 'check'];
+  const OPS = ['mark', 'line', 'measure', 'xwaste', 'circle', 'saw', 'chisel', 'drill', 'nail', 'screw', 'glue', 'sand', 'clamp', 'place', 'flip', 'string', 'check',
+    'crack', 'tape', 'peel', 'toothpick', 'rubberband', 'unscrew', 'salt', 'peg', 'soap', 'blunt', 'kerf', 'bend', 'corner'];
   // Thời gian tối thiểu của một thao tác (giây): cố ý chậm để người xem kịp làm theo.
-  const MIN = { mark: 3.6, line: 4.6, measure: 4.6, xwaste: 4.6, circle: 5, saw: 8, chisel: 8, drill: 6, nail: 6.5, screw: 6, glue: 6, sand: 6, clamp: 5, place: 5, flip: 4, string: 5, check: 3.4 };
-  const NEEDS_AT = ['mark', 'drill', 'nail', 'screw', 'clamp', 'circle'];
-  const NEEDS_LINE = ['line', 'measure', 'saw', 'string'];
-  const NEEDS_AREA = ['xwaste', 'chisel', 'glue'];
-  const TOOL_NAME = { mark: 'Pencil', line: 'Square', measure: 'Ruler', xwaste: 'Pencil', circle: 'Compass', saw: 'Back saw', chisel: 'Chisel and hammer', drill: 'Drill', nail: 'Hammer and nails', screw: 'Drill and screws', glue: 'Wood glue', sand: 'Sanding block', clamp: 'Clamp', string: 'String and pins' };
+  const MIN = { mark: 3.6, line: 4.6, measure: 4.6, xwaste: 4.6, circle: 5, saw: 8, chisel: 8, drill: 6, nail: 6.5, screw: 6, glue: 6, sand: 6, clamp: 5, place: 5, flip: 4, string: 5, check: 3.4,
+    crack: 3.6, tape: 5, peel: 4.4, toothpick: 6.5, rubberband: 5, unscrew: 6, salt: 4.6, peg: 4.6, soap: 5, blunt: 4.6, kerf: 9, bend: 6.5, corner: 11 };
+  const NEEDS_AT = ['mark', 'drill', 'nail', 'screw', 'clamp', 'circle', 'crack', 'toothpick', 'rubberband', 'unscrew', 'peg', 'soap', 'blunt', 'corner'];
+  const NEEDS_LINE = ['line', 'measure', 'saw', 'string', 'tape'];
+  const NEEDS_AREA = ['xwaste', 'chisel', 'glue', 'salt', 'kerf'];
+  const TOOL_NAME = { mark: 'Pencil', line: 'Square', measure: 'Ruler', xwaste: 'Pencil', circle: 'Compass', saw: 'Back saw', chisel: 'Chisel and hammer', drill: 'Drill', nail: 'Hammer and nails', screw: 'Drill and screws', glue: 'Wood glue', sand: 'Sanding block', clamp: 'Clamp', string: 'String and pins',
+    tape: 'Painter\'s tape', toothpick: 'Toothpicks and glue', rubberband: 'Rubber band', salt: 'Pinch of salt', peg: 'Clothespin', soap: 'Bar of soap', kerf: 'Back saw', corner: 'Back saw' };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const num = (v, d, a, b) => { const n = Number(v); return Number.isFinite(n) ? clamp(n, a, b) : d; };
@@ -43,7 +46,7 @@
       if (!pieces.length) pieces.push({ id: 'A', shape: 'board', wood: WOODS[ti % 4], length: 360, width: 90, thickness: 20 });
       const ids = new Set(pieces.map(p => p.id));
       const steps = [];
-      const flipped = new Set();
+      const flipped = new Set(), screws = new Map(), taped = new Set(), kerfed = new Set(), cornered = new Set();
       (Array.isArray(t && t.steps) ? t.steps : []).slice(0, 10).forEach((s, si) => {
         const op = String(s && s.do).toLowerCase().trim();
         if (!OPS.includes(op)) { problems.push(`${where} step ${si + 1}: unknown "do" value "${s && s.do}"`); return; }
@@ -64,6 +67,36 @@
         if (op === 'drill') step.d = num(s.d, 8, 3, 40);
         if (op === 'chisel') step.depth = num(s.depth, 0.5, 0.1, 0.9);
         if (op === 'check') step.ok = s.ok !== false;
+        const onBoard = pieces.find(p => p.id === step.on);
+        // vít đang nằm trên tấm (để gỡ / lót dây thun đúng chỗ)
+        if (op === 'screw') screws.set(step.on, step.at);
+        if (op === 'rubberband' || op === 'unscrew') {
+          const at = screws.get(step.on);
+          if (!at) { problems.push(`${where} step ${si + 1} (${op}): there is no screw on this piece yet, add a "screw" step first`); return; }
+          step.at = at;
+          if (op === 'unscrew') screws.delete(step.on);
+        }
+        if (op === 'toothpick') screws.delete(step.on);
+        if (op === 'tape') taped.add(step.on);
+        if (op === 'peel' && !taped.delete(step.on)) { problems.push(`${where} step ${si + 1} (peel): there is no tape on this piece`); return; }
+        if (op === 'kerf') {
+          if (onBoard.shape === 'disc' || flipped.has(step.on)) { problems.push(`${where} step ${si + 1} (kerf): needs an unflipped board`); return; }
+          step.area = [Math.max(0.15, step.area[0]), 0, Math.min(0.85, step.area[2]), 1];
+          if ((step.area[2] - step.area[0]) * onBoard.length < 70) { problems.push(`${where} step ${si + 1} (kerf): the kerfed zone must be at least 70 mm long`); return; }
+          kerfed.add(step.on);
+        }
+        if (op === 'bend') {
+          if (!kerfed.has(step.on)) { problems.push(`${where} step ${si + 1} (bend): add a "kerf" step on the same board first`); return; }
+          step.angle = num(s.angle, 80, 30, 110);
+        }
+        if (op === 'corner') {
+          if (onBoard.shape === 'disc' || flipped.has(step.on) || onBoard.length < onBoard.width * 3) { problems.push(`${where} step ${si + 1} (corner): needs one long unflipped board (length at least 3 times its width)`); return; }
+          if (cornered.has(step.on)) { problems.push(`${where} step ${si + 1} (corner): only one corner cut per board`); return; }
+          cornered.add(step.on);
+          const half = onBoard.width / 2 / onBoard.length;
+          step.at = [Math.max(half + 0.25, Math.min(0.75 - half, step.at[0])), 0.5];
+          for (const prev of steps) if (prev.do === 'line' && prev.on === step.on) { prev.from = [step.at[0] + half, 0]; prev.to = [step.at[0] - half, 1]; }
+        }
         if (op === 'place') {
           const piece = text(s.piece, 4).toUpperCase();
           if (!ids.has(piece) || piece === step.on) { problems.push(`${where} step ${si + 1} (place): "piece" must name another piece that moves onto "on"`); return; }
@@ -130,6 +163,47 @@
   }
 
   const uv = (piece, f) => [f[0] * piece.L, f[1] * piece.W];
+  const PENCIL = ['mark', 'line', 'measure', 'x', 'circle'];   // chà nhám hoặc cắt qua thì mất
+  const near = (d, u, v) => d.u != null && Math.hypot(d.u - u, d.v - v) < 14;
+  // Các rãnh cưa để uốn cong: cách nhau khoảng 13 mm.
+  function kerfSlots(u1, u2) {
+    const n = Math.max(5, Math.min(18, Math.round((u2 - u1) / 13)));
+    return Array.from({ length: n }, (_, i) => u1 + (u2 - u1) * (i + 0.5) / n);
+  }
+  // Cắt các rãnh (rộng 3,2 mm, chừa lại khoảng 16% bề dày ở đáy).
+  function kerfBlocks(blocks, slots, t) {
+    let out = blocks;
+    for (const at of slots) for (const edge of [at - 1.6, at + 1.6]) out = out.flatMap(b => { const parts = splitPoly(b.poly, [edge, 0], [1, 0]); return parts.every(Boolean) ? parts.map(poly => ({ ...b, poly })) : [b]; });
+    return out.map(b => { const c = centroid(b.poly); return slots.some(at => Math.abs(c[0] - at) < 1.6) ? { poly: b.poly, top: Math.max(3, t * 0.16) } : b; });
+  }
+  // Đối xứng điểm q qua đường thẳng p1→p2.
+  function mirror(q, p1, p2) {
+    const dx = p2[0] - p1[0], dy = p2[1] - p1[1], k = ((q[0] - p1[0]) * dx + (q[1] - p1[1]) * dy) / (dx * dx + dy * dy || 1);
+    return [2 * (p1[0] + dx * k) - q[0], 2 * (p1[1] + dy * k) - q[1]];
+  }
+  // Nhát cắt chéo 45° tại "at": nửa trái giữ nguyên, nửa phải sẽ lật qua đường cắt thành góc vuông.
+  function cornerParts(piece, step) {
+    const [u] = uv(piece, step.at), p = [u + piece.W / 2, 0], q = [u - piece.W / 2, piece.W];
+    // Lật phần bên phải quanh trục VUÔNG GÓC với mạch cưa (qua giữa mạch): hai mặt cắt úp khít, không chồng lên nhau.
+    const axis = [[u - piece.W / 2, 0], [u + piece.W / 2, piece.W]];
+    const n = [q[1] - p[1], -(q[0] - p[0])], len = Math.hypot(n[0], n[1]); n[0] /= len; n[1] /= len;
+    const keep = [], move = [];
+    for (const blk of piece.blocks) splitPoly(blk.poly, p, n).forEach((poly, i) => { if (poly) (i ? keep : move).push({ poly, top: blk.top }); });
+    return { p, q, axis, keep, move };
+  }
+  // Điểm (u, v, cao) sau khi tấm đã uốn (mm trong hệ của tấm, mặt dưới giữ nguyên chiều dài).
+  function bent(bend, u, h, k = 1) {
+    const theta = bend ? bend.angle * k : 0;
+    if (theta < 1e-4 || u <= bend.u1) return [u, h];
+    const len = bend.u2 - bend.u1, R = len / theta, phi = theta * Math.min(1, (u - bend.u1) / len), extra = Math.max(0, u - bend.u2);
+    return [bend.u1 + (R - h) * Math.sin(phi) + extra * Math.cos(theta), R - (R - h) * Math.cos(phi) + extra * Math.sin(theta)];
+  }
+  // Các điểm bao quanh tấm (để máy quay đóng khung đúng cả phần lật góc / uốn cong).
+  function outline(piece) {
+    const out = [];
+    for (const blk of piece.blocks) for (const [u, v] of blk.poly) { const [bu, bh] = bent(piece.bend, u, blk.top); out.push(world(piece, bu, v, bh)); }
+    return out;
+  }
   const areaUv = (piece, a) => [a[0] * piece.L, a[1] * piece.W, a[2] * piece.L, a[3] * piece.W];
 
   function initialState(tip) {
@@ -142,7 +216,7 @@
       let cz = 0;
       if (i === 0) back = -W / 2;
       else { cz = back - 55 - W / 2; back = cz - W / 2; }
-      return { id: p.id, wood: p.wood, shape: p.shape, L, W, t: p.thickness, blocks: [{ poly, top: p.thickness }], off: [], cx: 0, cz, y: 0, angle: 0, roll: 0, flipped: false, on: '', decals: [], under: [], sanded: false };
+      return { id: p.id, wood: p.wood, shape: p.shape, L, W, t: p.thickness, kerf: null, bend: null, blocks: [{ poly, top: p.thickness }], off: [], cx: 0, cz, y: 0, angle: 0, roll: 0, flipped: false, on: '', decals: [], under: [], sanded: false };
     });
     return { pieces };
   }
@@ -191,11 +265,34 @@
       case 'measure': piece.decals.push({ k: 'measure', a: uv(piece, step.from), b: uv(piece, step.to), text: step.text }); break;
       case 'xwaste': piece.decals.push({ k: 'x', area: areaUv(piece, step.area) }); break;
       case 'circle': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'circle', u, v, r: step.r }); break; }
+      case 'crack': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'crack', u, v, end: u < piece.L / 2 ? 0 : piece.L }); break; }
+      case 'tape': piece.decals.push({ k: 'tape', a: uv(piece, step.from), b: uv(piece, step.to) }); break;
+      case 'peel': piece.decals = piece.decals.filter(d => d.k !== 'tape'); break;
+      case 'toothpick': { const [u, v] = uv(piece, step.at); piece.decals = piece.decals.filter(d => !((d.k === 'screw' || d.k === 'band') && near(d, u, v))); piece.decals.push({ k: 'plug', u, v }); break; }
+      case 'rubberband': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'band', u, v }); break; }
+      case 'unscrew': { const [u, v] = uv(piece, step.at); piece.decals = piece.decals.filter(d => !((d.k === 'screw' || d.k === 'band') && near(d, u, v))); piece.decals.push({ k: 'hole', u, v, d: 5 }); break; }
+      case 'salt': piece.decals.push({ k: 'salt', area: areaUv(piece, step.area) }); break;
+      case 'peg': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'peg', u, v }); break; }
+      case 'kerf': {
+        const [u1, , u2] = areaUv(piece, step.area);
+        piece.blocks = kerfBlocks(piece.blocks, kerfSlots(u1, u2), piece.t);
+        piece.kerf = [u1, u2];
+        piece.decals = piece.decals.filter(d => !PENCIL.includes(d.k));
+        break;
+      }
+      case 'bend': if (piece.kerf) piece.bend = { u1: piece.kerf[0], u2: piece.kerf[1], angle: step.angle * Math.PI / 180 }; break;
+      case 'corner': {
+        const cut = cornerParts(piece, step);
+        // src + axis: cửa sổ vẽ dựng khối từ hình gốc rồi lật 3D, để vân gỗ xoay theo
+        piece.blocks = cut.keep.concat(cut.move.map(b => ({ poly: b.poly.map(q => mirror(q, cut.axis[0], cut.axis[1])).reverse(), top: b.top, src: b.poly, axis: cut.axis })));
+        piece.decals = piece.decals.filter(d => !PENCIL.includes(d.k));
+        break;
+      }
       case 'saw': {
         const cut = sawParts(piece, step);
         if (!cut.waste.length) break;
         const gone = [], stay = [];
-        for (const d of piece.decals) (cut.waste.some(b => inside(b.poly, centreOf(d))) ? gone : stay).push(d);
+        for (const d of piece.decals) (d.k !== 'tape' && cut.waste.some(b => inside(b.poly, centreOf(d))) ? gone : stay).push(d);
         piece.blocks = cut.keep; piece.decals = stay;
         piece.off.push({ blocks: cut.waste, decals: gone.filter(d => d.k !== 'measure'), du: cut.n[0] * 46, dv: cut.n[1] * 46, turn: 0.07 });
         break;
@@ -212,10 +309,10 @@
         break;
       }
       case 'drill': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'hole', u, v, d: step.d }); break; }
-      case 'nail': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'nail', u, v }); break; }
+      case 'nail': { const [u, v] = uv(piece, step.at); piece.decals = piece.decals.filter(d => !(d.k === 'peg' && near(d, u, v))); piece.decals.push({ k: 'nail', u, v }); break; }
       case 'screw': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'screw', u, v }); break; }
       case 'glue': piece.decals.push({ k: 'glue', area: areaUv(piece, step.area) }); break;
-      case 'sand': piece.sanded = true; break;
+      case 'sand': piece.sanded = true; piece.decals = piece.decals.filter(d => !PENCIL.includes(d.k)); break;
       case 'clamp': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'clamp', u, v }); break; }
       case 'place': {
         const moving = pieceOf(next, step.piece), [u, v] = uv(piece, step.at), at = world(piece, u, v, 0);
@@ -223,7 +320,7 @@
         const h = heightAt(piece, [u, v]);
         moving.y = piece.y + (h < piece.t - 0.5 ? h : piece.t);
         moving.on = piece.id;
-        piece.decals = piece.decals.filter(d => d.k !== 'glue');
+        piece.decals = piece.decals.filter(d => d.k !== 'glue' && d.k !== 'salt');
         break;
       }
       case 'flip': flip(next, pieceOf(next, step.piece)); break;
@@ -274,9 +371,11 @@
       const moving = pieceOf(state, step.piece), after = pieceOf(applyStep(state, step), step.piece);
       return [moving, after, piece].flatMap(p => [world(p, 0, p.W / 2, p.t), world(p, p.L, p.W / 2, p.t)]);
     }
+    if (step.do === 'corner') return outline(pieceOf(applyStep(state, step), step.on)).concat(outline(piece));
+    if (step.do === 'bend') return outline(pieceOf(applyStep(state, step), step.on)).concat(outline(piece));
     if (step.area) return [at([step.area[0], step.area[1]]), at([step.area[2], step.area[3]])];
     if (step.from && step.to) return [at(step.from), at(step.to)];
-    if (step.at) { const p = at(step.at), r = step.do === 'circle' ? step.r : 12; return [[p[0] - r, p[1], p[2] - r], [p[0] + r, p[1], p[2] + r]]; }
+    if (step.at) { const p = at(step.at), r = step.do === 'circle' ? step.r : step.do === 'soap' || step.do === 'crack' ? 45 : 12; return [[p[0] - r, p[1], p[2] - r], [p[0] + r, p[1], p[2] + r]]; }
     return [world(piece, 0, piece.W / 2), world(piece, piece.L, piece.W / 2)];
   }
 
@@ -340,7 +439,13 @@
     if (step.do === 'check') out.push({ name: step.ok ? 'ting' : 'wrong', at: seg.start + 0.55, gain: 0.9 });
     if (step.do === 'nail' || step.do === 'chisel') for (const at of strikes(step, seg)) out.push({ name: 'hammer', at, gain: step.do === 'nail' ? 0.85 : 0.7 });
     if (['line', 'mark', 'xwaste', 'circle'].includes(step.do)) out.push({ name: 'pencil', at: a + 0.1, dur: Math.max(1, b - a - 0.2), gain: 0.7 });
-    if (step.do === 'saw') out.push({ name: 'saw', at: a, dur: b - a, gain: 0.75 });
+    if (step.do === 'saw' || step.do === 'kerf') out.push({ name: 'saw', at: a, dur: b - a, gain: 0.75 });
+    if (step.do === 'corner') { out.push({ name: 'saw', at: a, dur: (b - a) * 0.5, gain: 0.75 }); out.push({ name: 'knock', at: a + (b - a) * 0.93, gain: 0.7 }); }
+    if (step.do === 'crack') out.push({ name: 'knock', at: a + 0.2, gain: 0.95 });
+    if (step.do === 'blunt') for (const f of [0.35, 0.6]) out.push({ name: 'hammer', at: a + (b - a) * f, gain: 0.55 });
+    if (step.do === 'soap') out.push({ name: 'sand', at: a + 0.2, dur: Math.max(1, b - a - 0.6), gain: 0.25 });
+    if (step.do === 'unscrew') out.push({ name: 'drill', at: a + (b - a) * 0.15, dur: (b - a) * 0.65, gain: 0.55 });
+    if (step.do === 'bend') out.push({ name: 'knock', at: b - 0.2, gain: 0.3 });
     if (step.do === 'sand') out.push({ name: 'sand', at: a, dur: b - a, gain: 0.6 });
     if (step.do === 'drill' || step.do === 'screw') out.push({ name: 'drill', at: a + (b - a) * 0.15, dur: (b - a) * 0.65, gain: 0.55 });
     if (step.do === 'place' || step.do === 'flip') out.push({ name: 'knock', at: b - 0.1, gain: 0.6 });
@@ -348,5 +453,5 @@
     return out;
   }
 
-  return { FPS, WOODS, OPS, MIN, TOOL_NAME, normalizeScript, initialState, applyStep, attachedTo, statesOf, sawParts, focusPoints, heightAt, world, pieceOf, narration, compile, actWindow, strikes, splitPoly, extendLine, inside, area, centroid };
+  return { FPS, WOODS, OPS, MIN, TOOL_NAME, normalizeScript, initialState, applyStep, attachedTo, statesOf, sawParts, cornerParts, mirror, bent, outline, kerfSlots, kerfBlocks, focusPoints, heightAt, world, pieceOf, narration, compile, actWindow, strikes, splitPoly, extendLine, inside, area, centroid };
 });

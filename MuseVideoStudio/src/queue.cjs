@@ -350,6 +350,19 @@ class Queue {
     })();
     return this.runningPromise;
   }
+  // Chạy đúng MỘT việc (ảnh bìa của tính năng khác) trên tài khoản đã đặt ở job.wantAccount: không đụng việc đang chờ khác, không cần mở cả dàn tài khoản.
+  runOne(id){
+    if(this.active)throw Error('Chờ hoặc dừng tác vụ hiện tại trước.');
+    const job=this.jobs.find(item=>item.id===id);
+    if(!job)throw Error('Không tìm thấy việc này.');
+    const slot=Math.max(0,Number(job.wantAccount||1)-1);
+    this.paused=false;this.active=true;this.kind=job.kind;
+    this.runningPromise=(async()=>{
+      try{await this.executeJob(job,(item,signal)=>this.run(item,slot,signal),true);}
+      finally{this.active=false;}
+    })();
+    return this.runningPromise;
+  }
   recover(id,runner){
     if(this.active)throw Error('Chờ hoặc dừng tác vụ hiện tại trước khi tải lại video.');
     const job=this.jobs.find(item=>item.id===id);

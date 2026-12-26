@@ -96,7 +96,7 @@ test('nối dây: IPC lifeThumbArt (nền) và lifeThumbCut (nhân vật 3D), h�
   assert.match(pre, /'lifeThumbArt'/);
   assert.match(main, /async function museImageFile\(/);
   assert.match(main, /createLifeFeature\(\{museImage:museImageFile,/);
-  assert.match(main, /dir,name,aspect='16:9'\}\)\{/, 'mặc định vẫn là ảnh ngang (tab Mẹo mộc 3D mới xin ảnh dọc)');
+  assert.match(main, /dir,name,aspect='16:9',signal\}\)\{/, 'mặc định vẫn là ảnh ngang (tab Mẹo mộc 3D mới xin ảnh dọc)');
   assert.match(main, /kind:'image',prompt,references:refs,image:refs\[0\]\|\|'',aspect\}/);
   assert.match(life, /lifeThumbArt: async data =>/);
   assert.doesNotMatch(life, /castPrompt|nv-a|nv-b/, 'bỏ nhân vật 2D');
