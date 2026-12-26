@@ -1,0 +1,3 @@
+Auto Studio 2.6.43
+
+- Edit: «Phụ đề tự động» có ô «Ngôn ngữ người nói»: để «Tự nhận diện» hoặc chọn hẳn tiếng Việt, Anh, Trung, Nhật, Hàn… (nhớ lần chọn trước); làm xong báo đã nhận ra tiếng gì.

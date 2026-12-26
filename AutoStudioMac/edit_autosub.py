@@ -238,8 +238,28 @@ def pick_model(asr, want="medium"):
     return want, False
 
 
-def make_transcriber(asr, model, progress=lambda f: None, cancel=lambda: False, lang=None):
-    """Ham nghe cho auto_cues: wav -> dict(segs=[(t0, t1, text)]). Loi nghe duoc nem len de giao dien bao ro."""
+# ngon ngu nguoi noi cho hop "Phu de tu dong": '' = de Whisper tu nhan dien
+LANGS = (("", "Tự nhận diện"), ("vi", "Tiếng Việt"), ("en", "Tiếng Anh"), ("zh", "Tiếng Trung"), ("ja", "Tiếng Nhật"), ("ko", "Tiếng Hàn"),
+         ("th", "Tiếng Thái"), ("id", "Tiếng Indonesia"), ("ms", "Tiếng Mã Lai"), ("km", "Tiếng Khmer"), ("lo", "Tiếng Lào"), ("fr", "Tiếng Pháp"),
+         ("de", "Tiếng Đức"), ("es", "Tiếng Tây Ban Nha"), ("pt", "Tiếng Bồ Đào Nha"), ("it", "Tiếng Ý"), ("ru", "Tiếng Nga"), ("hi", "Tiếng Hindi"),
+         ("ar", "Tiếng Ả Rập"))
+
+
+def lang_label(code):
+    """'vi' -> 'Tiếng Việt'; ma la (Whisper nhan ra tieng khac) thi giu nguyen ma."""
+    return dict(LANGS).get(code or "", code)
+
+
+def lang_code(label):
+    return next((c for c, n in LANGS if n == label), "")
+
+
+def make_transcriber(asr, model, progress=lambda f: None, cancel=lambda: False, lang=None, heard=None):
+    """Ham nghe cho auto_cues: wav -> dict(segs=[(t0, t1, text)]). Loi nghe duoc nem len de giao dien bao ro.
+    lang '' / None = tu nhan dien; `heard` (list) nhan ma ngon ngu da nghe ra de bao cho nguoi dung."""
     def run(wav):
-        return asr.transcribe(wav, model=model, lang=lang, words=False, progress=progress, cancel=cancel)
+        res = asr.transcribe(wav, model=model, lang=lang or None, words=False, progress=progress, cancel=cancel)
+        if heard is not None and res and res.get("lang"):
+            heard.append(res["lang"])
+        return res
     return run

@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.42"
+VERSION = "2.6.43"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,9 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.43", [
+        "Edit: «Phụ đề tự động» có ô «Ngôn ngữ người nói»: để «Tự nhận diện» hoặc chọn hẳn tiếng Việt, Anh, Trung, Nhật, Hàn… (nhớ lần chọn trước); làm xong báo đã nhận ra tiếng gì.",
+    ]),
     ("2.6.42", [
         "Edit: kéo khung dòng thời gian xuống không còn bị nhảy lên; thêm bao nhiêu hàng cũng không đẩy khung, hàng video chính nằm cố định ở đáy như CapCut, các hàng khác cuộn phía sau.",
         "Edit: bỏ giới hạn 3 hàng cho các lớp đè nhau (tối đa 40 hàng mỗi loại).",

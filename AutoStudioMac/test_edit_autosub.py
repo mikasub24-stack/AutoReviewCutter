@@ -54,6 +54,25 @@ class Splitting(unittest.TestCase):
         self.assertNotIn("ngoài", [c["text"] for c in cues])
         self.assertNotIn("ngược", [c["text"] for c in cues])
 
+    def test_language_choice_reaches_the_recognizer_and_reports_what_was_heard(self):
+        self.assertEqual(S.LANGS[0], ("", "Tự nhận diện"))
+        for code, name in S.LANGS:
+            self.assertEqual(S.lang_code(name), code)
+            self.assertEqual(S.lang_label(code), name)
+        self.assertEqual(S.lang_label("sw"), "sw")
+
+        calls = []
+
+        class Asr:
+            def transcribe(self, wav, **kw):
+                calls.append(kw["lang"])
+                return dict(lang=kw["lang"] or "vi", segs=[])
+        heard = []
+        S.make_transcriber(Asr(), "medium", lang="", heard=heard)("a.wav")
+        S.make_transcriber(Asr(), "medium", lang="ja", heard=heard)("a.wav")
+        self.assertEqual(calls, [None, "ja"])
+        self.assertEqual(heard, ["vi", "ja"])
+
     def test_no_overlap_and_min_length(self):
         cues = S.cues_from_segments([(0, .1, "a"), (.2, 3, "b"), (2.9, 5, "c")], total=5.)
         for p, q in zip(cues, cues[1:]):

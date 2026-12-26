@@ -2813,6 +2813,25 @@ class Page(tk.Frame):
         """✨ Tự dựng: giọng TTS + video gốc đang có trong Edit (hoặc chọn trong hộp) -> SmartCut chọn cảnh khớp lời -> bản dựng hoàn chỉnh (edit_autoedit_ui)."""
         import edit_autoedit_ui
         return edit_autoedit_ui.start(self)
+    def _ask_subs(self,info):
+        """Hoi truoc khi tao phu de: ngon ngu nguoi noi (mac dinh Tu nhan dien, nho lan chon truoc). Tra ve ma ngon ngu ('' = tu nhan dien), None neu huy."""
+        import edit_autosub as S
+        top=tk.Toplevel(self);top.title("Phụ đề tự động");top.configure(bg=BG);top.transient(self.winfo_toplevel());top.resizable(False,False)
+        tk.Label(top,text=info,bg=BG,fg=WHITE,font=FONT,justify="left",wraplength=470).grid(row=0,column=0,columnspan=2,padx=16,pady=(14,10),sticky="w")
+        tk.Label(top,text="Ngôn ngữ người nói",bg=BG,fg=WHITE,font=FONT).grid(row=1,column=0,padx=(16,10),pady=4,sticky="w")
+        name=tk.StringVar(value=S.lang_label(str(self._load_pref("sub_lang","") or "")))
+        ttk.Combobox(top,textvariable=name,values=[n for _,n in S.LANGS],state="readonly",width=28,height=len(S.LANGS)).grid(row=1,column=1,padx=(0,16),pady=4,sticky="w")
+        tk.Label(top,text="Video mở đầu bằng nhạc hoặc nhận sai thì chọn hẳn ngôn ngữ.",bg=BG,fg=MUTED,font=FONTS).grid(row=2,column=0,columnspan=2,padx=16,sticky="w")
+        res=[]
+        def ok(_=None):
+            res.append(S.lang_code(name.get()));top.destroy()
+        bar=tk.Frame(top,bg=BG);bar.grid(row=3,column=0,columnspan=2,pady=(12,14))
+        self._button(bar,"Tạo phụ đề",ok,accent=True).pack(side="left",padx=4);self._button(bar,"Hủy",top.destroy).pack(side="left",padx=4)
+        top.bind("<Return>",ok);top.bind("<Escape>",lambda _=None:top.destroy())
+        edit_ask.place_over_app(top,self);top.grab_set();self.wait_window(top)
+        if not res:return None
+        self._save_pref("sub_lang",res[0])
+        return res[0]
     def auto_subs(self):
         """Nghe loi noi -> lop chu. Dang chon mot lop audio thi lay theo audio do (giong cua ban); khong thi lay tieng cua cac clip tren hang Video.
         Mac dinh nghe bang GPU (card NVIDIA: tu tai thu vien CUDA mot lan, khong can cai CUDA); khong co / loi GPU thi tu chuyen CPU.
@@ -2834,9 +2853,10 @@ class Page(tk.Frame):
         model,ready=edit_autosub.pick_model(asr,want)
         what=f"audio «{Path(layer['path']).name}»" if layer else f"tiếng của {len(self.p['clips'])} clip trên hàng Video"
         hw="GPU (card NVIDIA" + ("" if asr.cuda_libs_ok() else "; tự tải thư viện GPU ~1 GB một lần") + ")" if nvidia else "CPU (không thấy card NVIDIA)"
-        if not messagebox.askyesno("Phụ đề tự động",f"Nghe lời nói trong {what} và thêm thành các lớp chữ.\nChạy bằng {hw}.\n"
-                +("" if ready or nvidia else f"\nChưa tải mô hình nghe giọng «{model}» (cần internet, chỉ tải lần đầu, có thể vài trăm MB đến ~1,5 GB).\n")
-                +"\nPhụ đề cũ được giữ nguyên (phụ đề mới trùng giờ xếp lên rãnh trên). Hoàn tác (Ctrl+Z) bỏ được. Tiếp tục?",parent=self):return
+        lang=self._ask_subs(f"Nghe lời nói trong {what} và thêm thành các lớp chữ.\nChạy bằng {hw}."
+                +("" if ready or nvidia else f"\nChưa tải mô hình nghe giọng «{model}» (cần internet, chỉ tải lần đầu, có thể vài trăm MB đến ~1,5 GB).")
+                +"\n\nPhụ đề cũ được giữ nguyên (phụ đề mới trùng giờ xếp lên rãnh trên). Hoàn tác (Ctrl+Z) bỏ được.")
+        if lang is None:return
         self.on_hide()
         self.aligning=True;clips=copy.deepcopy(self.p["clips"])
         self.cancel=threading.Event();token=self.cancel
@@ -2844,6 +2864,7 @@ class Page(tk.Frame):
         self.message.set("Phụ đề tự động: đang chuẩn bị…");self._bar_show("Phụ đề tự động");self.update_idletasks()
         def say(text,pct=None):
             self.q.put(("status","Phụ đề tự động: "+text+("  %d%%"%int(pct) if isinstance(pct,(int,float)) and pct>=0 else "")))
+        heard=[]
         def work():
             try:
                 m=model
@@ -2854,14 +2875,16 @@ class Page(tk.Frame):
                 if token.is_set():raise RuntimeError("Đã dừng")
                 dev,why=asr.hw_badge(m)
                 tag="[GPU] " if dev=="GPU" else "[CPU: %s] "%(why or "không rõ")
-                tr=edit_autosub.make_transcriber(asr,m,lambda f:self.q.put(("status","Phụ đề tự động: %sđang nghe %d%%"%(tag,int(f*100)))),token.is_set)
+                tr=edit_autosub.make_transcriber(asr,m,lambda f:self.q.put(("status","Phụ đề tự động: %sđang nghe %d%%"%(tag,int(f*100)))),token.is_set,lang=lang,heard=heard)
                 if layer:cues=edit_autosub.layer_cues(ff,layer,tr,token.is_set)
                 else:cues,_=edit_autosub.auto_cues(ff,clips,tr,token.is_set)
                 res=cues
             except Exception as e:res=e
-            self.q.put(("subs_done",(token,res)))
+            said=""
+            if heard:said=("nhận ra " if not lang else "")+edit_autosub.lang_label(heard[0])
+            self.q.put(("subs_done",(token,res,said)))
         threading.Thread(target=work,daemon=True).start()
-    def _subs_done(self,token,res):
+    def _subs_done(self,token,res,said=""):
         self._bar_hide();self.aligning=False;self.stop_btn.pack_forget();self.stop_btn.configure(state="normal",text="Dừng xuất");self.align_button.configure(state="normal")
         if token.is_set():return self.message.set("Đã hủy tạo phụ đề; bản dựng không đổi.")
         if isinstance(res,Exception):
@@ -2873,6 +2896,7 @@ class Page(tk.Frame):
         self.cue_layers(res,y=y)
         self.sel=("layers",first);self.refresh()
         up=" (xếp lên rãnh trên, phụ đề cũ giữ nguyên)" if y<core.SUB_Y else ""
+        if said:up=f" ({said})"+up
         self.message.set(f"Đã thêm {len(res)} dòng phụ đề tự động{up}. Chọn một dòng để chỉnh chữ, font, cỡ chữ, độ mờ; kéo ô xanh góc dưới để to nhỏ.")
     def _sig(self):
         return json.dumps(self.p,sort_keys=True,default=str)
