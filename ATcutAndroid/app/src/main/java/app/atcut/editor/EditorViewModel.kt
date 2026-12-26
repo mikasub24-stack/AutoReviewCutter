@@ -1,0 +1,620 @@
+package app.atcut.editor
+
+import android.app.ActivityManager
+import android.app.Application
+import android.content.Context
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
+import android.view.SurfaceView
+import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.ExperimentalApi
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.CompositionPlayer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.io.File
+import java.util.Locale
+import kotlin.math.roundToLong
+
+/** A long job shown in a dialog that can be cancelled. */
+data class Busy(val title: String, val progress: Int = -1)
+
+fun tr(vi: String, en: String): String = if (Locale.getDefault().language == "vi") vi else en
+
+@OptIn(UnstableApi::class, ExperimentalApi::class)
+class EditorViewModel(application: Application) : AndroidViewModel(application) {
+    private val context get() = getApplication<Application>()
+    private val prefs = application.getSharedPreferences("atcut", Context.MODE_PRIVATE)
+
+    /** Null on the home screen. */
+    var opened by mutableStateOf(false)
+        private set
+    var project by mutableStateOf(Project())
+        private set
+    var projects by mutableStateOf<List<ProjectInfo>>(emptyList())
+        private set
+    var selectedId by mutableStateOf<Long?>(null)
+    var positionMs by mutableLongStateOf(0L)
+        private set
+    var playing by mutableStateOf(false)
+        private set
+    var busy by mutableStateOf<Busy?>(null)
+        private set
+    var exported by mutableStateOf<Uri?>(null)
+    var message by mutableStateOf<String?>(null)
+    var canUndo by mutableStateOf(false)
+        private set
+    var canRedo by mutableStateOf(false)
+        private set
+    var recording by mutableStateOf(false)
+        private set
+
+    private val undoStack = ArrayDeque<Project>()
+    private val redoStack = ArrayDeque<Project>()
+    private var beforeLive: Project? = null
+
+    private var player: CompositionPlayer? = null
+    private var surface: SurfaceView? = null
+    private var loadJob: Job? = null
+    private var saveJob: Job? = null
+    private var ticker: Job? = null
+    private var work: Job? = null
+    private var loadedKey: Project? = null
+    private var recorder: MediaRecorder? = null
+    private var recordFile: File? = null
+    private var recordStart = 0L
+
+    private val previewShortSide: Int by lazy {
+        val memory = application.getSystemService(ActivityManager::class.java)
+        if (memory.isLowRamDevice || memory.memoryClass < 192) 360 else 540
+    }
+
+    val voices: List<Voice> by lazy {
+        val a = JSONArray(application.assets.open("voices.json").use { it.readBytes().decodeToString() })
+        (0 until a.length()).map { a.getJSONObject(it) }.map { Voice(it.getString("n"), it.getString("v"), it.getString("r"), it.getString("l")) }
+    }
+
+    val clip: Clip? get() = project.clip(selectedId)
+    val layer: Layer? get() = project.layer(selectedId)
+    val sound: Sound? get() = project.sound(selectedId)
+
+    /** The clip the clip tools work on: the selected one, otherwise the one under the playhead. */
+    val current: Clip? get() = clip ?: project.clips.getOrNull(project.indexAt(positionMs))
+
+    init {
+        refresh()
+    }
+
+    // ----- projects
+
+    fun refresh() {
+        viewModelScope.launch { projects = withContext(Dispatchers.IO) { Store.list(context) } }
+    }
+
+    fun newProject() = show(Project(name = tr("Dự án", "Project") + " " + (projects.size + 1)))
+
+    fun open(id: String) {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { Store.load(context, id) }
+            if (loaded == null) message = tr("Không mở được dự án", "Could not open the project") else show(loaded)
+        }
+    }
+
+    private fun show(p: Project) {
+        undoStack.clear()
+        redoStack.clear()
+        flags()
+        beforeLive = null
+        selectedId = null
+        positionMs = 0
+        loadedKey = null
+        project = p
+        opened = true
+        reload()
+    }
+
+    fun close() {
+        commit()
+        stopRecording()
+        releasePlayer()
+        opened = false
+        val p = project
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                if (p.clips.isEmpty() && p.layers.isEmpty() && p.sounds.isEmpty()) Store.delete(context, p.id) else Store.save(context, p)
+            }
+            refresh()
+        }
+    }
+
+    fun deleteProject(id: String) = manage { Store.delete(context, id) }
+    fun duplicateProject(id: String) = manage { Store.duplicate(context, id) }
+    fun renameProject(id: String, name: String) = manage { Store.rename(context, id, name) }
+
+    private fun manage(job: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { job() }
+            refresh()
+        }
+    }
+
+    // ----- editing
+
+    fun edit(change: (Project) -> Project) {
+        commit()
+        val next = change(project)
+        if (next == project) return
+        push(project)
+        apply(next)
+    }
+
+    /** A change still in progress (slider, drag, typing); [commit] makes it one undo step. */
+    fun live(change: (Project) -> Project) {
+        val next = change(project)
+        if (next == project) return
+        if (beforeLive == null) beforeLive = project
+        apply(next)
+    }
+
+    fun commit() {
+        val before = beforeLive ?: return
+        beforeLive = null
+        if (before != project) push(before)
+    }
+
+    private fun push(state: Project) {
+        undoStack.addLast(state)
+        if (undoStack.size > 80) undoStack.removeFirst()
+        redoStack.clear()
+        flags()
+    }
+
+    fun undo() {
+        commit()
+        val previous = undoStack.removeLastOrNull() ?: return
+        redoStack.addLast(project)
+        apply(previous)
+        flags()
+    }
+
+    fun redo() {
+        commit()
+        val next = redoStack.removeLastOrNull() ?: return
+        undoStack.addLast(project)
+        apply(next)
+        flags()
+    }
+
+    private fun flags() {
+        canUndo = undoStack.isNotEmpty()
+        canRedo = redoStack.isNotEmpty()
+    }
+
+    private fun apply(next: Project) {
+        project = next
+        if (selectedId != null && next.clip(selectedId) == null && next.layer(selectedId) == null && next.sound(selectedId) == null) selectedId = null
+        positionMs = positionMs.coerceIn(0, (next.durationMs - 1).coerceAtLeast(0))
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(500)
+            withContext(Dispatchers.IO) { Store.save(context, next) }
+        }
+        reload()
+    }
+
+    /** Puts the change in place for the selected item. */
+    fun setClip(all: Boolean = false, change: (Clip) -> Clip) {
+        val id = current?.id ?: return
+        edit { if (all) it.updateAll(change) else it.update(id, change) }
+    }
+
+    fun liveClip(change: (Clip) -> Clip) {
+        val id = current?.id ?: return
+        live { it.update(id, change) }
+    }
+
+    fun setLayer(change: (Layer) -> Layer) {
+        val id = layer?.id ?: return
+        edit { it.updateLayer(id, change) }
+    }
+
+    fun liveLayer(change: (Layer) -> Layer) {
+        val id = layer?.id ?: return
+        live { it.updateLayer(id, change) }
+    }
+
+    // ----- adding media
+
+    fun addMedia(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val clips = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    Media.keepAccess(context, uri)
+                    if (Media.isImage(context, uri)) {
+                        Media.importImage(context, uri)?.let { Clip(uri = it, sourceMs = IMAGE_MAX_MS, endMs = IMAGE_DEFAULT_MS, image = true, hasAudio = false) }
+                    } else {
+                        Media.probe(context, uri)?.let { Clip(uri = uri.toString(), sourceMs = it.durationMs, hasAudio = it.hasAudio) }
+                    }
+                }
+            }
+            if (clips.size < uris.size) message = tr("Không mở được một số tệp", "Some files could not be opened")
+            if (clips.isNotEmpty()) edit { it.copy(clips = it.clips + clips) }
+        }
+    }
+
+    /** Background music ([loop]) or a sound placed at the playhead. */
+    fun addAudio(uri: Uri, loop: Boolean) {
+        val at = positionMs
+        viewModelScope.launch {
+            val sound = withContext(Dispatchers.IO) {
+                Media.keepAccess(context, uri)
+                Media.probe(context, uri)?.let { Sound(uri.toString(), Media.displayName(context, uri), it.durationMs, if (loop) 0 else at, loop = loop, volume = if (loop) 0.5f else 1f) }
+            }
+            if (sound == null) message = tr("Không mở được tệp này", "Could not open this file")
+            else {
+                edit { p -> p.copy(sounds = (if (loop) p.sounds.filterNot { it.loop } else p.sounds) + sound) }
+                selectedId = sound.id
+            }
+        }
+    }
+
+    fun addText(text: String) {
+        val layer = Layer(LayerKind.TEXT, positionMs, 3000, text, anim = Anim.NONE)
+        edit { it.copy(layers = it.layers + layer) }
+        selectedId = layer.id
+    }
+
+    fun addSticker(emoji: String) {
+        val layer = Layer(LayerKind.STICKER, positionMs, 3000, emoji, anim = Anim.POP)
+        edit { it.copy(layers = it.layers + layer) }
+        selectedId = layer.id
+    }
+
+    fun addPicture(uri: Uri) {
+        val at = positionMs
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) { Media.importImage(context, uri, keepAlpha = true) }
+            if (path == null) message = tr("Không mở được ảnh", "Could not open the picture")
+            else {
+                val layer = Layer(LayerKind.IMAGE, at, 4000, uri = path)
+                edit { it.copy(layers = it.layers + layer) }
+                selectedId = layer.id
+            }
+        }
+    }
+
+    /** Puts the clip's sound on the audio track and mutes the clip. */
+    fun extractAudio() {
+        val c = current ?: return
+        if (c.image || !c.hasAudio) {
+            message = tr("Đoạn này không có tiếng", "This clip has no sound")
+            return
+        }
+        val index = project.clips.indexOfFirst { it.id == c.id }
+        val sound = Sound(c.uri, tr("Tiếng đã tách", "Extracted sound"), c.sourceMs, project.startOf(index), c.startMs, c.endMs, c.speed)
+        edit { p -> p.update(c.id) { it.copy(volume = 0f) }.copy(sounds = p.sounds + sound) }
+        selectedId = sound.id
+    }
+
+    /** Holds the picture under the playhead for three seconds. */
+    fun freeze() {
+        val index = project.indexAt(positionMs)
+        val c = project.clips.getOrNull(index) ?: return
+        if (c.image) return
+        val at = positionMs
+        val source = c.startMs + ((at - project.startOf(index)) * c.speed.toDouble()).roundToLong()
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                Media.frame(context, c.uri, source, 2160)?.let { bitmap ->
+                    val file = File(File(context.filesDir, "media").apply { mkdirs() }, "freeze-${nextId()}.jpg")
+                    file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, it) }
+                    Uri.fromFile(file).toString()
+                }
+            } ?: return@launch
+            val still = c.copy(uri = path, sourceMs = IMAGE_MAX_MS, startMs = 0, endMs = 3000, image = true, hasAudio = false, speed = 1f, transition = Transition.NONE, captions = emptyList(), id = nextId())
+            edit { p ->
+                val cut = p.split(at)
+                val i = cut.clips.indexOfFirst { it.id == c.id }
+                if (i < 0) return@edit p
+                val where = if (cut === p) { if (at - p.startOf(i) < c.durationMs / 2) i else i + 1 } else i + 1
+                cut.copy(clips = cut.clips.take(where) + still + cut.clips.drop(where))
+            }
+        }
+    }
+
+    // ----- voice recording
+
+    fun startRecording() {
+        if (recording) return
+        pause()
+        val dir = File(context.filesDir, "media").apply { mkdirs() }
+        val file = File(dir, "voice-${nextId()}.m4a")
+        @Suppress("DEPRECATION")
+        val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
+        try {
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioSamplingRate(44100)
+            r.setAudioEncodingBitRate(128_000)
+            r.setOutputFile(file.absolutePath)
+            r.prepare()
+            r.start()
+        } catch (e: Exception) {
+            r.release()
+            message = tr("Không ghi âm được", "Could not record")
+            return
+        }
+        recorder = r
+        recordFile = file
+        recordStart = positionMs
+        recording = true
+    }
+
+    fun stopRecording() {
+        val r = recorder ?: return
+        recorder = null
+        recording = false
+        val ok = runCatching { r.stop() }.isSuccess
+        r.release()
+        val file = recordFile ?: return
+        if (!ok) {
+            file.delete()
+            return
+        }
+        val info = Media.probe(context, Uri.fromFile(file)) ?: return
+        val sound = Sound(Uri.fromFile(file).toString(), tr("Lời ghi âm", "Voice-over"), info.durationMs, recordStart)
+        edit { it.copy(sounds = it.sounds + sound) }
+        selectedId = sound.id
+    }
+
+    // ----- speech: captions and voices
+
+    var captionLanguage: String
+        get() = prefs.getString("captionLanguage", if (Locale.getDefault().language == "vi") "vi-VN" else "en-US")!!
+        set(value) {
+            prefs.edit().putString("captionLanguage", value).apply()
+        }
+
+    var uploadAccepted: Boolean
+        get() = prefs.getBoolean("uploadAccepted", false)
+        set(value) {
+            prefs.edit().putBoolean("uploadAccepted", value).apply()
+        }
+
+    private fun job(title: String, block: suspend () -> Unit) {
+        if (busy != null) return
+        commit()
+        pause()
+        busy = Busy(title)
+        work = viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                message = e.message ?: e.javaClass.simpleName
+            } finally {
+                busy = null
+                reload()
+            }
+        }
+    }
+
+    fun cancelBusy() {
+        work?.cancel()
+    }
+
+    fun autoCaptions(language: String) {
+        captionLanguage = language
+        val title = tr("Đang làm phụ đề…", "Making captions…")
+        job(title) {
+            val snapshot = project
+            releasePlayer()
+            val audio = Exporter.speech(context, snapshot) { busy = Busy(title, it * 3 / 10) }
+            if (audio == null) {
+                message = tr("Video không có tiếng để làm phụ đề", "There is no speech to caption")
+                return@job
+            }
+            try {
+                val lines = runInterruptible(Dispatchers.IO) {
+                    CapCut().transcribe(audio, language) { busy = Busy(title, 30 + it * 7 / 10) }
+                }
+                if (lines.isEmpty()) message = tr("Không nghe thấy lời nói", "No speech was heard")
+                else edit { it.withCaptions(lines) }
+            } finally {
+                audio.delete()
+            }
+        }
+    }
+
+    /** Reads [text] with a CapCut voice and puts the sound at [atMs]. */
+    fun speak(text: String, voice: Voice, atMs: Long) {
+        if (text.isBlank()) return
+        job(tr("Đang tạo giọng đọc…", "Making the voice…")) {
+            val file = withContext(Dispatchers.IO) {
+                val bytes = runInterruptible { CapCut().speak(text, voice) }
+                val dir = File(context.filesDir, "media").apply { mkdirs() }
+                File(dir, "tts-${nextId()}.mp3").apply { writeBytes(bytes) }
+            }
+            val info = withContext(Dispatchers.IO) { Media.probe(context, Uri.fromFile(file)) } ?: error(tr("Tệp giọng đọc bị lỗi", "The voice file is broken"))
+            val sound = Sound(Uri.fromFile(file).toString(), voice.name, info.durationMs, atMs)
+            edit { it.copy(sounds = it.sounds + sound) }
+            selectedId = sound.id
+        }
+    }
+
+    fun exportSrt() {
+        val lines = project.timedCaptions()
+        if (lines.isEmpty()) return
+        viewModelScope.launch {
+            message = try {
+                withContext(Dispatchers.IO) { saveSrt(context, toSrt(lines)) }
+                tr("Đã lưu tệp .srt vào Download/ATCut", "Saved the .srt file to Download/ATCut")
+            } catch (e: Exception) {
+                e.message
+            }
+        }
+    }
+
+    // ----- preview
+
+    fun attach(view: SurfaceView) {
+        surface = view
+        player?.setVideoSurfaceView(view)
+    }
+
+    /** Only what changes the picture or sound of the player: titles and captions are drawn by the screen itself. */
+    private fun key(p: Project) = p.copy(
+        layers = emptyList(), captionStyle = CaptionStyle(), name = "", resolution = 0,
+        clips = p.clips.map { it.copy(captions = emptyList()) },
+    )
+
+    private fun reload() {
+        if (!opened || busy != null) return
+        val key = key(project)
+        if (key == loadedKey && player != null) return
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            delay(200)
+            load(key)
+        }
+    }
+
+    private suspend fun load(key: Project) {
+        val snapshot = project
+        if (snapshot.clips.isEmpty()) {
+            releasePlayer()
+            return
+        }
+        try {
+            val composition = withContext(Dispatchers.Default) { buildComposition(context, snapshot, previewShortSide, burnText = false) }
+            val target = player ?: newPlayer().also { player = it }
+            target.setComposition(composition, positionMs)
+            if (target.playbackState == Player.STATE_IDLE) target.prepare()
+            loadedKey = key
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            message = tr("Lỗi xem trước", "Preview failed") + ": " + (e.message ?: e.javaClass.simpleName)
+            releasePlayer()
+        }
+    }
+
+    private fun newPlayer(): CompositionPlayer {
+        val created = CompositionPlayer.Builder(context)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .build()
+        surface?.let { created.setVideoSurfaceView(it) }
+        created.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+                if (isPlaying) follow() else ticker?.cancel()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    created.pause()
+                    positionMs = project.durationMs
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                message = tr("Lỗi xem trước", "Preview failed") + ": " + error.errorCodeName
+            }
+        })
+        return created
+    }
+
+    private fun follow() {
+        ticker?.cancel()
+        ticker = viewModelScope.launch {
+            while (isActive) {
+                player?.let { if (it.isPlaying) positionMs = it.currentPosition.coerceIn(0, project.durationMs) }
+                delay(33)
+            }
+        }
+    }
+
+    fun togglePlay() {
+        val p = player ?: return
+        if (p.playWhenReady && p.playbackState != Player.STATE_ENDED) {
+            p.pause()
+            return
+        }
+        if (positionMs >= project.durationMs - 50) {
+            positionMs = 0
+            p.seekTo(0)
+        }
+        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        p.play()
+    }
+
+    fun pause() {
+        player?.pause()
+    }
+
+    fun seek(ms: Long) {
+        val target = ms.coerceIn(0, project.durationMs)
+        if (target == positionMs) return
+        player?.pause()
+        positionMs = target
+        player?.seekTo(target.coerceAtMost((project.durationMs - 1).coerceAtLeast(0)))
+    }
+
+    private fun releasePlayer() {
+        loadJob?.cancel()
+        ticker?.cancel()
+        playing = false
+        loadedKey = null
+        player?.release()
+        player = null
+    }
+
+    /** The app left the screen. */
+    fun background() {
+        pause()
+        stopRecording()
+        commit()
+        if (opened) Store.save(context, project)
+    }
+
+    // ----- export
+
+    fun export(quality: Int) {
+        if (project.clips.isEmpty()) return
+        val title = tr("Đang xuất video…", "Exporting…")
+        job(title) {
+            // Phones have few video codecs: free the preview's before encoding.
+            releasePlayer()
+            val file = Exporter.video(context, project, quality) { busy = Busy(title, it) }
+            exported = withContext(Dispatchers.IO) { saveToGallery(context, file) }
+        }
+    }
+
+    override fun onCleared() {
+        recorder?.release()
+        releasePlayer()
+    }
+}

@@ -1,0 +1,146 @@
+package app.atcut.editor
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class ProjectInfo(val id: String, val name: String, val durationMs: Long, val modified: Long, val cover: String, val coverImage: Boolean)
+
+/** One folder per project, one JSON file in it. */
+object Store {
+    private fun root(context: Context) = File(context.filesDir, "projects").apply { mkdirs() }
+    private fun file(context: Context, id: String) = File(File(root(context), id).apply { mkdirs() }, "project.json")
+
+    @Synchronized
+    fun save(context: Context, p: Project) {
+        runCatching {
+            val target = file(context, p.id)
+            val temp = File(target.parentFile, "project.tmp")
+            temp.writeText(toJson(p).toString())
+            temp.renameTo(target)
+        }
+    }
+
+    fun load(context: Context, id: String): Project? = runCatching {
+        val p = fromJson(JSONObject(file(context, id).readText()))
+        // Media the app can no longer open is left out.
+        p.copy(
+            clips = p.clips.filter { Media.readable(context, it.uri) },
+            layers = p.layers.filter { it.kind != LayerKind.IMAGE || Media.readable(context, it.uri) },
+            sounds = p.sounds.filter { Media.readable(context, it.uri) },
+        )
+    }.getOrNull()
+
+    fun list(context: Context): List<ProjectInfo> = (root(context).listFiles() ?: emptyArray()).mapNotNull { dir ->
+        runCatching {
+            val f = File(dir, "project.json")
+            val p = fromJson(JSONObject(f.readText()))
+            val first = p.clips.firstOrNull()
+            ProjectInfo(p.id, p.name, p.durationMs, f.lastModified(), first?.uri.orEmpty(), first?.image == true)
+        }.getOrNull()
+    }.sortedByDescending { it.modified }
+
+    fun delete(context: Context, id: String) {
+        if (id.isNotBlank()) File(root(context), id).deleteRecursively()
+    }
+
+    fun rename(context: Context, id: String, name: String) {
+        load(context, id)?.let { save(context, it.copy(name = name)) }
+    }
+
+    fun duplicate(context: Context, id: String) {
+        load(context, id)?.let { save(context, it.copy(id = "p" + nextId(), name = it.name + " (2)")) }
+    }
+
+    // ----- JSON
+
+    private fun style(s: TextStyle) = JSONObject().put("font", s.font).put("color", s.color).put("stroke", s.stroke)
+        .put("strokeWidth", s.strokeWidth.toDouble()).put("box", s.box).put("shadow", s.shadow)
+
+    private fun style(o: JSONObject) = TextStyle(
+        o.getString("font"), o.getInt("color"), o.getInt("stroke"), o.getDouble("strokeWidth").toFloat(), o.getInt("box"), o.getBoolean("shadow"),
+    )
+
+    private fun <T> array(list: List<T>, one: (T) -> JSONObject) = JSONArray().also { a -> list.forEach { a.put(one(it)) } }
+    private fun <T> list(a: JSONArray?, one: (JSONObject) -> T): List<T> = if (a == null) emptyList() else (0 until a.length()).map { one(a.getJSONObject(it)) }
+    private inline fun <reified T : Enum<T>> enum(o: JSONObject, key: String, fallback: T): T =
+        runCatching { enumValueOf<T>(o.getString(key)) }.getOrDefault(fallback)
+
+    private fun JSONObject.float(key: String, fallback: Float = 0f) = optDouble(key, fallback.toDouble()).toFloat()
+
+    private fun cap(c: Cap) = JSONObject().put("s", c.startMs).put("e", c.endMs).put("t", c.text)
+        .put("w", array(c.words) { JSONObject().put("s", it.startMs).put("e", it.endMs).put("t", it.text) })
+
+    private fun cap(o: JSONObject) = Cap(
+        o.getLong("s"), o.getLong("e"), o.getString("t"), list(o.optJSONArray("w")) { Word(it.getLong("s"), it.getLong("e"), it.getString("t")) },
+    )
+
+    fun toJson(p: Project): JSONObject {
+        val clips = array(p.clips) { c ->
+            val a = c.adjust
+            JSONObject().put("id", c.id).put("uri", c.uri).put("source", c.sourceMs).put("start", c.startMs).put("end", c.endMs)
+                .put("image", c.image).put("hasAudio", c.hasAudio).put("speed", c.speed.toDouble()).put("volume", c.volume.toDouble())
+                .put("filter", c.filter.name).put("filterStrength", c.filterStrength.toDouble()).put("fx", c.fx.name).put("fxStrength", c.fxStrength.toDouble())
+                .put("motion", c.motion.name).put("transition", c.transition.name).put("rotation", c.rotation).put("mirror", c.mirror)
+                .put(
+                    "adjust",
+                    JSONArray(listOf(a.brightness, a.contrast, a.saturation, a.exposure, a.warmth, a.tint, a.fade, a.sharpen, a.vignette, a.grain).map { it.toDouble() }),
+                )
+                .put("captions", array(c.captions) { cap(it) })
+        }
+        val layers = array(p.layers) { l ->
+            JSONObject().put("id", l.id).put("kind", l.kind.name).put("start", l.startMs).put("duration", l.durationMs).put("text", l.text).put("uri", l.uri)
+                .put("x", l.x.toDouble()).put("y", l.y.toDouble()).put("scale", l.scale.toDouble()).put("rotation", l.rotation.toDouble())
+                .put("style", style(l.style)).put("anim", l.anim.name)
+        }
+        val sounds = array(p.sounds) { s ->
+            JSONObject().put("id", s.id).put("uri", s.uri).put("name", s.name).put("source", s.sourceMs).put("start", s.startMs).put("in", s.inMs).put("out", s.outMs)
+                .put("speed", s.speed.toDouble()).put("volume", s.volume.toDouble()).put("fadeIn", s.fadeIn).put("fadeOut", s.fadeOut).put("loop", s.loop)
+        }
+        val cs = p.captionStyle
+        val captionStyle = JSONObject().put("style", style(cs.style)).put("y", cs.y.toDouble()).put("size", cs.size.toDouble())
+            .put("karaoke", cs.karaoke).put("highlight", cs.highlight).put("anim", cs.anim.name)
+        return JSONObject().put("id", p.id).put("name", p.name).put("clips", clips).put("layers", layers).put("sounds", sounds)
+            .put("captionStyle", captionStyle).put("ratio", p.ratio.name).put("canvas", p.canvas.name).put("resolution", p.resolution)
+    }
+
+    fun fromJson(root: JSONObject): Project {
+        val clips = list(root.getJSONArray("clips")) { o ->
+            val a = o.getJSONArray("adjust")
+            fun v(i: Int) = a.getDouble(i).toFloat()
+            Clip(
+                uri = o.getString("uri"), sourceMs = o.getLong("source"), startMs = o.getLong("start"), endMs = o.getLong("end"),
+                image = o.getBoolean("image"), hasAudio = o.getBoolean("hasAudio"), speed = o.float("speed", 1f), volume = o.float("volume", 1f),
+                filter = enum(o, "filter", Filter.NONE), filterStrength = o.float("filterStrength", 1f),
+                adjust = Adjust(v(0), v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9)),
+                fx = enum(o, "fx", Fx.NONE), fxStrength = o.float("fxStrength", 0.6f),
+                motion = enum(o, "motion", Motion.NONE), transition = enum(o, "transition", Transition.NONE),
+                rotation = o.optInt("rotation"), mirror = o.optBoolean("mirror"),
+                captions = list(o.optJSONArray("captions")) { cap(it) }, id = o.getLong("id"),
+            )
+        }
+        val layers = list(root.optJSONArray("layers")) { o ->
+            Layer(
+                enum(o, "kind", LayerKind.TEXT), o.getLong("start"), o.getLong("duration"), o.getString("text"), o.getString("uri"),
+                o.float("x", 0.5f), o.float("y", 0.5f), o.float("scale", 1f), o.float("rotation"), style(o.getJSONObject("style")),
+                enum(o, "anim", Anim.NONE), o.getLong("id"),
+            )
+        }
+        val sounds = list(root.optJSONArray("sounds")) { o ->
+            Sound(
+                o.getString("uri"), o.getString("name"), o.getLong("source"), o.getLong("start"), o.getLong("in"), o.getLong("out"),
+                o.float("speed", 1f), o.float("volume", 1f), o.getBoolean("fadeIn"), o.getBoolean("fadeOut"), o.getBoolean("loop"), o.getLong("id"),
+            )
+        }
+        clips.forEach { reserveId(it.id) }
+        layers.forEach { reserveId(it.id) }
+        sounds.forEach { reserveId(it.id) }
+        val cs = root.getJSONObject("captionStyle")
+        return Project(
+            clips, layers, sounds,
+            CaptionStyle(style(cs.getJSONObject("style")), cs.float("y", 0.76f), cs.float("size", 1f), cs.getBoolean("karaoke"), cs.getInt("highlight"), enum(cs, "anim", Anim.NONE)),
+            enum(root, "ratio", Ratio.PORTRAIT), enum(root, "canvas", Canvas.FIT), root.optInt("resolution", 1080), root.getString("id"), root.optString("name"),
+        )
+    }
+}

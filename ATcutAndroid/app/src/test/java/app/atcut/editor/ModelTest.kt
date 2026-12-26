@@ -1,0 +1,114 @@
+package app.atcut.editor
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModelTest {
+    private fun clip(ms: Long, speed: Float = 1f) = Clip(uri = "file:///v.mp4", sourceMs = ms, speed = speed)
+
+    @Test
+    fun splitKeepsTheTotalLength() {
+        val p = Project(clips = listOf(clip(4000, 2f), clip(3000)))
+        assertEquals(5000L, p.durationMs)
+        val cut = p.split(1000)
+        assertEquals(3, cut.clips.size)
+        assertEquals(5000L, cut.durationMs)
+        assertEquals(2000L, cut.clips[0].endMs)
+        assertEquals(2000L, cut.clips[1].startMs)
+        assertEquals(p, p.split(10))
+    }
+
+    @Test
+    fun cutSideKeepsOneHalf() {
+        val p = Project(clips = listOf(clip(4000)))
+        assertEquals(3000L, p.cutSide(1000, keepRight = true).durationMs)
+        assertEquals(1000L, p.cutSide(1000, keepRight = false).durationMs)
+    }
+
+    @Test
+    fun captionsFollowTheirClips() {
+        val p = Project(clips = listOf(clip(4000, 2f), clip(3000)))
+            .withCaptions(listOf(Cap(500, 1500, "xin chao"), Cap(2500, 3500, "tam biet")))
+        assertEquals(listOf(500L to 1500L, 2500L to 3500L), p.timedCaptions().map { it.startMs to it.endMs })
+        assertEquals(1000L, p.clips[0].captions[0].startMs)
+        val moved = p.move(p.clips[1].id, -1).timedCaptions()
+        assertEquals("tam biet", moved[0].text)
+        assertEquals(500L, moved[0].startMs)
+    }
+
+    @Test
+    fun editingAndRemovingCaptions() {
+        val p = Project(clips = listOf(clip(5000))).addCaption(1000, "a")
+        val line = p.timedCaptions().single()
+        assertEquals("b", p.editCaption(line.clipId, line.index, "b").timedCaptions().single().text)
+        assertTrue(p.removeCaption(line.clipId, line.index).timedCaptions().isEmpty())
+    }
+
+    @Test
+    fun activeWordWithoutWordTimes() {
+        val line = TimedCap(1, 0, 0, 1000, "mot hai ba", emptyList())
+        assertEquals(0, activeWord(line, 0))
+        assertEquals(2, activeWord(line, 999))
+    }
+
+    @Test
+    fun soundsThatOverlapGetTheirOwnRows() {
+        val a = Sound("a", "a", 2000)
+        val b = Sound("b", "b", 2000, startMs = 1000)
+        val c = Sound("c", "c", 1000, startMs = 2500)
+        val rows = soundRows(listOf(a, b, c))
+        assertEquals(2, rows.size)
+        assertEquals(listOf("a", "c"), rows[0].map { it.name })
+    }
+
+    @Test
+    fun poses() {
+        assertEquals(0f, poseAt(Anim.FADE, 0, 3000).alpha)
+        assertEquals(1f, poseAt(Anim.FADE, 1500, 3000).alpha)
+        assertEquals(1f, poseAt(Anim.TYPE, 2900, 3000).reveal)
+    }
+
+    @Test
+    fun srt() {
+        val text = toSrt(listOf(TimedCap(1, 0, 1500, 3_600_000, "hello", emptyList())))
+        assertEquals("1\n00:00:01,500 --> 01:00:00,000\nhello\n", text)
+    }
+
+    @Test
+    fun sizesAreEven() {
+        for (r in Ratio.entries) for (s in listOf(360, 720, 1080)) {
+            val (w, h) = Project(ratio = r).outputSize(s)
+            assertEquals(0, w % 2)
+            assertEquals(0, h % 2)
+        }
+    }
+
+    @Test
+    fun sentencesAreFoundInsideNestedJson() {
+        val inner = JSONObject().put(
+            "utterances",
+            JSONArray().put(
+                JSONObject().put("text", " xin chao ").put("start_time", 100).put("end_time", 900)
+                    .put("words", JSONArray().put(JSONObject().put("text", "xin").put("start_time", 100).put("end_time", 400))),
+            ),
+        )
+        val outer = JSONObject().put("resp", JSONObject().put("payload", inner.toString()))
+        val found = CapCut.findUtterances(outer, 0)
+        assertNotNull(found)
+        val lines = CapCut.parseUtterances(found!!)
+        assertEquals("xin chao", lines.single().text)
+        assertEquals(1, lines.single().words.size)
+        assertNull(CapCut.findUtterances(JSONObject().put("a", "b"), 0))
+    }
+
+    @Test
+    fun voiceLinkIsFound() {
+        val answer = JSONObject().put("data", JSONObject().put("cover", "https://x/y.png").put("payload", JSONObject().put("audio_url", "https://x/voice.mp3").toString()))
+        assertEquals("https://x/voice.mp3", CapCut.findAudioUrl(answer))
+    }
+}

@@ -1,0 +1,181 @@
+package app.atcut.editor
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import kotlin.math.abs
+
+private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+private val app: Context get() = instrumentation.targetContext
+
+private fun asset(name: String): File {
+    val out = File(app.cacheDir, "test-$name")
+    instrumentation.context.assets.open(name).use { input -> out.outputStream().use { input.copyTo(it) } }
+    return out
+}
+
+private fun picture(): File {
+    val bitmap = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
+    for (y in 0 until 480) for (x in 0 until 640) bitmap.setPixel(x, y, Color.rgb(x * 255 / 640, y * 255 / 480, if ((x / 40 + y / 40) % 2 == 0) 220 else 60))
+    return File(app.cacheDir, "test-picture.jpg").apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
+}
+
+private fun video(file: File, speed: Float = 1f): Clip {
+    val info = Media.probe(app, Uri.fromFile(file))!!
+    return Clip(uri = Uri.fromFile(file).toString(), sourceMs = info.durationMs, hasAudio = info.hasAudio, speed = speed)
+}
+
+private fun image(ms: Long) = Clip(uri = Uri.fromFile(picture()).toString(), sourceMs = IMAGE_MAX_MS, endMs = ms, image = true, hasAudio = false)
+
+private data class Result(val durationMs: Long, val width: Int, val height: Int, val brightness: Int)
+
+private fun read(file: File): Result {
+    val r = MediaMetadataRetriever()
+    r.setDataSource(file.absolutePath)
+    fun number(key: Int) = r.extractMetadata(key)!!.toInt()
+    val rotated = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0
+    val w = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+    val h = number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+    val duration = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+    val frame = r.getFrameAtTime(duration * 500, MediaMetadataRetriever.OPTION_CLOSEST)!!
+    var sum = 0L
+    var n = 0
+    for (y in 0 until frame.height step 16) for (x in 0 until frame.width step 16) {
+        val c = frame.getPixel(x, y)
+        sum += (Color.red(c) + Color.green(c) + Color.blue(c)) / 3
+        n++
+    }
+    r.release()
+    return Result(duration, if (rotated) h else w, if (rotated) w else h, (sum / n).toInt())
+}
+
+@RunWith(AndroidJUnit4::class)
+class ExportTest {
+    @Test
+    fun exportsAProjectWithEverything() = runBlocking<Unit> {
+        val a = video(asset("a.mp4")).copy(filter = Filter.VIVID, fx = Fx.GLOW, motion = Motion.ZOOM_IN, adjust = Adjust(sharpen = 0.5f, vignette = 0.5f, grain = 0.3f, warmth = 0.3f))
+        val still = image(2000).copy(transition = Transition.DISSOLVE, fx = Fx.SNOW)
+        val b = video(asset("b.mp4"), speed = 2f).copy(transition = Transition.BLUR, fx = Fx.SHAKE_RGB, mirror = true, rotation = 180)
+        val music = asset("music.m4a")
+        val length = Media.probe(app, Uri.fromFile(music))!!.durationMs
+        var project = Project(
+            clips = listOf(a, still, b),
+            canvas = Canvas.BLUR,
+            resolution = 720,
+            layers = listOf(
+                Layer(LayerKind.TEXT, 0, 3000, "Xin chào ATCut", y = 0.2f, anim = Anim.POP, style = TextStyle(font = "lobster", box = 0xCC000000.toInt())),
+                Layer(LayerKind.STICKER, 500, 2000, "🔥", x = 0.75f, anim = Anim.SWING),
+                Layer(LayerKind.IMAGE, 1000, 2000, uri = Uri.fromFile(picture()).toString(), x = 0.3f, y = 0.35f, scale = 0.8f, rotation = 10f),
+            ),
+            sounds = listOf(
+                Sound(Uri.fromFile(music).toString(), "bg", length, loop = true, volume = 0.4f),
+                Sound(Uri.fromFile(music).toString(), "fx", length, startMs = 1500, outMs = minOf(1500L, length), speed = 1.5f, fadeIn = true, fadeOut = true),
+            ),
+        )
+        project = project.addCaption(200, "phụ đề thử nghiệm chạy chữ")
+
+        val out = Exporter.video(app, project, 1) {}
+        val result = read(out)
+        assertEquals(720, result.width)
+        assertEquals(1280, result.height)
+        assertTrue("length ${result.durationMs} for ${project.durationMs}", abs(result.durationMs - project.durationMs) < 500)
+        assertTrue("picture is black", result.brightness > 12)
+        out.delete()
+
+        val speech = Exporter.speech(app, project) {}
+        assertNotNull(speech)
+        assertTrue(speech!!.length() > 1000)
+        speech.delete()
+    }
+
+    @Test
+    fun exportsEveryTransitionAndRatio() = runBlocking<Unit> {
+        val clips = Transition.entries.mapIndexed { i, t -> image(700).copy(transition = t, fx = Fx.entries[(i * 2 + 1) % Fx.entries.size], motion = Motion.entries[i % Motion.entries.size]) }
+        val project = Project(clips = clips, resolution = 360, ratio = Ratio.SQUARE, canvas = Canvas.FILL)
+        val out = Exporter.video(app, project, 0) {}
+        val result = read(out)
+        assertEquals(360, result.width)
+        assertEquals(360, result.height)
+        assertTrue(abs(result.durationMs - project.durationMs) < 700)
+        out.delete()
+    }
+}
+
+@RunWith(AndroidJUnit4::class)
+class ScreenTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun shot(name: String) {
+        Thread.sleep(1500)
+        val full = instrumentation.uiAutomation.takeScreenshot() ?: return
+        val small = Bitmap.createScaledBitmap(full, 360, full.height * 360 / full.width, true)
+        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File) ?: File(app.filesDir, "shots")
+        dir.mkdirs()
+        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 55, it) }
+    }
+
+    @Test
+    fun editsAndPlaysOnScreen() {
+        val vm = ViewModelProvider(rule.activity)[EditorViewModel::class.java]
+        shot("1-home")
+        val a = asset("a.mp4")
+        val b = asset("b.mp4")
+        rule.runOnUiThread {
+            vm.newProject()
+            vm.addMedia(listOf(Uri.fromFile(a), Uri.fromFile(b), Uri.fromFile(picture())))
+        }
+        rule.waitUntil(30_000) { vm.project.clips.size == 3 }
+        rule.runOnUiThread {
+            vm.addText("Xin chào ATCut")
+            vm.edit { it.addCaption(100, "phụ đề đang chạy chữ") }
+            vm.addSticker("🔥")
+            vm.setLayer { it.copy(x = 0.75f, y = 0.3f) }
+            vm.selectedId = null
+        }
+        Thread.sleep(4000)
+        rule.runOnUiThread { vm.togglePlay() }
+        rule.waitUntil(40_000) { vm.positionMs > 600 }
+        rule.runOnUiThread {
+            vm.pause()
+            assertEquals(null, vm.message)
+            vm.seek(900)
+        }
+        Thread.sleep(2000)
+        shot("2-editor")
+        rule.runOnUiThread { vm.selectedId = vm.project.clips[0].id }
+        rule.onNodeWithText("Filters").performScrollTo().performClick()
+        rule.runOnUiThread { vm.setClip { it.copy(filter = Filter.TEAL_ORANGE) } }
+        Thread.sleep(3000)
+        shot("3-filters")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Effects").performScrollTo().performClick()
+        shot("4-effects")
+        rule.runOnUiThread {
+            rule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        rule.runOnUiThread { vm.selectedId = null }
+        rule.onNodeWithText("Captions").performScrollTo().performClick()
+        shot("5-captions")
+        rule.runOnUiThread { vm.close() }
+        rule.waitUntil(20_000) { vm.projects.isNotEmpty() }
+        shot("6-projects")
+    }
+}

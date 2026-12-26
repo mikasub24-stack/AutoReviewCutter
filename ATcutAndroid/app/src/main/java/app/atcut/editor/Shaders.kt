@@ -1,0 +1,357 @@
+package app.atcut.editor
+
+import android.content.Context
+import android.opengl.GLES20
+import androidx.annotation.OptIn
+import androidx.media3.common.VideoFrameProcessingException
+import androidx.media3.common.util.GlProgram
+import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.Size
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.BaseGlShaderProgram
+import androidx.media3.effect.GlEffect
+import androidx.media3.effect.GlShaderProgram
+
+/* The GPU part: one program for every visual effect (a single pass per frame), and one for the background behind a fitted video. */
+
+private const val VERTEX = """
+attribute vec4 aFramePosition;
+varying vec2 vUv;
+void main() {
+  gl_Position = aFramePosition;
+  vUv = aFramePosition.xy * 0.5 + 0.5;
+}
+"""
+
+private const val HEADER = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTex;
+varying vec2 vUv;
+"""
+
+internal const val FX_FRAGMENT = HEADER + """
+uniform int uFx;
+uniform int uTrans;
+uniform float uStrength;
+uniform float uTime;
+uniform float uProgress;
+uniform float uSharpen;
+uniform float uVignette;
+uniform float uGrain;
+uniform vec2 uSize;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 tex(vec2 uv) { return texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb; }
+vec3 blur(vec2 uv, float radius) {
+  vec2 r = radius / uSize;
+  vec3 c = tex(uv) * 2.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398;
+    vec2 d = vec2(cos(a), sin(a));
+    c += tex(uv + d * r) + tex(uv + d.yx * r * 0.55);
+  }
+  return c / 18.0;
+}
+float heart(vec2 p) {
+  p.y -= 0.25 * sqrt(abs(p.x));
+  return 1.0 - smoothstep(0.22, 0.27, length(p));
+}
+float drops(vec2 uv, float cells, float speed, float radius, float seed) {
+  float aspect = uSize.x / uSize.y;
+  vec2 g = vec2(uv.x * aspect, uv.y + uTime * speed) * cells;
+  vec2 id = floor(g);
+  vec2 f = fract(g) - 0.5;
+  float h = hash(id + seed);
+  vec2 off = vec2(sin(uTime * 1.5 + h * 6.28) * 0.25, (hash(id + seed + 7.0) - 0.5) * 0.5);
+  return (1.0 - smoothstep(radius * 0.4, radius, length(f - off))) * step(0.55, h);
+}
+
+void main() {
+  vec2 uv = vUv;
+  float s = uStrength;
+  float aspect = uSize.x / uSize.y;
+  float left = 1.0 - uProgress;
+  float unit = uSize.x / 540.0;
+
+  if (uTrans == 2) {
+    float row = floor(uv.y * 24.0);
+    uv.x += (hash(vec2(row, floor(uTime * 24.0))) - 0.5) * 0.35 * left;
+  }
+  if (uTrans == 3 && uProgress < 1.0) {
+    vec2 block = vec2(max(1.0, 70.0 * left * unit)) / uSize;
+    uv = (floor(uv / block) + 0.5) * block;
+  }
+
+  if (uFx == 3) {
+    float t = floor(uTime * 10.0);
+    float row = floor(uv.y * 18.0);
+    if (hash(vec2(row, t)) > 1.0 - 0.35 * s) uv.x += (hash(vec2(t, row)) - 0.5) * 0.2 * s;
+  } else if (uFx == 5) {
+    uv.x += (hash(vec2(floor(uv.y * 240.0), floor(uTime * 30.0))) - 0.5) * 0.006 * s;
+    uv.x += sin(uv.y * 8.0 + uTime * 3.0) * 0.003 * s;
+  } else if (uFx == 9) {
+    if (uv.x > 0.5) uv.x = 1.0 - uv.x;
+  } else if (uFx == 10) {
+    vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+    float a = atan(p.y, p.x) + uTime * 0.3 * s;
+    float seg = 6.28318 / 6.0;
+    a = abs(mod(a, seg) - seg * 0.5);
+    uv = vec2(cos(a), sin(a)) * length(p) / vec2(aspect, 1.0) + 0.5;
+  } else if (uFx == 11) {
+    uv.y = uv.y < 0.5 ? uv.y + 0.25 : uv.y - 0.25;
+  } else if (uFx == 12) {
+    uv.y = fract(uv.y * 3.0) / 3.0 + 0.3333;
+  } else if (uFx == 13) {
+    uv = fract(uv * 2.0);
+  } else if (uFx == 14) {
+    uv = fract(uv * 3.0);
+  } else if (uFx == 15) {
+    vec2 block = vec2(mix(4.0, 36.0, s) * unit) / uSize;
+    uv = (floor(uv / block) + 0.5) * block;
+  } else if (uFx == 16) {
+    vec2 d = uv - 0.5;
+    float r = dot(d, d);
+    uv = 0.5 + d * (1.0 + 1.4 * s * r) / (1.0 + 0.45 * s);
+  } else if (uFx == 17) {
+    uv.x += sin(uv.y * 28.0 + uTime * 6.0) * 0.02 * s;
+  } else if (uFx == 32) {
+    uv += vec2(sin(uTime * 41.0), cos(uTime * 37.0)) * 0.012 * s;
+  }
+
+  vec3 c = tex(uv);
+
+  if (uFx == 1) {
+    c = blur(uv, 22.0 * s * unit);
+  } else if (uFx == 2) {
+    vec3 b = blur(uv, 14.0 * unit);
+    c = 1.0 - (1.0 - c) * (1.0 - b * b * 0.9 * s);
+  } else if (uFx == 3 || uFx == 4 || uFx == 32) {
+    float d = 0.016 * s * (uFx == 3 ? step(0.6, hash(vec2(floor(uTime * 8.0), 2.0))) + 0.25 : 1.0);
+    c.r = tex(uv + vec2(d, 0.0)).r;
+    c.b = tex(uv - vec2(d, 0.0)).b;
+  } else if (uFx == 5) {
+    c.r = tex(uv + vec2(0.006 * s, 0.0)).r;
+    c.b = tex(uv - vec2(0.006 * s, 0.0)).b;
+    c *= 1.0 - 0.18 * s * step(0.5, fract(vUv.y * uSize.y * 0.25));
+    c += (hash(vUv * uSize + uTime) - 0.5) * 0.18 * s;
+    c = mix(c, vec3(luma(c)), 0.2 * s);
+  } else if (uFx == 6) {
+    float l = luma(c);
+    c = mix(c, vec3(l * 1.12, l * 0.98, l * 0.76), 0.85 * s);
+    float x = hash(vec2(floor(uTime * 14.0), 1.0));
+    c += step(abs(vUv.x - x), 1.2 / uSize.x) * 0.5 * s;
+    c *= 1.0 - 0.14 * s * hash(vec2(floor(uTime * 18.0), 3.0));
+    c += (hash(vUv * uSize * 0.5 + floor(uTime * 24.0)) - 0.5) * 0.22 * s;
+    c *= 1.0 - s * 0.7 * smoothstep(0.35, 0.8, length(vUv - 0.5));
+  } else if (uFx == 7) {
+    float p = fract(uTime * 1.3);
+    vec2 g = (uv - 0.5) / (1.0 + 0.5 * p * s) + 0.5;
+    c = mix(c, tex(g), 0.45 * (1.0 - p));
+  } else if (uFx == 8) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 10; i++) sum += tex(mix(uv, vec2(0.5), float(i) * 0.014 * s));
+    c = sum / 10.0;
+  } else if (uFx == 18 || uFx == 19) {
+    vec2 px = vec2(1.5 * unit) / uSize;
+    float gx = luma(tex(uv + vec2(px.x, 0.0))) - luma(tex(uv - vec2(px.x, 0.0)));
+    float gy = luma(tex(uv + vec2(0.0, px.y))) - luma(tex(uv - vec2(0.0, px.y)));
+    float edge = clamp(length(vec2(gx, gy)) * 4.0, 0.0, 1.0);
+    if (uFx == 18) c = mix(c, vec3(1.0 - edge), s);
+    else c = mix(c, floor(blur(uv, 3.0 * unit) * 5.0 + 0.5) / 5.0 * (1.0 - edge * 0.9), s);
+  } else if (uFx == 20) {
+    c = mix(c, 1.0 - c, s);
+  } else if (uFx == 21) {
+    c = mix(c, mix(vec3(0.16, 0.05, 0.42), vec3(1.0, 0.82, 0.35), luma(c)), s);
+  } else if (uFx == 22) {
+    c += step(0.55, fract(uTime * 5.0)) * 0.55 * s;
+  } else if (uFx == 23) {
+    vec2 a = vec2(0.15 + 0.25 * sin(uTime * 0.9), 0.8 + 0.1 * cos(uTime * 1.3));
+    vec2 b = vec2(0.95, 0.25 + 0.3 * sin(uTime * 0.7));
+    vec3 light = vec3(1.0, 0.45, 0.15) * (1.0 - smoothstep(0.0, 0.7, length(vUv - a)));
+    light += vec3(1.0, 0.2, 0.45) * (1.0 - smoothstep(0.0, 0.6, length(vUv - b)));
+    c = 1.0 - (1.0 - c) * (1.0 - clamp(light * s, 0.0, 1.0));
+  } else if (uFx == 24) {
+    float b = drops(vUv, 5.0, -0.05, 0.4, 1.0) * 0.35 + drops(vUv, 8.0, -0.03, 0.35, 9.0) * 0.25;
+    c += b * s * vec3(1.0, 0.85, 0.6);
+  } else if (uFx == 25) {
+    float f = drops(vUv, 9.0, 0.12, 0.14, 2.0) + drops(vUv, 16.0, 0.08, 0.13, 5.0) + drops(vUv, 26.0, 0.05, 0.12, 8.0);
+    c = mix(c, vec3(1.0), clamp(f * s * 1.4, 0.0, 1.0));
+  } else if (uFx == 26) {
+    vec2 g = vec2((vUv.x + vUv.y * 0.12) * 90.0, vUv.y * 4.0 + uTime * 9.0);
+    float h = hash(vec2(floor(g.x), 3.0));
+    float streak = step(0.72, hash(vec2(floor(g.x), floor(g.y + h * 7.0)))) * smoothstep(0.0, 0.5, fract(g.y + h * 7.0));
+    c = mix(c, vec3(0.8, 0.86, 1.0), streak * 0.55 * s);
+    c *= 1.0 - 0.12 * s;
+  } else if (uFx == 27) {
+    vec2 g = vec2(vUv.x * aspect, vUv.y) * 9.0;
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+    float h = hash(id);
+    float blink = max(0.0, sin(uTime * 4.0 + h * 40.0));
+    float star = max(0.0, 1.0 - (abs(f.x) * abs(f.y) * 260.0 + length(f) * 2.4));
+    c += star * blink * step(0.68, h) * s * 2.0;
+  } else if (uFx == 28) {
+    vec2 g = vec2(vUv.x * aspect, vUv.y - uTime * 0.12) * 7.0;
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+    float h = hash(id + 4.0);
+    f.x += sin(uTime * 2.0 + h * 6.28) * 0.15;
+    float m = heart(f * 1.6) * step(0.7, h) * s;
+    c = mix(c, vec3(1.0, 0.25, 0.45), m);
+  } else if (uFx == 29) {
+    float bar = 0.13 * s;
+    if (vUv.y < bar || vUv.y > 1.0 - bar) c = vec3(0.0);
+  } else if (uFx == 30) {
+    float w = 0.05 * s + 0.01;
+    if (vUv.x < w || vUv.x > 1.0 - w || vUv.y < w * aspect || vUv.y > 1.0 - w * aspect) c = vec3(1.0);
+  } else if (uFx == 31) {
+    vec2 p = vec2(0.5 + 0.18 * sin(uTime * 1.1), 0.55 + 0.12 * cos(uTime * 0.8));
+    float d = length((vUv - p) * vec2(aspect, 1.0));
+    c *= 1.0 - 0.82 * s * smoothstep(0.18, 0.45, d);
+  }
+
+  if (uTrans == 1 && uProgress < 1.0) c = blur(uv, 48.0 * left * unit);
+  if (uTrans == 2 && uProgress < 1.0) c.r = tex(uv + vec2(0.05 * left, 0.0)).r;
+  if (uSharpen > 0.0) c += (c - blur(uv, 2.0 * unit)) * uSharpen * 2.0;
+  if (uVignette > 0.0) c *= 1.0 - uVignette * smoothstep(0.3, 0.8, length(vUv - 0.5));
+  if (uGrain > 0.0) c += (hash(vUv * uSize + fract(uTime) * 91.0) - 0.5) * uGrain * 0.3;
+  if (uTrans == 4 && uProgress < 1.0) {
+    float d = length((vUv - 0.5) * vec2(aspect, 1.0));
+    c *= 1.0 - smoothstep(-0.01, 0.01, d - uProgress * length(vec2(aspect, 1.0)) * 0.52);
+  }
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}
+"""
+
+internal const val CANVAS_FRAGMENT = HEADER + """
+uniform int uWhite;
+uniform vec2 uFit;
+uniform vec2 uCover;
+void main() {
+  vec2 f = (vUv - 0.5) / uFit + 0.5;
+  if (f.x >= 0.0 && f.x <= 1.0 && f.y >= 0.0 && f.y <= 1.0) {
+    gl_FragColor = texture2D(uTex, f);
+  } else if (uWhite == 1) {
+    gl_FragColor = vec4(1.0);
+  } else {
+    vec2 b = (vUv - 0.5) * uCover + 0.5;
+    vec3 sum = texture2D(uTex, b).rgb;
+    for (int i = 0; i < 12; i++) {
+      float a = float(i) * 0.5236;
+      vec2 d = vec2(cos(a), sin(a)) * uCover;
+      sum += texture2D(uTex, clamp(b + d * 0.035, 0.0, 1.0)).rgb;
+      sum += texture2D(uTex, clamp(b + d * 0.018, 0.0, 1.0)).rgb;
+    }
+    gl_FragColor = vec4(sum / 25.0 * 0.72, 1.0);
+  }
+}
+"""
+
+@OptIn(UnstableApi::class)
+private abstract class QuadProgram(useHdr: Boolean, fragment: String) : BaseGlShaderProgram(useHdr, 1) {
+    protected val program: GlProgram = try {
+        GlProgram(VERTEX, fragment).apply {
+            setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
+        }
+    } catch (e: GlUtil.GlException) {
+        throw VideoFrameProcessingException(e)
+    }
+
+    abstract fun bind(presentationTimeUs: Long)
+
+    override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        try {
+            program.use()
+            program.setSamplerTexIdUniform("uTex", inputTexId, 0)
+            bind(presentationTimeUs)
+            program.bindAttributesAndUniforms()
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            GlUtil.checkGlError()
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e, presentationTimeUs)
+        }
+    }
+
+    override fun release() {
+        super.release()
+        try {
+            program.delete()
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
+    }
+}
+
+/** Visual effect, sharpen / vignette / grain and the shader transitions of one clip. */
+@OptIn(UnstableApi::class)
+class FxEffect(
+    private val fx: Fx,
+    private val strength: Float,
+    private val adjust: Adjust,
+    private val into: Transition,
+    private val startUs: Long,
+) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, FX_FRAGMENT) {
+        private var width = 1
+        private var height = 1
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            width = inputWidth
+            height = inputHeight
+            return Size(inputWidth, inputHeight)
+        }
+
+        override fun bind(presentationTimeUs: Long) {
+            val t = localTime(presentationTimeUs, startUs).coerceAtLeast(0)
+            val trans = when (into) {
+                Transition.BLUR -> 1
+                Transition.GLITCH -> 2
+                Transition.PIXEL -> 3
+                Transition.CIRCLE -> 4
+                else -> 0
+            }
+            program.setIntUniform("uFx", fx.ordinal)
+            program.setIntUniform("uTrans", trans)
+            program.setFloatUniform("uStrength", strength)
+            program.setFloatUniform("uTime", t / 1_000_000f)
+            program.setFloatUniform("uProgress", (t / (TRANSITION_MS * 1000f)).coerceIn(0f, 1f))
+            program.setFloatUniform("uSharpen", adjust.sharpen)
+            program.setFloatUniform("uVignette", adjust.vignette)
+            program.setFloatUniform("uGrain", adjust.grain)
+            program.setFloatsUniform("uSize", floatArrayOf(width.toFloat(), height.toFloat()))
+        }
+    }
+}
+
+/** Fits the whole picture into the output frame and fills the rest with a blurred copy or white. */
+@OptIn(UnstableApi::class)
+class CanvasEffect(private val width: Int, private val height: Int, private val white: Boolean) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, CANVAS_FRAGMENT) {
+        private val fit = floatArrayOf(1f, 1f)
+        private val cover = floatArrayOf(1f, 1f)
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            val source = inputWidth.toFloat() / inputHeight
+            val target = width.toFloat() / height
+            if (source > target) {
+                fit[0] = 1f; fit[1] = target / source
+                cover[0] = target / source; cover[1] = 1f
+            } else {
+                fit[0] = source / target; fit[1] = 1f
+                cover[0] = 1f; cover[1] = source / target
+            }
+            return Size(width, height)
+        }
+
+        override fun bind(presentationTimeUs: Long) {
+            program.setIntUniform("uWhite", if (white) 1 else 0)
+            program.setFloatsUniform("uFit", fit)
+            program.setFloatsUniform("uCover", cover)
+        }
+    }
+}

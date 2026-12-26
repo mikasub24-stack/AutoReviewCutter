@@ -1,0 +1,87 @@
+name: ATCut Android APK
+on:
+  push:
+    branches: [autostudio-android-v01]
+  workflow_dispatch:
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANDROID_USER_HOME: /home/runner/.android     # a fixed place for the test signing key, so it can be cached
+    defaults:
+      run:
+        working-directory: ATcutAndroid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.1.0'
+      - name: Keep the same test signature between builds
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/.android/debug.keystore
+          key: autostudio-android-debug-key-2
+      - name: Unit tests and APK
+        run: |
+          set -o pipefail
+          if ! gradle --no-daemon :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:assembleRelease 2>&1 | tee build.log; then
+            grep -E "^e: |: error:|error:|Test.* FAILED|What went wrong|^> |^   > " build.log | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+          n=$(cat app/build/test-results/testDebugUnitTest/*.xml | grep -c "<testcase ")
+          echo "::notice::unit tests run: $n"
+          test "$n" -gt 0
+          cp app/build/outputs/apk/release/app-release.apk ATCut-0.2.apk
+          signer="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          echo "::notice::signer $("$signer" verify --print-certs ATCut-0.2.apk | grep -m1 SHA-256 | awk '{print $NF}')"
+      - name: Captions and voice against the real server (does not block the build)
+        continue-on-error: true
+        env:
+          ATCUT_LIVE: '1'
+        run: |
+          gradle --no-daemon :app:testDebugUnitTest --tests app.atcut.editor.LiveCapCutTest --rerun 2>&1 | tail -20
+          status=${PIPESTATUS[0]}
+          if [ -f app/build/live.txt ]; then while IFS= read -r line; do echo "::notice::live $line"; done < app/build/live.txt; fi
+          exit $status
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ATcutAndroid/ATCut-0.2.apk
+          archive: false
+  device:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.1.0'
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: ATcutAndroid
+          script: bash ci-device-test.sh
