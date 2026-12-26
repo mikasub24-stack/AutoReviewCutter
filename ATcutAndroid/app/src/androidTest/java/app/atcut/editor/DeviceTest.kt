@@ -181,10 +181,10 @@ class ScreenTest {
     private fun shot(name: String) {
         Thread.sleep(1500)
         val full = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val small = Bitmap.createScaledBitmap(full, 360, full.height * 360 / full.width, true)
+        val small = Bitmap.createScaledBitmap(full, 270, full.height * 270 / full.width, true)
         val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File) ?: File(app.filesDir, "shots")
         dir.mkdirs()
-        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 55, it) }
+        File(dir, "$name.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 40, it) }
     }
 
     @Test
