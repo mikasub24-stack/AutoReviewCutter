@@ -1,0 +1,5 @@
+AutoStudioAndroid/.gradle/
+AutoStudioAndroid/build/
+AutoStudioAndroid/app/build/
+AutoStudioAndroid/*.log
+AutoStudioAndroid/*.apk
