@@ -1,0 +1,13 @@
+{"title":"Tricks With String, Compass And Screws","intro":"Three more shop tricks you can do today.","outro":"Save this for your next project.",
+"tips":[
+{"title":"Draw A Perfect Curve","hook":"No template needed.","why":"A fixed radius gives a clean curve every time.","pieces":[{"id":"A","wood":"cherry","length":320,"width":150,"thickness":18}],
+ "steps":[{"do":"mark","on":"A","at":[0.5,0.45],"say":"Find the centre.","label":"Find the centre"},
+  {"do":"circle","on":"A","at":[0.5,0.45],"r":55,"say":"Swing the compass all the way round.","label":"Swing the compass"},
+  {"do":"string","on":"A","from":[0.06,0.9],"to":[0.94,0.9],"say":"Stretch a string for a dead straight reference.","label":"Stretch a string"},
+  {"do":"check","on":"A","ok":false,"say":"Never guess it by eye.","label":"Never by eye"}]},
+{"title":"Flip And Screw","hook":"Hide the screw heads underneath.","why":"Screwing from below keeps the show face clean.","pieces":[{"id":"A","wood":"plywood","length":300,"width":140,"thickness":18},{"id":"B","wood":"oak","length":220,"width":60,"thickness":30}],
+ "steps":[{"do":"place","on":"A","piece":"B","at":[0.5,0.5],"angle":0,"say":"Set the rail in the middle.","label":"Set the rail"},
+  {"do":"flip","on":"A","piece":"A","say":"Turn the panel over.","label":"Turn it over"},
+  {"do":"screw","on":"A","at":[0.3,0.5],"say":"Drive the screw flush.","label":"Drive it flush"},
+  {"do":"check","on":"A","ok":true,"say":"A clean face.","label":"Clean face"}]}
+]}

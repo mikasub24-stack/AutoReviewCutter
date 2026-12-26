@@ -185,11 +185,14 @@ def export(side, name, angles):
     groups = {g.index: g.name for g in human.vertex_groups}
     wanted = {g for g, n in groups.items() if n.startswith(f'mixamorig:{side}Hand') or n == f'mixamorig:{side}ForeArm'}
     body = next(g for g, n in groups.items() if n == 'body')
+    deform = {g for g, n in groups.items() if n.startswith('mixamorig:')}
     keep = []
     for vert in human.data.vertices:
         weights = {g.group: g.weight for g in vert.groups}
         x = h.local(np.array(vert.co))[0]
-        keep.append(body in weights and sum(weights.get(g, 0) for g in wanted) > 0.5 and x > -0.215)
+        # the armature normalises the bone weights (palm vertices carry only 0.2), so compare shares, not sums
+        total = sum(w for g, w in weights.items() if g in deform)
+        keep.append(body in weights and total > 0 and sum(weights.get(g, 0) for g in wanted) / total > 0.5 and x > -0.215)
     flag = human.vertex_groups.new(name='tipkeep')
     flag.add([i for i, k in enumerate(keep) if k], 1.0, 'REPLACE')
 
