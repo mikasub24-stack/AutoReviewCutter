@@ -264,6 +264,18 @@
     if (back.close) back.close();
     return { source: 'ai' };
   }
+  // Tab «Chiến tranh 2D»: Muse vẽ trọn ảnh bìa theo kiểu 2D (khung cận mặt do bộ vẽ 2D vẽ làm tham chiếu); app chỉ viết chữ. Không bao giờ dùng cảnh 3D.
+  async function drawToonThumb(ctx, id, index, text, reuse) {
+    const r = await call('lifeToonThumb', { runId: id, index, reuse: reuse === true });
+    if (!r || !r.image) { if (reuse) return null; throw Error('Bộ vẽ 2D chưa trả ảnh bìa.'); }
+    const back = await createImageBitmap(new Blob([r.image])).catch(() => null);
+    if (!back) throw Error('Không đọc được ảnh bìa.');
+    try { await document.fonts.load('900 100px MapImpact'); } catch { /* dùng font dự phòng */ }
+    lifeThumbText.composeToon(ctx.canvas.getContext('2d'), { back, index, lines: text ? Plan.thumbLines(text, 2) : [] });
+    if (back.close) back.close();
+    if (r.error) toast(`Muse chưa vẽ được ảnh bìa ${index + 1} (${String(r.error).slice(0, 140)}). Tạm dùng khung 2D cận cảnh; bấm «Vẽ lại 3 ảnh bìa» để thử Muse lại.`);
+    return { source: r.source || 'muse' };
+  }
   async function thumbJpeg(canvas) {
     let bytes = null;
     for (const q of [0.92, 0.85, 0.78, 0.7]) {
@@ -289,6 +301,17 @@
       const m = freshMeta(id, meta), ctx = await thumbPrepare(id, m);
       if (!ctx) return;
       const moments = Plan.thumbMoments(ctx.tl, THUMB_N), texts = Plan.thumbTexts(ctx.script, m.titleList);
+      if (m.look === 'toon') {
+        for (let i = 0; i < THUMB_N; i++) {
+          const text = texts.length ? texts[i % texts.length].text : '';
+          toast(`Muse đang vẽ ảnh bìa 2D ${i + 1}/${THUMB_N} (khoảng 1–3 phút)…`);
+          const actual = await drawToonThumb(ctx, id, i, text, false);
+          await call('lifeThumbSet', { runId: id, index: i, image: await thumbJpeg(ctx.canvas), text, spec: { ...actual, theme: i } });
+          await new Promise(r => setTimeout(r, 0));
+        }
+        toast(`Đã vẽ ${THUMB_N} ảnh bìa. Xem trong thẻ truyện, bấm «Lưu…» để chép ra nơi khác.`);
+        return;
+      }
       const count = ctx.tl.era ? (m.nativeThumbFrames?.length || ctx.tl.scenes.filter(s => s.nativeStage).length) : moments.length;
       if (!count && ctx.tl.era) throw Error('Chưa có cảnh Live3D để làm ảnh bìa.');
       const total = Math.min(THUMB_N,count);
@@ -315,6 +338,12 @@
     try {
       const ctx = await thumbPrepare(id, m);
       if (!ctx) return;
+      if (m.look === 'toon') {
+        if (!await drawToonThumb(ctx, id, index, text, true)) throw Error('Chưa có ảnh bìa 2D. Bấm «Tạo 3 ảnh bìa» trước.');
+        await call('lifeThumbSet', { runId: id, index, image: await thumbJpeg(ctx.canvas), text, spec: t.spec });
+        toast(`Đã vẽ lại ảnh bìa ${index + 1}.`);
+        return;
+      }
       const ai = ctx.tl.era ? await drawAiThumb(ctx,id,index,text,true) : null;   // «Vẽ lại chữ» dùng lại nền Muse đã vẽ, không tốn thêm lượt
       if (!ai) await drawBlenderThumb(ctx,id,index,text);
       await call('lifeThumbSet', { runId: id, index, image: await thumbJpeg(ctx.canvas), text, spec: t.spec });
@@ -607,6 +636,7 @@
     if (!s) return;
     lastState = s;
     applyLook();
+    try { rhythmRow.showRhythm((s.life || {}).rhythm || null); } catch { /* ô nhịp cắt chưa dựng xong */ }
     // Danh sách truyện (kể cả truyện dựng dở) vẽ trước tiên: lỗi ở phần giọng đọc / khoá gói không được làm danh sách trống khi mở app
     try { renderRuns(s); } catch (e) { runsKey = ''; console.error(e); }
     renderLock(s); renderVoice(s); renderCount();
@@ -727,10 +757,21 @@
     const lab = node('label', 'toonOnly'); lab.append('Kiểu tập', sel); $('lifeWarKind')?.closest('label')?.insertAdjacentElement('beforebegin', lab);
     sel.onchange = () => { saved = { ...saved, toonKind: sel.value }; try { remember(); } catch {} renderGroups(); renderCount(); };
     return sel; })();
+  // Chiến tranh 2D: dựng theo nhịp cắt của một video mẫu (đo độ dài từng cú máy). Để trống thì cắt như cũ.
+  const rhythmRow = (() => { const lab = node('label', 'toonOnly lifeRhythm'), txt = node('span', 'hint'), pick = button('Chọn video mẫu…', 'secondary', async () => {
+      pick.disabled = true; pick.textContent = 'Đang đo nhịp cắt…';
+      try { const r = await call('lifeChooseRhythm', {}); showRhythm(r && r.rhythm); if (r && r.rhythm) toast(`Đã đo nhịp video mẫu: ${r.rhythm.perMinute} lần cắt mỗi phút, mỗi cú máy khoảng ${r.rhythm.median} giây. Lần dựng sau sẽ cắt theo nhịp này.`); }
+      catch (e) { toast('Không đo được nhịp cắt: ' + (e.message || e)); }
+      finally { pick.disabled = false; pick.textContent = 'Chọn video mẫu…'; } }),
+      clear = button('Bỏ video mẫu', 'secondary', async () => { const r = await call('lifeClearRhythm', {}); showRhythm(r && r.rhythm); });
+    const showRhythm = r => { txt.textContent = r ? `Cắt theo «${r.name}»: ${r.perMinute} lần cắt mỗi phút, mỗi cú máy khoảng ${r.median} giây (ngắn nhất ${r.p25}, dài ${r.p75})` : 'Chưa chọn: cắt theo nhịp sẵn có (khoảng 2,3 giây một cú)'; clear.hidden = !r; };
+    lab.title = 'Chọn một video bạn muốn học nhịp dựng. App đo chỗ chuyển cảnh và độ dài từng cú máy, rồi Muse cắt video của bạn theo nhịp đó (dài ngắn xen kẽ như video mẫu). Chỉ đo nhịp, không chép hình hay tiếng của video mẫu.';
+    lab.append('Nhịp cắt theo video mẫu', txt, pick, clear); $('lifeWorkers')?.closest('label')?.insertAdjacentElement('afterend', lab);
+    showRhythm(null); return { lab, showRhythm }; })();
   const fictionOpt = $('lifeEra')?.querySelector('option[value="fiction"]');
   function applyLook() {
     const t = toon(); if (t === lookShown) return; lookShown = t;
-    toonKindSel.closest('label').hidden = !t;
+    toonKindSel.closest('label').hidden = !t; rhythmRow.lab.hidden = !t;
     for (const el of [$('lifeGroups'), $('lifeGroups')?.previousElementSibling?.matches?.('p.hint') ? $('lifeGroups').previousElementSibling : null, $('lifeWarKind')?.closest('label')]) if (el) el.classList.toggle('toonHide', t);
     if (fictionOpt) { fictionOpt.hidden = t; fictionOpt.disabled = t; if (t && $('lifeEra').value === 'fiction') $('lifeEra').value = ''; }
     const tp = $('lifeTopic'); if (tp) { if (tp.dataset.ph0 == null) tp.dataset.ph0 = tp.placeholder; tp.placeholder = t ? 'Ví dụ: Life inside a T-34 crew, winter 1941 · The Battle of Kursk, July 1943 · Lyudmila Pavlichenko. Để trống: Muse tự chọn' : tp.dataset.ph0; }

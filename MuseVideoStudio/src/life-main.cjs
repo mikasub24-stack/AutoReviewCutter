@@ -7,6 +7,8 @@ const { parseChatterbox, normExaggeration } = require('./story-voice.cjs');
 
 const FOLDER = 'TruyenDoiThuong';
 const WarThumb = require('./life-war-thumb.cjs');
+const ToonThumb = require('./toon-thumb.cjs');
+const ToonRhythm = require('./toon-rhythm.cjs');
 const Cutout = require('./life-cutout.cjs');
 const NamedLeads = require('./life-lead-portrait.cjs');
 const ScenicPersepolis = require('./scenic-persepolis.cjs');
@@ -26,7 +28,7 @@ function defaultKeepAwake() {
   } catch { return () => {}; }
 }
 
-function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, renderStill, checkBlender = async () => {}, openStudio = () => { throw Error('Bản này chưa kèm Live3D.'); }, checkFfmpeg = async () => {}, museImage = null, downloads = () => '' , keepAwake = defaultKeepAwake, retryDelayMs = 30000, maxTries = 4}) {
+function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atomic, freeStoryId, trashSaved, dialog, shell, getMain, ui = (vi, en) => vi, guard, writer, service, renderStill, checkBlender = async () => {}, openStudio = () => { throw Error('Bản này chưa kèm Live3D.'); }, checkFfmpeg = async () => {}, museImage = null, toonStill = null, downloads = () => '' , keepAwake = defaultKeepAwake, retryDelayMs = 30000, maxTries = 4}) {
   let state = { busy: false, phase: '', progress: '', error: '', runId: '' };
   const set = next => { state = { ...next }; notify(); };
   const runs = () => { const s = getSettings(); return s.lifeRuns || (s.lifeRuns = {}); };
@@ -208,6 +210,17 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       }
       return {path:getSettings().lifeBlender||''};
     },
+    // Chiến tranh 2D: chọn một video mẫu để đo nhịp cắt (độ dài từng cú máy). Lưu bản tóm tắt trong cài đặt; lần dựng sau cắt theo nhịp đó.
+    lifeChooseRhythm: async () => {
+      const picked = await dialog.showOpenDialog(getMain(), {title:ui('Chọn video mẫu để dựng theo nhịp cắt','Choose a sample video to match its cutting pace'),properties:['openFile'],filters:[{name:ui('Video','Video'),extensions:['mp4','mov','mkv','webm','m4v','avi']}]});
+      if (picked.canceled || !picked.filePaths[0]) return {rhythm:getSettings().lifeRhythm||null};
+      const file=picked.filePaths[0];
+      const t=await require('./merge.cjs').checkTools(getSettings().ffmpeg||'ffmpeg');
+      const r=await ToonRhythm.measure(t.ffmpeg,file);
+      getSettings().lifeRhythm={...r,name:path.basename(file),measuredAt:Date.now()};await save();notify();
+      return {rhythm:getSettings().lifeRhythm};
+    },
+    lifeClearRhythm: async () => { delete getSettings().lifeRhythm; await save(); notify(); return {rhythm:null}; },
     lifeBlenderThumb: async data => {
       const id=String(data?.runId||''),meta=runs()[id];
       if(!meta || !renderStill || service.busy || state.busy || writer.busy) throw Error('Không thể dựng ảnh lúc này.');
@@ -241,6 +254,36 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       let jpg;
       await renderStill({dir:dirOf(id),requireLive3D:war,fps:timeline.fps,timeline:{...timeline,W:preview?960:timeline.W,H:preview?540:timeline.H,total:1/timeline.fps,thumbPhase:fraction,thumbDur:duration,...(war?{thumbLiveAt:fraction*duration,thumbLiveStrict:true}:{}),scenes:[staged]},onFrame:(bytes)=>{jpg=bytes;}});
       return {image:jpg,...(war ? {source:'live3d',moment:pick} : {})};
+    },
+    // Ảnh bìa tab «Chiến tranh 2D»: bộ vẽ 2D vẽ một khung cận mặt người chính (anh-bia/khung2d-N.jpg) làm tham chiếu kiểu vẽ, rồi Muse vẽ TRỌN ảnh bìa theo kiểu đó (anh-bia/bia2d-N).
+    // Không bao giờ dùng cảnh 3D. Muse lỗi: trả khung 2D cận cảnh kèm lỗi để giao diện báo rõ. reuse=true: chỉ đọc ảnh đã có (không tốn lượt vẽ).
+    lifeToonThumb: async data => {
+      const id=String(data?.runId||''),meta=runs()[id];
+      if(!meta) throw Error('Không thấy truyện này.');
+      const index=Math.max(0,Math.min(THUMBS-1,Math.floor(Number(data?.index)||0)));
+      const dir=path.join(dirOf(id),'anh-bia'), ref=path.join(dir,`khung2d-${index+1}.jpg`);
+      const find=async name=>{ for(const f of WarThumb.artCandidates(dir,name)) if(await isFile(f)) return f; return ''; };
+      if(data?.reuse===true){ const f=await find(`bia2d-${index+1}`)||(await isFile(ref)?ref:''); return f?{image:await fs.readFile(f),source:f===ref?'frame':'muse'}:null; }
+      if(service.busy || state.busy || writer.busy) throw Error('Đang viết hoặc dựng truyện. Chờ xong rồi tạo ảnh bìa.');
+      await guard();
+      const raw=await readJson(scriptFile(id));
+      if(!raw) throw Error('Chưa có truyện để làm ảnh bìa.');
+      const {script}=Plan.normalizeScript(raw);
+      const timeline=Plan.compile(script,{style:meta.style,look:'toon'});
+      const pick=ToonThumb.pick(timeline,THUMBS)[index];
+      if(!pick) throw Error('Truyện chưa có cảnh có người để làm ảnh bìa.');
+      if(!toonStill) throw Error('Bản này chưa vẽ được khung 2D cho ảnh bìa.');
+      await fs.mkdir(dir,{recursive:true});
+      const frame=await toonStill(ToonThumb.stillTimeline(timeline,pick));
+      if(!frame||frame[0]!==255) throw Error('Bộ vẽ 2D chưa trả khung cận cảnh cho ảnh bìa.');
+      await fs.writeFile(ref,frame);
+      for(const f of WarThumb.artCandidates(dir,`bia2d-${index+1}`)) await fs.rm(f,{force:true}).catch(()=>{});
+      if(!museImage) return {image:frame,source:'frame',error:'Bản này chưa nối được Muse để vẽ ảnh bìa.'};
+      const sc=timeline.scenes[pick.scene]||{};
+      try{
+        const out=await museImage({prompt:ToonThumb.coverPrompt({title:script.title,hook:script.hook,era:script.era,narration:(script.scenes||[])[pick.scene]?.narration||sc.narration,subjects:script.keywords,face:pick.face,side:pick.side}),references:[ref],dir,name:`bia2d-${index+1}`});
+        return {image:await fs.readFile(out),source:'muse'};
+      }catch(e){ return {image:frame,source:'frame',error:e.message||String(e)}; }
     },
     // Ảnh bìa kiểu phối ảnh (truyện chiến tranh): MỘT nền minh họa Muse vẽ cho mỗi ảnh (nen-N, không có người). Nhân vật là nhân vật 3D của Muse (lifeThumbCut).
     // Mọi ảnh lưu trong anh-bia/ để «Vẽ lại chữ» dùng lại, không tốn thêm lượt vẽ. reuse=true: chỉ lấy ảnh đã có (chưa có nền thì trả null).
@@ -453,7 +496,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
 
   // App tắt giữa chừng: truyện đang viết/dựng quay về trạng thái làm tiếp được.
   function recover() { for (const run of Object.values(getSettings().lifeRuns || {})) if (run.status === 'writing' || run.status === 'building') run.status = run.status === 'writing' ? 'draft' : 'script'; }
-  const status = () => ({ ...state, runs: getSettings().lifeRuns || {}, write: writer.status(), build: service.status() });
+  const status = () => ({ ...state, runs: getSettings().lifeRuns || {}, rhythm: getSettings().lifeRhythm || null, write: writer.status(), build: service.status() });
   return { handlers, status, recover, get busy() { return state.busy || writer.busy || service.busy; }, pickVoice };
 }
 

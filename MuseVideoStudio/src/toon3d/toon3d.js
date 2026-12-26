@@ -171,7 +171,7 @@ export function drawChibi(c, o, t) {
   // pose: stand | walk | run | point | cheer | throw | guard | fall ; tilt: nghiêng đầu ; eye: [dx, dy] hướng nhìn ; blink tự động theo phase
   const k = o.kitDef || KITS[o.kit] || KITS.mac, pose = o.pose || (o.walk ? 'walk' : 'stand'), ph = o.phase || 0, moving = pose === 'walk' || pose === 'run', run = pose === 'run';
   const sw = moving ? Math.sin((t + ph) * (run ? 13 : 8.5)) : 0, bob = moving ? Math.abs(sw) * (run ? 7 : 4) : Math.sin((t + ph) * 2) * 1.2, look = o.look || 1;
-  const face = o.face || 'calm', blink = ((t + ph * 3.7) % 3.4) < .13, eye = o.eye || [0, 0];
+  const face = o.face || 'calm', blink = !o.noBlink && ((t + ph * 3.7) % 3.4) < .13, eye = o.eye || [0, 0];
   const W = c.canvas.width, H = c.canvas.height; c.clearRect(0, 0, W, H); c.save(); c.translate(W / 2, H - 14); if (look < 0) c.scale(-1, 1);
   if (pose === 'fall') { c.translate(-10, -40); c.scale(.62, .62); c.rotate(-1.4); }
   if (pose === 'sit') c.translate(0, 44);
