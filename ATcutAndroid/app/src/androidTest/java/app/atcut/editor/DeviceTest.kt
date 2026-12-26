@@ -105,6 +105,47 @@ class ExportTest {
         speech.delete()
     }
 
+    /** One thing at a time, so a failure says which part of the pipeline it comes from. */
+    @Test
+    fun exportsEachPartOnItsOwn() = runBlocking<Unit> {
+        val fileA = asset("a.mp4")
+        val fileB = asset("b.mp4")
+        val music = asset("music.m4a")
+        val tune = Uri.fromFile(music).toString()
+        val length = Media.probe(app, Uri.fromFile(music))!!.durationMs
+        val a = video(fileA)
+        val b = video(fileB)
+        fun one(vararg clips: Clip) = Project(clips = clips.toList(), resolution = 360)
+        val cases = listOf(
+            "plain" to one(a, b),
+            "blur-canvas" to one(a).copy(canvas = Canvas.BLUR),
+            "effects" to one(a.copy(fx = Fx.GLOW, adjust = Adjust(sharpen = 0.5f, grain = 0.3f))),
+            "motion-filter" to one(a.copy(motion = Motion.ZOOM_IN, filter = Filter.VIVID)),
+            "dissolve" to one(a, image(1500).copy(transition = Transition.DISSOLVE), b.copy(transition = Transition.BLUR)),
+            "speed" to one(a, b.copy(speed = 2f)),
+            "turned" to one(a.copy(mirror = true, rotation = 90)),
+            "titles" to one(a).copy(layers = listOf(Layer(LayerKind.TEXT, 0, 1500, "ATCut", anim = Anim.POP))).addCaption(100, "xin chao"),
+            "music" to one(a, b).copy(sounds = listOf(Sound(tune, "bg", length, loop = true, volume = 0.4f))),
+            "sound" to one(a, b).copy(sounds = listOf(Sound(tune, "fx", length, startMs = 800, outMs = minOf(1500L, length), speed = 1.5f, fadeIn = true, fadeOut = true))),
+        )
+        val report = StringBuilder("a=${a.durationMs}ms audio=${a.hasAudio} b=${b.durationMs}ms audio=${b.hasAudio} music=${length}ms")
+        var failures = 0
+        for ((name, project) in cases) {
+            val from = System.currentTimeMillis()
+            val outcome = runCatching {
+                val out = Exporter.video(app, project, 0) {}
+                val result = read(out)
+                out.delete()
+                check(abs(result.durationMs - project.durationMs) < 700) { "length ${result.durationMs} not ${project.durationMs}" }
+                check(result.brightness > 8) { "black picture" }
+            }
+            if (outcome.isFailure) failures++
+            report.append(" ; $name ${if (outcome.isSuccess) "ok" else "FAIL " + outcome.exceptionOrNull()?.message?.take(90)} ${(System.currentTimeMillis() - from) / 1000}s")
+        }
+        InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let { File(it).mkdirs(); File(it, "report.txt").writeText(report.toString()) }
+        assertTrue(report.toString(), failures == 0)
+    }
+
     @Test
     fun exportsEveryTransitionAndRatio() = runBlocking<Unit> {
         val clips = Transition.entries.mapIndexed { i, t -> image(700).copy(transition = t, fx = Fx.entries[(i * 2 + 1) % Fx.entries.size], motion = Motion.entries[i % Motion.entries.size]) }

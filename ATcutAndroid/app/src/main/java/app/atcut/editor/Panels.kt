@@ -60,7 +60,7 @@ class PanelActions(
 
 private fun name(vi: String, en: String) = tr(vi, en)
 
-val CAPTION_LANGUAGES = listOf("vi-VN" to ("Tiếng Việt" to "Vietnamese"), "en-US" to ("Tiếng Anh" to "English"), "zh-CN" to ("Tiếng Trung" to "Chinese"), "ja-JP" to ("Tiếng Nhật" to "Japanese"), "ko-KR" to ("Tiếng Hàn" to "Korean"))
+val CAPTION_LANGUAGES = listOf("auto" to ("Tự nhận diện" to "Auto detect"), "vi-VN" to ("Tiếng Việt" to "Vietnamese"), "en-US" to ("Tiếng Anh" to "English"), "zh-CN" to ("Tiếng Trung" to "Chinese"), "ja-JP" to ("Tiếng Nhật" to "Japanese"), "ko-KR" to ("Tiếng Hàn" to "Korean"))
 
 private val TEXT_COLORS = intArrayOf(-1, 0xFF000000.toInt(), 0xFFFFE14D.toInt(), 0xFFFF8A34.toInt(), 0xFFFF4D5E.toInt(), 0xFFFF6FB5.toInt(), 0xFFB57CFF.toInt(), 0xFF4DA3FF.toInt(), 0xFF2FE0C8.toInt(), 0xFF5BE37D.toInt())
 private val BOX_COLORS = intArrayOf(0, 0xCC000000.toInt(), 0xF2FFFFFF.toInt(), 0xFFFFE14D.toInt(), 0xFFFF4D5E.toInt(), 0xFF3B82F6.toInt(), 0xFF8B5CF6.toInt(), 0xFF12805C.toInt())
