@@ -3,6 +3,7 @@
 // Mỗi video nằm trong một thư mục riêng có meo.json; lỗi giữa chừng thì «Làm tiếp» dùng lại phần đã xong.
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const Plan = require('./plan.js');
 const Sound = require('./sound.cjs');
@@ -82,7 +83,7 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
       const started = Date.now();
       let written = 0, windows = 0;
       say(`${label} · vẽ 0/${frames} khung`, { done: 0, total: frames });
-      const opts = fallback ? { threads: 1, inputThreads: 1, filterThreads: 1, lowMemory: true, preset: 'ultrafast', crf: 18 } : { threads: 2, inputThreads: 1, filterThreads: 1, crf: 19 };
+      const opts = fallback ? { threads: 1, inputThreads: 1, filterThreads: 1, lowMemory: true, preset: 'ultrafast', crf: 18 } : { threads: Math.max(2, Math.min(8, Math.floor(os.cpus().length / 3))), inputThreads: 1, filterThreads: 1, crf: 19 };
       try {
         await run(tools.ffmpeg, videoArgs({ out, ...opts }), {
           signal,

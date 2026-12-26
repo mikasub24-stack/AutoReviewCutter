@@ -772,7 +772,14 @@ function draw(t) {
   if (fade < 1) { octx.fillStyle = 'rgba(10,6,3,' + (1 - fade) + ')'; octx.fillRect(0, 0, tl.W, tl.H); }
 }
 
-const toJpeg = quality => new Promise((resolve, reject) => out.toBlob(b => b ? b.arrayBuffer().then(x => resolve(new Uint8Array(x)), reject) : reject(Error('Không mã hóa được khung hình.')), 'image/jpeg', quality));
+// Dùng toDataURL, không dùng toBlob: trong cửa sổ ẩn, Chromium đợi lúc rảnh mới nén toBlob (đo được khoảng 1 giây mỗi khung, toDataURL khoảng 0,03 giây).
+function toJpeg(quality) {
+  const url = out.toDataURL('image/jpeg', quality);
+  if (!url.startsWith('data:image/jpeg;base64,')) throw Error('Không mã hóa được khung hình.');
+  const text = atob(url.slice(23)), bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes;
+}
 
 window.TipsRender = {
   async init(config) {
@@ -815,7 +822,7 @@ window.TipsRender = {
     for (let k = 0; k < list.length; k++) {
       draw(list[k] / fps);
       if (window.__tipsGlLost) throw Error('TOON_GL_LOST: card đồ họa mất ngữ cảnh vẽ.');
-      const buf = await toJpeg(quality);
+      const buf = toJpeg(quality);
       if (inflight) { const r = await inflight; if (r?.error) throw r.error; if (r?.stop) return { frames: k, stopped: true }; }
       inflight = Promise.resolve(bridge.frame(list[k], buf)).catch(error => ({ error }));
     }
