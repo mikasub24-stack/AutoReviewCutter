@@ -12,6 +12,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ANDROID_USER_HOME: /home/runner/.android     # a fixed place for the test signing key, so it can be cached
     defaults:
       run:
         working-directory: AutoStudioAndroid
@@ -27,8 +29,8 @@ jobs:
       - name: Keep the same test signature between builds
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: autostudio-android-debug-key-1
+          path: /home/runner/.android/debug.keystore
+          key: autostudio-android-debug-key-2
       - name: Unit tests and APK
         run: |
           set -o pipefail
@@ -40,6 +42,8 @@ jobs:
           echo "::notice::unit tests run: $n"
           test "$n" -gt 0
           cp app/build/outputs/apk/debug/app-debug.apk AutoStudio-0.1.apk
+          signer="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner"
+          echo "::notice::signer $("$signer" verify --print-certs AutoStudio-0.1.apk | grep -m1 SHA-256 | awk '{print $NF}')"
       - uses: actions/upload-artifact@v7
         with:
           path: AutoStudioAndroid/AutoStudio-0.1.apk
