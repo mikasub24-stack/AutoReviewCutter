@@ -2813,22 +2813,57 @@ class Page(tk.Frame):
         """✨ Tự dựng: giọng TTS + video gốc đang có trong Edit (hoặc chọn trong hộp) -> SmartCut chọn cảnh khớp lời -> bản dựng hoàn chỉnh (edit_autoedit_ui)."""
         import edit_autoedit_ui
         return edit_autoedit_ui.start(self)
-    def _ask_subs(self,info):
-        """Hoi truoc khi tao phu de: ngon ngu nguoi noi (mac dinh Tu nhan dien, nho lan chon truoc). Tra ve ma ngon ngu ('' = tu nhan dien), None neu huy."""
+    def _ask_subs(self,what,hw,note=""):
+        """Hop «Phu de tu dong» kieu CapCut: dau hop co bieu tuong, o chon ngon ngu dang nut bam (mac dinh Tu nhan dien, nho lan truoc), dong may chay, nut Tao phu de.
+        Tra ve ma ngon ngu ('' = tu nhan dien), None neu huy."""
         import edit_autosub as S
-        top=tk.Toplevel(self);top.title("Phụ đề tự động");top.configure(bg=BG);top.transient(self.winfo_toplevel());top.resizable(False,False)
-        tk.Label(top,text=info,bg=BG,fg=WHITE,font=FONT,justify="left",wraplength=470).grid(row=0,column=0,columnspan=2,padx=16,pady=(14,10),sticky="w")
-        tk.Label(top,text="Ngôn ngữ người nói",bg=BG,fg=WHITE,font=FONT).grid(row=1,column=0,padx=(16,10),pady=4,sticky="w")
-        name=tk.StringVar(value=S.lang_label(str(self._load_pref("sub_lang","") or "")))
-        ttk.Combobox(top,textvariable=name,values=[n for _,n in S.LANGS],state="readonly",width=28,height=len(S.LANGS)).grid(row=1,column=1,padx=(0,16),pady=4,sticky="w")
-        tk.Label(top,text="Video mở đầu bằng nhạc hoặc nhận sai thì chọn hẳn ngôn ngữ.",bg=BG,fg=MUTED,font=FONTS).grid(row=2,column=0,columnspan=2,padx=16,sticky="w")
+        card=T.mix(PANEL,"#ffffff",.045);line=T.mix(PANEL,"#ffffff",.10)
+        top=tk.Toplevel(self);top.title("Phụ đề tự động");top.configure(bg=PANEL);top.transient(self.winfo_toplevel());top.resizable(False,False)
+        T.dark_titlebar(top)
+        body=tk.Frame(top,bg=PANEL);body.pack(fill="both",padx=22,pady=(20,18))
+        head=tk.Frame(body,bg=PANEL);head.pack(fill="x")
+        badge=tk.Canvas(head,width=46,height=46,bg=PANEL,highlightthickness=0);badge.pack(side="left")
+        T.rrect(badge,0,0,46,46,13,fill=T.mix(PANEL,MINT,.20),outline="")
+        if not edit_icons.draw(badge,"cc",23,23,28,MINT):badge.create_text(23,23,text="CC",fill=MINT,font=FONTB)
+        titles=tk.Frame(head,bg=PANEL);titles.pack(side="left",padx=(14,0))
+        tk.Label(titles,text="Phụ đề tự động",bg=PANEL,fg=WHITE,font=(UI,15,"bold")).pack(anchor="w")
+        tk.Label(titles,text="Nghe "+what+" rồi tạo các dòng chữ",bg=PANEL,fg=MUTED,font=FONTS).pack(anchor="w",pady=(1,0))
+        tk.Label(body,text="Ngôn ngữ người nói",bg=PANEL,fg=WHITE,font=FONTB).pack(anchor="w",pady=(18,8))
+        codes=[c for c,_ in S.LANGS]
+        picked=str(self._load_pref("sub_lang","") or "")
+        if picked not in codes:picked=""
+        state={"lang":picked};chips={};main=codes[:8];rest=codes[8:]
+        grid=tk.Frame(body,bg=PANEL);grid.pack(fill="x")
+        def paint():
+            for code,btn in chips.items():
+                btn.configure(kind="cyan" if code==state["lang"] else "tog")
+            more.configure(text=(S.lang_label(state["lang"]) if state["lang"] in rest else "Khác")+"  ▾",kind="cyan" if state["lang"] in rest else "tog")
+        def pick(code):
+            state["lang"]=code;paint()
+        for i,code in enumerate(main):
+            text="✦ "+S.lang_label(code) if not code else S.lang_label(code).replace("Tiếng ","") if code!="vi" else "Tiếng Việt"
+            chips[code]=T.Btn(grid,text,lambda c=code:pick(c),kind="tog",padx=10,pady=8,font=FONTB,minwidth=118)
+            chips[code].grid(row=i//4,column=i%4,padx=(0,8),pady=(0,8),sticky="ew")
+        menu=tk.Menu(top,tearoff=False,bg=PANEL2,fg=WHITE,activebackground=MINT,activeforeground="#04141a",relief="flat",bd=0,font=FONT)
+        for code in rest:menu.add_command(label=S.lang_label(code),command=lambda c=code:pick(c))
+        more=T.Btn(grid,"Khác  ▾",lambda:self._popup(menu,more),kind="tog",padx=10,pady=8,font=FONTB,minwidth=118)
+        more.grid(row=len(main)//4,column=len(main)%4,padx=(0,8),pady=(0,8),sticky="ew")
+        tk.Label(body,text="Video mở đầu bằng nhạc, hoặc tự nhận diện bị sai, thì chọn hẳn ngôn ngữ.",bg=PANEL,fg=MUTED,font=FONTS).pack(anchor="w")
+        info=tk.Frame(body,bg=card,highlightthickness=1,highlightbackground=line);info.pack(fill="x",pady=(14,0))
+        rows=[("Chạy bằng",hw),("Phụ đề cũ","Giữ nguyên, Ctrl+Z để bỏ phụ đề mới")]+([("Lưu ý",note)] if note else [])
+        for r,(k,v) in enumerate(rows):
+            tk.Label(info,text=k,bg=card,fg=MUTED,font=FONTS).grid(row=r,column=0,sticky="nw",padx=(12,14),pady=(9 if r==0 else 2,9 if r==len(rows)-1 else 2))
+            tk.Label(info,text=v,bg=card,fg=WHITE,font=FONTS,justify="left",wraplength=390).grid(row=r,column=1,sticky="w",padx=(0,12),pady=(9 if r==0 else 2,9 if r==len(rows)-1 else 2))
         res=[]
         def ok(_=None):
-            res.append(S.lang_code(name.get()));top.destroy()
-        bar=tk.Frame(top,bg=BG);bar.grid(row=3,column=0,columnspan=2,pady=(12,14))
-        self._button(bar,"Tạo phụ đề",ok,accent=True).pack(side="left",padx=4);self._button(bar,"Hủy",top.destroy).pack(side="left",padx=4)
+            res.append(state["lang"]);top.destroy()
+        bar=tk.Frame(body,bg=PANEL);bar.pack(fill="x",pady=(18,0))
+        go=T.Btn(bar,"Tạo phụ đề",ok,kind="cyan",padx=26,pady=9,font=FONTB,icon="sparkles");go.pack(side="right")
+        T.Btn(bar,"Hủy",top.destroy,kind="tog",padx=20,pady=9,font=FONTB).pack(side="right",padx=(0,10))
+        paint()
         top.bind("<Return>",ok);top.bind("<Escape>",lambda _=None:top.destroy())
-        edit_ask.place_over_app(top,self);top.grab_set();self.wait_window(top)
+        top._go,top._pick=go,pick                                   # cho kiem thu bam thu
+        edit_ask.place_over_app(top,self);top.grab_set();top.focus_set();self.wait_window(top)
         if not res:return None
         self._save_pref("sub_lang",res[0])
         return res[0]
@@ -2851,11 +2886,9 @@ class Page(tk.Frame):
         except Exception:nvidia=False
         want="large-v3" if nvidia else "medium"
         model,ready=edit_autosub.pick_model(asr,want)
-        what=f"audio «{Path(layer['path']).name}»" if layer else f"tiếng của {len(self.p['clips'])} clip trên hàng Video"
+        what=f"audio «{Path(layer['path']).name[:40]}»" if layer else f"tiếng của {len(self.p['clips'])} clip trên hàng Video"
         hw="GPU (card NVIDIA" + ("" if asr.cuda_libs_ok() else "; tự tải thư viện GPU ~1 GB một lần") + ")" if nvidia else "CPU (không thấy card NVIDIA)"
-        lang=self._ask_subs(f"Nghe lời nói trong {what} và thêm thành các lớp chữ.\nChạy bằng {hw}."
-                +("" if ready or nvidia else f"\nChưa tải mô hình nghe giọng «{model}» (cần internet, chỉ tải lần đầu, có thể vài trăm MB đến ~1,5 GB).")
-                +"\n\nPhụ đề cũ được giữ nguyên (phụ đề mới trùng giờ xếp lên rãnh trên). Hoàn tác (Ctrl+Z) bỏ được.")
+        lang=self._ask_subs(what,hw,"" if ready or nvidia else f"Lần đầu phải tải mô hình nghe giọng «{model}» (cần internet, vài trăm MB đến ~1,5 GB).")
         if lang is None:return
         self.on_hide()
         self.aligning=True;clips=copy.deepcopy(self.p["clips"])
