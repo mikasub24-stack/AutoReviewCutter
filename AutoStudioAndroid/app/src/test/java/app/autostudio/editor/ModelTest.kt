@@ -57,6 +57,12 @@ class ModelTest {
         assertEquals(1080 to 1350, Project(ratio = Ratio.FEED).outputSize(1080))
     }
 
+    @Test fun longProjectsStayWithinTheLayoutLimit() {
+        assertEquals(0.15f, timelineScale(0.15f, 1f, 60_000), 0.0001f)
+        val hour = 3_600_000L
+        assertTrue(timelineScale(0.15f, 6f, hour) * hour <= MAX_TIMELINE_PX + 1)
+    }
+
     @Test fun textWraps() {
         assertEquals("mot hai\nba bon", wrapText("mot hai ba bon", 7))
         assertEquals("abcd\nefgh", wrapText("abcdefgh", 4))

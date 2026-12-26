@@ -142,6 +142,12 @@ fun wrapText(text: String, maxChars: Int): String {
     }
 }
 
+/** Pixels per millisecond on the timeline. Long projects are squeezed: layouts have a size limit. */
+fun timelineScale(base: Float, zoom: Float, totalMs: Long): Float =
+    minOf(base * zoom, MAX_TIMELINE_PX / totalMs.coerceAtLeast(1))
+
+const val MAX_TIMELINE_PX = 100_000f
+
 fun timeLabel(ms: Long): String {
     val s = ms / 1000
     return "%02d:%02d.%d".format(s / 60, s % 60, (ms % 1000) / 100)

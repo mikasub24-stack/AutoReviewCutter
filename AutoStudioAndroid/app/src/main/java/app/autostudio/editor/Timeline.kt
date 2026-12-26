@@ -5,6 +5,15 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import kotlin.math.floor
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -113,7 +122,7 @@ private fun TrimHandle(modifier: Modifier, onStart: () -> Unit, onMove: (Float) 
 }
 
 @Composable
-private fun ClipBlock(model: EditorViewModel, clip: Clip, pxPerMs: Float) {
+private fun ClipBlock(model: EditorViewModel, clip: Clip, pxPerMs: Float, startPx: Float, view: ScrollState, viewPx: Float) {
     val density = LocalDensity.current
     val width = with(density) { (clip.durationMs * pxPerMs).toDp() }
     val selected = model.selectedId == clip.id
@@ -130,9 +139,14 @@ private fun ClipBlock(model: EditorViewModel, clip: Clip, pxPerMs: Float) {
             .clickable { model.selectedId = if (selected) null else clip.id },
     ) {
         val tilePx = with(density) { TILE.toPx() }
-        val count = ceil(clip.durationMs * pxPerMs / tilePx).toInt().coerceIn(1, 80)
-        Row(Modifier.requiredWidth(TILE * count).offset(x = (TILE * count - width) / 2)) {
-            repeat(count) { i ->
+        val count = ceil(clip.durationMs * pxPerMs / tilePx).toInt().coerceAtLeast(1)
+        // Scroll position 0 puts the start of the timeline in the middle of the screen.
+        val first by remember(startPx, count, viewPx) {
+            derivedStateOf { floor((view.value - viewPx / 2 - startPx) / tilePx).toInt().coerceIn(0, count - 1) }
+        }
+        val last = (first + ceil(viewPx / tilePx).toInt() + 1).coerceAtMost(count - 1)
+        for (i in first..last) {
+            Box(Modifier.offset { IntOffset((i * tilePx).roundToInt(), 0) }) {
                 val at = clip.startMs + (i * tilePx / pxPerMs * clip.speed).roundToLong()
                 Thumb(clip.uri, at.coerceAtMost(clip.endMs - 1) / 500 * 500)
             }
@@ -178,7 +192,9 @@ fun Timeline(model: EditorViewModel, onAdd: () -> Unit, onTransition: (Long) -> 
     BoxWithConstraints(Modifier.fillMaxWidth().height(92.dp)) {
         val half = maxWidth / 2
         val density = LocalDensity.current
-        val pxPerMs = with(density) { SECOND.toPx() } / 1000f
+        var zoom by remember { mutableFloatStateOf(1f) }
+        val pxPerMs = timelineScale(with(density) { SECOND.toPx() } / 1000f, zoom, model.project.durationMs)
+        val viewPx = with(density) { maxWidth.toPx() }
         val scroll = rememberScrollState()
         val dragged by scroll.interactionSource.collectIsDraggedAsState()
         var userScrolling by remember { mutableStateOf(false) }
@@ -196,13 +212,26 @@ fun Timeline(model: EditorViewModel, onAdd: () -> Unit, onTransition: (Long) -> 
             if (!userScrolling) scroll.scrollTo((model.positionMs * pxPerMs).roundToInt())
         }
 
-        Row(Modifier.horizontalScroll(scroll).fillMaxHeight(), verticalAlignment = Alignment.Top) {
+        // Two fingers zoom the timeline; one finger still scrolls it.
+        val pinch = Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.changes.count { it.pressed } >= 2) {
+                        zoom = (zoom * event.calculateZoom()).coerceIn(0.1f, 6f)
+                        event.changes.forEach { it.consume() }
+                    }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+        Row(pinch.horizontalScroll(scroll).fillMaxHeight(), verticalAlignment = Alignment.Top) {
             Spacer(Modifier.width(half))
             Column(Modifier.padding(top = 6.dp)) {
                 Row {
                     model.project.clips.forEachIndexed { i, clip ->
                         Box(Modifier.zIndex(if (model.selectedId == clip.id) 1f else 0f)) {
-                            ClipBlock(model, clip, pxPerMs)
+                            ClipBlock(model, clip, pxPerMs, model.project.startOf(i) * pxPerMs, scroll, viewPx)
                             if (i > 0 && model.selectedId != clip.id && model.selectedId != model.project.clips[i - 1].id) {
                                 Box(
                                     Modifier
