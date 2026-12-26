@@ -55,6 +55,8 @@ const {createMapWriter}=require('./maphist-write.cjs');
 const {takenAccounts,pickAccount,preferredAccounts,orderAccounts}=require('./account-pick.cjs');
 const {createMapService,artFingerprint,matchingArtFile}=require('./maphist-service.cjs');
 const {createZoomService,FOLDER:ZOOM_FOLDER}=require('./zoom-service.cjs');
+const {createTipsWriter}=require('./tips/write.cjs');
+const {createTipsService,FOLDER:TIPS_FOLDER}=require('./tips/service.cjs');
 const zoomPlan=require('./zoom-plan.js');
 const {createWindowFrames}=require('./maphist-frames.cjs');
 const {createLifeWriter}=require('./life-write.cjs');
@@ -67,7 +69,7 @@ const {createBlenderRuntime}=require('./life-blender-install.cjs');
 const {createLifeFeature}=require('./life-main.cjs');
 // Tab «Bản đồ lịch sử»: mỗi video một thư mục BanDo/<mã>.
 const mapFolder=(output,id)=>path.join(output,'BanDo',String(id||'BanDo').replace(/[^\w-]/g,'')||'BanDo');
-let licenseManager,paymentDetails,voiceService,storyService,storyAnalyzer,wildBuilder,wildWriter,mapWriter,mapService,zoomService,pairWriter,pairHud,lifeWriter,lifeService,lifeFeature,unrealSetup;
+let licenseManager,paymentDetails,voiceService,storyService,storyAnalyzer,wildBuilder,wildWriter,mapWriter,mapService,zoomService,tipsService,pairWriter,pairHud,lifeWriter,lifeService,lifeFeature,unrealSetup;
 let handlers;   // các lệnh IPC; khai báo ngoài hàm khởi tạo để các hàm chạy nền (tự chạy lại sau hết hạn mức, tab Động vật) gọi được handlers.start
 const { mergeVideos, checkTools } = require('./merge.cjs');
 let crewProgramInFlight=false,crewProgramStopRequested=false;
@@ -107,7 +109,7 @@ const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel',
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
 function snapshot() {
-  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,noVideo:queue.active?[...queue.noVideo]:[],resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},zoom:{...(zoomService?.status()||{}),last:settings.zoomLast||null},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
+  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,noVideo:queue.active?[...queue.noVideo]:[],resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},zoom:{...(zoomService?.status()||{}),last:settings.zoomLast||null},tips:{...(tipsService?.status()||{}),last:settings.tipsLast||null},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
     crewProgram:crewProgramStatus(),flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
     accounts:Array.from({length:Math.max(settings.accountCount,MAX_ACCOUNTS)},(_,index)=>{
       const browser=browsers.get(index),external=settings.browserChoice !== 'builtin';
@@ -1657,10 +1659,10 @@ app.whenReady().then(async () => {
   }
   // Một ảnh do Muse vẽ cho tính năng khác (ảnh bìa AI của Truyện đời thường): gửi MỘT việc kind image (kèm ảnh tham chiếu nếu có), đợi xong (tối đa 8 phút),
   // chép về dir/<name>.<đuôi> rồi bỏ việc khỏi hàng đợi. Trả đường dẫn file; ném lỗi (có chữ giải thích) nếu hàng đợi bận hoặc Muse không vẽ được.
-  async function museImageFile({prompt,references=[],dir,name}){
+  async function museImageFile({prompt,references=[],dir,name,aspect='16:9'}){
     if(queue.active||starting)throw Error('Hàng đợi Muse đang chạy nên chưa vẽ được ảnh bìa AI. Chờ hàng đợi xong rồi bấm lại.');
     const refs=[...references].filter(Boolean);
-    await queue.add([{kind:'image',prompt,references:refs,image:refs[0]||'',aspect:'16:9'}]);
+    await queue.add([{kind:'image',prompt,references:refs,image:refs[0]||'',aspect}]);
     const job=[...queue.jobs].reverse().find(j=>j.kind==='image'&&j.prompt===prompt.trim());
     if(!job)throw Error('Không thêm được việc vẽ ảnh bìa vào hàng đợi.');
     try{await handlers.start({kind:'image'});}catch(e){await queue.remove(job.id).catch(()=>{});throw e;}
@@ -1684,6 +1686,9 @@ app.whenReady().then(async () => {
   }
   mapService=createMapService({getSettings:()=>settings,voice:voiceService,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,...(()=>{const f=createWindowFrames({BrowserWindow,ipcMain});return{renderFrames:f.renderFrames,renderStill:f.renderStill};})(),userDataDir:app.getPath('userData')});
   zoomService=createZoomService({getSettings:()=>settings,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,renderFrames:createWindowFrames({BrowserWindow,ipcMain,page:'zoom-render.html',preload:'zoom-render-preload.cjs',channel:'zoom:frame',api:'ZoomRender',ready:'__zoomRenderReady',initOf:({timeline})=>JSON.stringify({timeline})}).renderFrames});
+  // Tab «Mẹo mộc 3D»: Muse tự viết → giọng Chatterbox → cửa sổ ẩn vẽ 3D → video dài + Shorts.
+  tipsService=createTipsService({writer:createTipsWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()}),voice:voiceService,getSettings:()=>settings,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,thumbnail:request=>museImageFile(request),
+    renderFrames:createWindowFrames({BrowserWindow,ipcMain,page:'tips/render.html',preload:'tips/render-preload.cjs',channel:'tips:frame',api:'TipsRender',ready:'__tipsRenderReady',initOf:({raw,timeline})=>JSON.stringify({script:raw.script,timeline,assets:raw.assets})}).renderFrames});
   mapWriter=createMapWriter({geo:()=>mapGeoObject,dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
   // Blender replaces the video renderer only in this tab. Map and other modes are unchanged.
   const lifeRuntime = createBlenderRuntime({ root:path.join(app.getPath('userData'),'blender-runtime'), configured:()=>settings.lifeBlender });
@@ -2201,7 +2206,7 @@ app.whenReady().then(async () => {
     // Tab «Zoom khoa học»: video phóng to qua các thang đo, vẽ bằng WebGL trong cửa sổ ẩn (không dùng AI, không tổng hợp âm thanh).
     zoomMake: async data => {
       if(merging||packaging)throw Error('Chờ xử lý đầu ra xong trước khi làm video zoom.');
-      if(zoomService.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
+      if(zoomService.busy||tipsService?.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
       await licenseManager.requireLongTerm();
       await checkTools(settings.ffmpeg).catch(()=>{throw Error('Tab «Zoom khoa học» cần FFmpeg để dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});
@@ -2217,6 +2222,29 @@ app.whenReady().then(async () => {
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
       const folder=path.join(settings.output,ZOOM_FOLDER);await fs.mkdir(folder,{recursive:true});
       const error=await shell.openPath(folder);if(error)throw Error(error);
+      return true;
+    },
+    // Tab «Mẹo mộc 3D»: một nút → Muse tự nghĩ bài → video dài 16:9 + Shorts 9:16.
+    tipsMake: async data => {
+      if(merging||packaging)throw Error('Chờ xử lý đầu ra xong trước khi làm video mẹo.');
+      if(tipsService.busy||zoomService.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
+      if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
+      await licenseManager.requireLongTerm();
+      const resumeDir=data?.resume?String(settings.tipsLast?.dir||''):'';
+      if(data?.resume&&!resumeDir)throw Error('Không có video dang dở để làm tiếp.');
+      const keep=async(dir,extra)=>{if(!dir)return;settings.tipsLast={dir,done:false,outputs:[],at:Date.now(),...extra};await save();notify();};
+      void tipsService.make({root:path.join(settings.output,TIPS_FOLDER),options:data?.options||{},resumeDir,avoid:settings.tipsTitles||[],onProject:dir=>keep(dir)})
+        .then(async r=>{settings.tipsTitles=[...new Set([...(settings.tipsTitles||[]),...r.titles])].slice(-300);await keep(r.dir,{done:true,outputs:r.outputs});},
+          async()=>{const s=tipsService.status();await keep(s.dir,{outputs:s.outputs});})
+        .catch(()=>{});
+      return snapshot();
+    },
+    tipsCancel: async()=>{tipsService?.cancel();return snapshot();},
+    tipsReveal: async()=>{
+      const dir=settings.tipsLast?.dir||(settings.output&&path.join(settings.output,TIPS_FOLDER));
+      if(!dir)throw Error('Chọn thư mục lưu video trước.');
+      if(!await fs.stat(dir).then(x=>x.isDirectory(),()=>false))await fs.mkdir(dir,{recursive:true});
+      const error=await shell.openPath(dir);if(error)throw Error(error);
       return true;
     },
     // Đọc kịch bản đã lưu để sửa: trả về bản chuẩn hóa + danh sách chỗ cần sửa (vùng không khớp bản đồ, thiếu lời đọc…).
@@ -2749,7 +2777,7 @@ app.on('before-quit', event => {
   event.preventDefault();
   if (flushingQuit) return;
   flushingQuit=true;runEpoch++;starting=false;main?.hide?.();
-  mapWriter?.cancel();mapService?.cancel();zoomService?.cancel();lifeWriter?.cancel();lifeService?.cancel();
+  mapWriter?.cancel();mapService?.cancel();zoomService?.cancel();tipsService?.cancel();lifeWriter?.cancel();lifeService?.cancel();
   (async () => {
     if(queue)await stopAll();
     const closingExternal=Promise.allSettled([...browsers.values()].filter(browser=>browser.external&&!browser.isDestroyed()).map(browser=>browser.close()));

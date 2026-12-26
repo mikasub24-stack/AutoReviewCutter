@@ -26,3 +26,5 @@ Các bản thu này lấy từ gói Kenney Impact Sounds và RPG Audio (CC0 1.0)
 Hải chiến: tàu gửi `oars` (mái chèo khua nước, mỗi 2–3 giây khi chiến thuyền chèo đang chạy) và `boat` (máy tàu) cùng `cannon`/`boom`/`rifle` khi bắn; dùng lại các thư mục `oars`, `boat`, `cannon`, `boom` có sẵn, không thêm bản thu mới.
 
 Bổ sung: `arrow` (tiếng bật dây cung, MedicineStorm), `hoof` (vó ngựa, EZduzziteh; loại phát liền mạch), `shout` (hò xông trận) và `grunt` (rên khi ngã) (HaelDB). Nguồn: mục OpenGameArt tương ứng (CC0), lấy từ bản sao CC0 của zuujis-cc0 trên GitHub; ghi trong `NGUON-VA-GIAY-PHEP.json`, có test `life-sfx-provenance` kiểm mỗi file đều có nguồn và CC0.
+
+Tab «Mẹo vặt»: thư mục `wood/` (ting, búa, gõ gỗ, cưa, khoan, bút chì, chà) cắt từ bản thu CC0 trên OpenGameArt bằng `tools/tips/make_sfx.py`. Chưa có bản thu chà nhám CC0: `sand.wav` là tiếng tẩy chì chà trên giấy, hạ giọng.

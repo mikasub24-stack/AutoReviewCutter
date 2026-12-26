@@ -8,6 +8,7 @@
   'use strict';
 
   const FPS = 30;
+  const END_LINE = 'Follow for more woodworking tricks.';   // câu kết của bản Shorts một mẹo
   const WOODS = ['pine', 'oak', 'walnut', 'maple', 'cherry', 'plywood'];
   const OPS = ['mark', 'line', 'measure', 'xwaste', 'circle', 'saw', 'chisel', 'drill', 'nail', 'screw', 'glue', 'sand', 'clamp', 'place', 'flip', 'string', 'check'];
   // Thời gian tối thiểu của một thao tác (giây): cố ý chậm để người xem kịp làm theo.
@@ -290,6 +291,7 @@
       add(`t${ti}why`, tip.why);
     });
     add('outro', script.outro);
+    add('end', END_LINE);
     return items;
   }
 

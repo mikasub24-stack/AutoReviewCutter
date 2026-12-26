@@ -1272,5 +1272,89 @@
   "lib": "Radio noise and static by LukaCafuka (Freesound), recorded from a radio receiver with a Zoom H1n",
   "page": "https://freesound.org/people/LukaCafuka/sounds/753584/",
   "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/ting.wav",
+  "seconds": 1.25,
+  "lib": "Bell dings/chimes by PWL",
+  "page": "https://opengameart.org/node/53288",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/hammer_1.wav",
+  "seconds": 0.3,
+  "lib": "68 Workshop Sounds by bart",
+  "page": "https://opengameart.org/content/68-workshop-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/hammer_2.wav",
+  "seconds": 0.3,
+  "lib": "68 Workshop Sounds by bart",
+  "page": "https://opengameart.org/content/68-workshop-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/hammer_3.wav",
+  "seconds": 0.3,
+  "lib": "68 Workshop Sounds by bart",
+  "page": "https://opengameart.org/content/68-workshop-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/knock_1.wav",
+  "seconds": 0.45,
+  "lib": "68 Workshop Sounds by bart",
+  "page": "https://opengameart.org/content/68-workshop-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/knock_2.wav",
+  "seconds": 0.45,
+  "lib": "68 Workshop Sounds by bart",
+  "page": "https://opengameart.org/content/68-workshop-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/knock_3.wav",
+  "seconds": 0.34,
+  "lib": "68 Workshop Sounds by bart",
+  "page": "https://opengameart.org/content/68-workshop-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/wrong.wav",
+  "seconds": 0.66,
+  "lib": "68 Workshop Sounds by bart",
+  "page": "https://opengameart.org/content/68-workshop-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/saw.wav",
+  "seconds": 4.6,
+  "lib": "Fantasy Sound Effects (Tinysized SFX) by Vehicle",
+  "page": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/drill.wav",
+  "seconds": 3.2,
+  "lib": "68 Workshop Sounds by bart",
+  "page": "https://opengameart.org/content/68-workshop-sounds",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/pencil.wav",
+  "seconds": 1.42,
+  "lib": "Pencil Sounds (damsur, NachtmahrTV)",
+  "page": "https://opengameart.org/node/132692",
+  "license": "CC0 1.0"
+ },
+ {
+  "file": "wood/sand.wav",
+  "seconds": 1.39,
+  "lib": "Pencil Sounds (damsur, NachtmahrTV)",
+  "page": "https://opengameart.org/node/132692",
+  "license": "CC0 1.0"
  }
 ]
