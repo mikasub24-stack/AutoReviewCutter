@@ -58,7 +58,8 @@ class Outro:
         d.text((W / 2, 150), TITLE, font=overlay.font(72, "Black"),
                fill=(255, 255, 255, int(255 * a)), anchor="mm")
         gap = 22
-        x0 = (W - 5 * TW - 4 * gap) // 2
+        cols = min(5, len(self.thumbs))
+        x0 = (W - cols * TW - (cols - 1) * gap) // 2
         for i, im in enumerate(self.thumbs):
             t0 = 0.6 + 0.2 * i
             u = clamp01((t - t0) / 0.45)
@@ -67,8 +68,9 @@ class Outro:
             k = 1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2          # overshoot
             s = 0.6 + 0.4 * k
             sp = im.resize((max(1, int(TW * s)), max(1, int(TH * s))), Image.BILINEAR)
-            cx = x0 + (i % 5) * (TW + gap) + TW // 2
-            cy = 330 + (i // 5) * (TH + gap)
+            row_n = min(cols, len(self.thumbs) - (i // cols) * cols)          # a short last row sits centred
+            cx = x0 + (cols - row_n) * (TW + gap) // 2 + (i % cols) * (TW + gap) + TW // 2
+            cy = 330 + (i // cols) * (TH + gap)
             canvas.alpha_composite(sp, (cx - sp.width // 2, cy - sp.height // 2))
         z2 = self.S["z2"]
         a = seg(t, z2.t0 + 0.1, z2.t0 + 0.6)

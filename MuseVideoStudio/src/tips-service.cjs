@@ -203,6 +203,7 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
         const file = path.join(out, longName);
         await run(python, ['assemble.py', path.join(work, 'chunks'), mix, file + '.part.mp4'], opt());
         await fsp.rename(file + '.part.mp4', file);
+        await fsp.rm(file + '.part.mp4.txt', { force: true });   // danh sách khúc của assemble.py
         result.long = file;
       }
       // 4–5. Shorts
