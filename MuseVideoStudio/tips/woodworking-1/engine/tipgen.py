@@ -1,0 +1,581 @@
+"""A tip written by Muse: boards on a cutting mat and a short list of bench actions.
+
+The app turns Muse's tip into a spec (script.json, see tips-plan.js). Each step names actions from a
+fixed kit (measure, line, x, cut, dot, drill, screw, nail, glue, join, clamp, sand, note, check) on
+the boards it lists. Every action is timed inside its narrated step, the camera moves to it, and the
+pen hand, saw, drill, hammer, glue and clamp come in to do it, the same way the hand-built tricks do.
+
+Coordinates in a spec are board-local: u along the board from its left end, v across from its front
+edge (the edge nearest the viewer), in the same units the narration speaks (inches or centimeters).
+"""
+import math
+
+import numpy as np
+
+from scene import Camera, Light, mat, ribbon, disc
+import props
+from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, clamp01
+from film import Piece, Scene, chrome, ground, setup
+import script
+
+WOODS = ("pine", "oak", "walnut", "maple", "teak", "cherry")
+GAP = 7.0                                  # between boards laid side by side
+DUR = {"measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
+       "glue": 3.8, "join": 4.4, "clamp": 3.2, "sand": 4.2, "note": 3.0, "check": 2.8}
+FACTOR = 1.15                              # working steps play a little slower (warp.py)
+
+
+def _num(x, d=0.0):
+    try:
+        v = float(x)
+        return v if math.isfinite(v) else d
+    except (TypeError, ValueError):
+        return d
+
+
+def _side(p, a, d):
+    return (p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]
+
+
+def split(poly, a, d):
+    """Cut a convex polygon by the line through a along d: (left part, right part)."""
+    L, R = [], []
+    n = len(poly)
+    for i in range(n):
+        p, q = poly[i], poly[(i + 1) % n]
+        sp, sq = _side(p, a, d), _side(q, a, d)
+        (L if sp > 0 else R).append(p)
+        if (sp > 0) != (sq > 0) and abs(sp - sq) > 1e-9:
+            u = sp / (sp - sq)
+            x = (p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u)
+            L.append(x)
+            R.append(x)
+    return L, R
+
+
+def inside(poly, p, eps=0.05):
+    n = len(poly)
+    sign = 0
+    for i in range(n):
+        a, b = poly[i], poly[(i + 1) % n]
+        c = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+        if abs(c) < eps * math.hypot(b[0] - a[0], b[1] - a[1]):
+            continue
+        s = 1 if c > 0 else -1
+        if sign and s != sign:
+            return False
+        sign = s
+    return True
+
+
+def area(poly):
+    P = np.array(poly, float)
+    return abs(float(np.dot(P[:, 0], np.roll(P[:, 1], -1)) - np.dot(P[:, 1], np.roll(P[:, 0], -1)))) / 2
+
+
+def centroid(poly):
+    P = np.array(poly, float)
+    return (P[:, 0].min() + P[:, 0].max()) / 2, (P[:, 1].min() + P[:, 1].max()) / 2
+
+
+class Part:
+    """One piece of a board between two events (a cut makes new parts)."""
+
+    def __init__(self, board, poly, t0, track, obj, matname, thick):
+        self.board, self.poly, self.t0, self.t1 = board, [tuple(map(float, p)) for p in poly], t0, 1e9
+        self.c = centroid(self.poly)
+        self.piece = Piece(self.poly, 0.0, thick, matname, obj, bevel=0.09, centre=self.c)
+        self.track = track
+
+    def pose(self, t):
+        return self.track.at(t)
+
+    def world(self, p, t, z=None):
+        """A rest-frame point (x, y[, z]) where it is now."""
+        R, tr = self.piece.matrix(self.pose(t))
+        q = np.array([p[0], p[1], self.piece.z1 if z is None else z], float)
+        return R @ q + tr
+
+
+class Board:
+    def __init__(self, spec, x0, y0, obj):
+        self.id = str(spec.get("id") or "A")
+        self.L = max(4.0, _num(spec.get("length"), 40.0))
+        self.W = max(1.5, _num(spec.get("width"), 8.0))
+        self.T = min(8.0, max(0.6, _num(spec.get("thick"), 2.0)))
+        w = str(spec.get("wood") or "pine").lower()
+        self.mat = w if w in WOODS else "pine"
+        self.x0, self.y0 = x0, y0
+        self.obj = obj
+        poly = [(x0, y0), (x0 + self.L, y0), (x0 + self.L, y0 + self.W), (x0, y0 + self.W)]
+        c = centroid(poly)
+        self.parts = [Part(self, poly, -1.0, Track(c[0], c[1], 0, 0), obj, self.mat, self.T)]
+        self.nobj = obj + 1
+
+    def p(self, u, v):
+        return (self.x0 + _num(u), self.y0 + _num(v))
+
+    def alive(self, t):
+        return [q for q in self.parts if q.t0 <= t < q.t1]
+
+    def main(self, t):
+        """The part that the steps keep working on: the biggest one still alive."""
+        al = self.alive(t) or self.parts[-1:]
+        return max(al, key=lambda q: area(q.poly))
+
+    def part_at(self, p, t):
+        al = self.alive(t)
+        for q in al:
+            if inside(q.poly, p):
+                return q
+        if not al:
+            return self.parts[-1]
+        return min(al, key=lambda q: math.hypot(q.c[0] - p[0], q.c[1] - p[1]))
+
+
+def build_n(n):
+    setup()
+    tip = script.TIPS[n - 1]
+    spec = tip["spec"]
+    steps = spec["steps"]
+    minimum = {}
+    for key, _, _ in tip["beats"]:
+        st = next((s for s in steps if s["key"] == key), None)
+        ops = st["do"] if st else []
+        minimum[key] = 1.4 + sum(DUR.get(o.get("op"), 2.5) for o in ops) + (4.5 if key == "intro" else 0.0) + \
+                       (4.0 if key == "result" else 0.0)
+    S = Schedule(tip, minimum=minimum)
+    sfx = []
+
+    # ---- lay the boards out: one under another, centred on the mat
+    boards, order = {}, []
+    y = 0.0
+    specs = spec.get("boards") or [{"id": "A", "length": 40, "width": 8, "thick": 2}]
+    for k, bs in enumerate(specs[:4]):
+        L = max(4.0, _num(bs.get("length"), 40.0))
+        W = max(1.5, _num(bs.get("width"), 8.0))
+        b = Board(bs, -L / 2, y, 100 + 20 * k)
+        boards[b.id] = b
+        order.append(b)
+        y += W + GAP
+    span_y = y - GAP
+    for b in order:                                   # centre the stack on y = 0
+        dy = -span_y / 2
+        b.y0 += dy
+        for q in b.parts:
+            q.poly = [(px, py + dy) for px, py in q.poly]
+            q.c = centroid(q.poly)
+            q.piece = Piece(q.poly, 0.0, b.T, b.mat, b.obj, bevel=0.09, centre=q.c)
+            q.track = Track(q.c[0], q.c[1], 0, 0)
+    extent = max(max(b.L for b in order), span_y)
+    first = order[0]
+
+    def board(name):
+        return boards.get(str(name or "")) or first
+
+    pen = Pen(sfx)
+    saw = Saw(sfx)
+    carry = Carry()
+    stickers = []          # (t_from, t_until, board, rest point, fn(t) -> mesh in rest frame)
+    events = []            # (t0, t1, fn(t, objs, ov)) props and labels, world frame
+    joins = []             # (t, board a, board b, seam points (rest frame of a))
+    focus = []             # (t0, t1, world point, dist, tilt)
+
+    def world_of(b, p, t, z=None):
+        return b.part_at(p, t).world(p, t, z)
+
+    def top(b):
+        return b.T + 0.016
+
+    # ---- turn each action into timed motion
+    for key, _, _ in tip["beats"]:
+        st = next((s for s in steps if s["key"] == key), None)
+        if not st or not st["do"]:
+            continue
+        beat = S[key]
+        ops = st["do"]
+        lead = 0.9 if key != "intro" else 4.4
+        room = max(0.5, beat.t1 - beat.t0 - lead - 0.4)
+        want = sum(DUR.get(o.get("op"), 2.5) for o in ops)
+        scale = room / want if want else 1.0
+        t = beat.t0 + lead
+        for o in ops:
+            kind = o.get("op")
+            dur = DUR.get(kind, 2.5) * min(1.6, max(0.75, scale))
+            t0, t1 = t, t + dur
+            t = t1
+            b = board(o.get("board"))
+            z = top(b)
+            if kind == "measure":
+                u0, u1 = _num(o.get("from"), 0.0), _num(o.get("to"), b.L / 2)
+                back = str(o.get("edge") or "front") == "back"
+                v = b.W + 0.7 if back else -0.7
+                p0, p1 = b.p(u0, v), b.p(u1, v)
+                label = str(o.get("label") or "")[:18]
+                tick = b.p(u1, b.W - 0.8 if back else 0.8)
+                pen.dot(t0 + dur * 0.45, t0 + dur * 0.45 + 1.0, tick, z, r=0.36, ink="graphite",
+                        attach=(b, (tick[0] + (0.5 if u1 < u0 else -0.5), tick[1])))   # stays on the measured piece
+
+                def tape_ev(tt, objs, ov, b=b, p0=p0, p1=p1, t0=t0, t1=t1, label=label, z=z):
+                    out = seg(tt, t0, t0 + 1.2) * (1 - seg(tt, t1 - 0.8, t1))
+                    if out <= 0:
+                        return
+                    w0, w1 = world_of(b, p0, tt), world_of(b, p1, tt)
+                    objs.append(props.tape(tuple(w0[:2]), tuple(w1[:2]), z=z + 0.02, reach=out))
+                    a = pulse(tt, t0 + 1.0, t1 - 0.4, 0.3)
+                    if a and label:
+                        ov.append(("dim", tuple(w0[:2]) + (z,), tuple(w1[:2]) + (z,), label, a, 46))
+
+                events.append((t0, t1, tape_ev))
+                sfx.append((t0 + 0.1, "zip", 0.9))
+                sfx.append((t1 - 0.7, "zip", 0.6))
+                focus.append((t0, t1, world_of(b, lerp(np.array(p0), np.array(p1), 0.6), t0), 0.55, 30))
+            elif kind == "line":
+                if o.get("from") is not None and o.get("to") is not None:
+                    a = b.p(*(list(o["from"]) + [0, 0])[:2])
+                    c = b.p(*(list(o["to"]) + [0, 0])[:2])
+                    pts = [a, c]
+                    square = None
+                else:
+                    u = _num(o.get("at"), b.L / 2)
+                    ang = math.radians(min(150.0, max(30.0, _num(o.get("angle"), 90.0))))
+                    a = b.p(u, 0.0)
+                    c = (a[0] + math.cos(ang) / math.sin(ang) * b.W, a[1] + b.W)
+                    pts = [a, c]
+                    square = (a, ang)
+                mid = tuple((np.array(pts[0]) + np.array(pts[1])) / 2)
+                pen.draw(t0 + 1.4, t1 - 0.6, pts, z, width=0.15, attach=(b, mid))
+                if square:
+                    def sq_ev(tt, objs, ov, b=b, square=square, t0=t0, t1=t1, z=z):
+                        if not (t0 <= tt < t1):
+                            return
+                        out = (1 - seg(tt, t0, t0 + 1.0)) * 14 + seg(tt, t1 - 0.5, t1) * 14
+                        (ax, ay), ang = square
+                        w = world_of(b, (ax, ay), tt)
+                        rz = b.part_at((ax, ay), tt).pose(tt)[3]
+                        if abs(ang - math.pi / 2) < 0.02:
+                            objs.append(props.set_square(w[0] + 0.05, w[1] - 0.1 - out, z + 0.01, rz=rz))
+                        else:
+                            ov.append(("pill", (w[0], w[1] - 2.6, z), "%d°" % round(math.degrees(ang)), "accent",
+                                       pulse(tt, t0 + 0.4, t1, 0.3)))
+
+                    events.append((t0, t1, sq_ev))
+                    sfx.append((t0 + 0.9, "tap", 0.6))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.42, 40))
+            elif kind == "x":
+                at = o.get("at")
+                if isinstance(at, (list, tuple)) and len(at) >= 2:
+                    p = b.p(at[0], at[1])
+                else:
+                    u = _num(at, b.L * 0.85)
+                    p = b.p(u, b.W / 2)
+                r = min(1.6, b.W * 0.22)
+                pen.cross(t0 + 0.4, t1 - 0.3, p, z, r=r, attach=(b, p))
+                focus.append((t0, t1, world_of(b, p, t0), 0.38, 40))
+            elif kind == "cut":
+                u = _num(o.get("at"), b.L / 2)
+                ang = math.radians(min(150.0, max(30.0, _num(o.get("angle"), 90.0))))
+                a = b.p(u, 0.0)
+                d = (math.cos(ang), math.sin(ang))
+                c = (a[0] + d[0] / d[1] * b.W, a[1] + b.W)
+                part = b.part_at(((a[0] + c[0]) / 2, (a[1] + c[1]) / 2), t0)
+                wa, wc = part.world(a, t0)[:2], part.world(c, t0)[:2]
+                dd = (wc - wa) / (np.linalg.norm(wc - wa) + 1e-9)
+                t_saw = t1 - 1.5
+                saw.cut(t0 + 0.2, t_saw, tuple(wa - dd * 0.4), tuple(wc + dd * 0.4), b.T, -0.1, until=t_saw + 0.25)
+                plus, minus = split(part.poly, a, d)          # plus: the side toward +x (d points to the back)
+                waste_left = str(o.get("waste") or "right") == "left"
+                if len(plus) >= 3 and len(minus) >= 3:
+                    part.t1 = t_saw
+                    keep, waste = (plus, minus) if waste_left else (minus, plus)
+                    st0 = part.pose(t_saw)
+                    R = np.array([[math.cos(st0[3]), -math.sin(st0[3])], [math.sin(st0[3]), math.cos(st0[3])]])
+
+                    def track_for(poly, st0=st0, R=R, part=part):
+                        cc = np.array(centroid(poly))
+                        pos = np.array(st0[:2]) + R @ (cc - np.array(part.c))
+                        return Track(pos[0], pos[1], st0[2], st0[3])
+
+                    kt = track_for(keep)
+                    kp = Part(b, keep, t_saw, kt, b.nobj, b.mat, b.T)
+                    wt = track_for(waste)
+                    wc_ = np.array(centroid(waste)) - np.array(centroid(keep))
+                    away = R @ (wc_ / (np.linalg.norm(wc_) + 1e-9))
+                    st = wt.at(t_saw)
+                    wt.to(t_saw + 0.2, t_saw + 1.3, x=st[0] + away[0] * (extent * 0.8 + 20), y=st[1] + away[1] * (extent * 0.8 + 20),
+                          lift=1.5)
+                    wp = Part(b, waste, t_saw, wt, b.nobj + 1, b.mat, b.T)
+                    b.nobj += 2
+                    b.parts += [kp, wp]
+                    sfx.append((t_saw + 0.15, "crack", 0.5))
+                    sfx.append((t_saw + 0.3, "slide", 0.9))
+                mid = ((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)
+                focus.append((t0, t1, part.world(mid, t0), 0.55, 36))
+            elif kind in ("dot", "drill", "screw", "nail"):
+                at = o.get("at") if isinstance(o.get("at"), (list, tuple)) and len(o.get("at")) >= 2 else (b.L / 2, b.W / 2)
+                p = b.p(at[0], at[1])
+                w = world_of(b, p, t0)
+                if kind == "dot":
+                    pen.dot(t0 + 0.2, t1 - 0.2, p, z, attach=(b, p))
+                elif kind == "drill":
+                    td = t0 + 0.8
+
+                    def dr_ev(tt, objs, ov, b=b, p=p, td=td, z=z, t1=t1):
+                        if not (td - 0.7 <= tt < t1):
+                            return
+                        w = world_of(b, p, tt)
+                        down = seg(tt, td - 0.7, td + 0.1)
+                        up = seg(tt, t1 - 0.8, t1)
+                        zt = z + 8.0 * (1 - down) + 12.0 * up - 1.4 * seg(tt, td + 0.1, td + 1.4) * (1 - up)
+                        objs.append(props.drill((w[0], w[1], zt), spin=tt * 60))
+                        dst = props.dust(int(td * 13) % 997, (w[0], w[1]), 0.9, z, n=50, age=(tt - td) / 1.2)
+                        if dst is not None:
+                            objs.append(dst)
+
+                    events.append((td - 0.7, t1, dr_ev))
+                    stickers.append((td + 1.1, 1e9, b, p, lambda tt, p=p, z=z: disc((p[0], p[1], z + 0.004), 0.34, mat("hole"),
+                                                                                       obj=961)))
+                    sfx.append((td, "drill", 1.4))
+                elif kind == "screw":
+                    ts = t0 + 0.9
+
+                    def sc_ev(tt, objs, ov, b=b, p=p, ts=ts, z=z, t1=t1):
+                        if tt < ts - 0.7:
+                            return
+                        w = world_of(b, p, tt)
+                        down = seg(tt, ts - 0.7, ts)
+                        drive = seg(tt, ts, ts + 1.4)
+                        objs.append(props.screw((w[0], w[1], z + 9.0 * (1 - down)), depth=2.6 * drive, turn=drive * 18))
+                        if tt < t1:
+                            up = seg(tt, t1 - 0.6, t1)
+                            objs.append(props.drill((w[0], w[1], z + 9.0 * (1 - down) + 3.6 - 2.6 * drive + 14 * up), spin=tt * 45))
+
+                    events.append((ts - 0.7, 1e9, sc_ev))
+                    sfx.append((ts, "drill", 1.3))
+                else:
+                    nails = props.Nailing(sfx, [tuple(w[:2])], t0 + 0.6, z=z - 0.016)
+                    events.append((t0 + 0.3, 1e9, lambda tt, objs, ov, nails=nails: objs.extend(nails.meshes(tt))))
+                    events.append((t0 + 0.3, t1, lambda tt, objs, ov, nails=nails: ov.extend(nails.rings(tt))))
+                focus.append((t0, t1, w, 0.4, 42))
+            elif kind == "glue":
+                edge = str(o.get("edge") or "right")
+                if edge == "left":
+                    pts = [b.p(0.6, 0.6), b.p(0.6, b.W - 0.6)]
+                elif edge in ("top", "face"):
+                    pts = [b.p(b.L * 0.2, b.W / 2), b.p(b.L * 0.8, b.W / 2)]
+                elif edge == "back":
+                    pts = [b.p(b.L * 0.1, b.W - 0.6), b.p(b.L * 0.9, b.W - 0.6)]
+                else:
+                    pts = [b.p(b.L - 0.6, 0.6), b.p(b.L - 0.6, b.W - 0.6)]
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                mid = tuple((np.array(pts[0]) + np.array(pts[1])) / 2)
+
+                def bead(tt, pts=pts, g0=g0, g1=g1, z=z):
+                    u = clamp01((tt - g0) / (g1 - g0))
+                    if u <= 0.02:
+                        return None
+                    q = [pts[0], tuple(np.array(pts[0]) + (np.array(pts[1]) - np.array(pts[0])) * u)]
+                    return ribbon([(x, yy, z + 0.02) for x, yy in q], 0.5, mat("glue_wet"), z=None, obj=960)
+
+                stickers.append((g0, 1e9, b, mid, bead))
+
+                def gl_ev(tt, objs, ov, b=b, pts=pts, g0=g0, g1=g1, z=z):
+                    if not (g0 - 0.5 <= tt < g1 + 0.5):
+                        return
+                    u = clamp01((tt - g0) / (g1 - g0))
+                    p = np.array(pts[0]) + (np.array(pts[1]) - np.array(pts[0])) * u
+                    w = world_of(b, tuple(p), tt)
+                    lift = 9 * (1 - seg(tt, g0 - 0.5, g0)) + 9 * seg(tt, g1, g1 + 0.5)
+                    objs.append(props.glue_bottle((w[0], w[1], 7.0 + z + 0.15 + lift), tilt_dir=(0.5, -0.45, 0.74)))
+
+                events.append((g0 - 0.5, g1 + 0.5, gl_ev))
+                sfx.append((g0, "squeeze", g1 - g0))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.45, 40))
+            elif kind == "join":
+                other = boards.get(str(o.get("to") or ""))
+                if other is None or other is b:
+                    other = next((x for x in order if x is not b), None)
+                if other is None:
+                    continue
+                how = str(o.get("how") or "end")
+                part = b.main(t0)
+                tgt = other.main(t0)
+                st_o = tgt.pose(t0)
+                Ro = np.array([[math.cos(st_o[3]), -math.sin(st_o[3])], [math.sin(st_o[3]), math.cos(st_o[3])]])
+
+                def wo(p):                                      # other's rest point to world (xy)
+                    return np.array(st_o[:2]) + Ro @ (np.array(p) - np.array(tgt.c))
+
+                P = np.array(tgt.poly)
+                ox0, ox1, oy0, oy1 = P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 1].max()
+                Q = np.array(part.poly)
+                bx0, bx1, by0, by1 = Q[:, 0].min(), Q[:, 0].max(), Q[:, 1].min(), Q[:, 1].max()
+                bw, bh = bx1 - bx0, by1 - by0
+                rz = st_o[3]
+                zz = 0.0
+                if how == "corner":                          # stands up the far end, at a right angle
+                    rz += math.pi / 2
+                    cen = wo((ox1 - bh / 2, oy1 + bw / 2))
+                    seam = [(ox1 - bh, oy1 - 0.02), (ox1, oy1 - 0.02)]
+                elif how == "side":
+                    cen = wo((ox0 + bw / 2, oy1 + bh / 2))
+                    seam = [(ox0, oy1), (min(ox1, ox0 + bw), oy1)]
+                elif how == "stack":
+                    cen = wo(((ox0 + ox1) / 2, (oy0 + oy1) / 2))
+                    zz = other.T
+                    seam = [((ox0 + ox1) / 2 - bw / 2, oy0), ((ox0 + ox1) / 2 + bw / 2, oy0)]
+                else:                                        # end to end
+                    cen = wo((ox1 + bw / 2, (oy0 + oy1) / 2))
+                    seam = [(ox1, oy0), (ox1, oy1)]
+                tj0, tj1 = t0 + 0.7, t1 - 0.9
+                st = part.pose(tj0)
+                part.track.to(tj0, tj1, x=cen[0], y=cen[1], z=zz, rz=rz, lift=3.0)
+                carry.hold(tj0 - 0.3, tj1 + 0.3, part.track, dz=b.T + 0.6)
+                sfx.append((tj0, "whoosh", 0.6))
+                sfx.append((tj1, "tap", 1.0))
+                joins.append((tj1, other, b, seam))
+                focus.append((t0, t1, np.array([(st[0] + cen[0]) / 2, (st[1] + cen[1]) / 2, 0.0]), 0.75, 34))
+            elif kind == "clamp":
+                if joins:
+                    _, ja, jb, seam = joins[-1]
+                else:
+                    ja, seam = b, [b.p(b.L / 2, 0), b.p(b.L / 2, b.W)]
+                s0, s1 = np.array(seam[0]), np.array(seam[1])
+                along = (s1 - s0) / (np.linalg.norm(s1 - s0) + 1e-9)
+                nrm = np.array([-along[1], along[0]])
+                mid = (s0 + s1) / 2
+
+                def cl_ev(tt, objs, ov, ja=ja, mid=mid, nrm=nrm, t0=t0, b=b):
+                    if tt < t0 + 0.3:
+                        return
+                    part = ja.main(tt)
+                    st = part.pose(tt)
+                    Rr = np.array([[math.cos(st[3]), -math.sin(st[3])], [math.sin(st[3]), math.cos(st[3])]])
+                    w = np.array(st[:2]) + Rr @ (mid - np.array(part.c))
+                    n = Rr @ nrm
+                    off = 10 * (1 - seg(tt, t0 + 0.3, t0 + 1.2))
+                    objs.append(props.clamp(tuple(w - n * 9 + n * 0), tuple(w + n * 9), 0.8 + off))
+
+                events.append((t0 + 0.3, 1e9, cl_ev))
+                sfx.append((t0 + 1.2, "clamp", 1.0))
+                part = ja.main(t0)
+                focus.append((t0, t1, part.world(tuple(mid), t0), 0.6, 38))
+            elif kind == "sand":
+                part = b.main(t0)
+                cen = part.c
+
+                def sd_ev(tt, objs, ov, b=b, cen=cen, t0=t0, t1=t1):
+                    if not (t0 <= tt < t1):
+                        return
+                    part = b.part_at(cen, tt)
+                    st = part.pose(tt)
+                    k = math.sin((tt - t0) * 2 * math.pi * 1.6) * min(b.L * 0.3, 8.0)
+                    lift = 8 * (1 - seg(tt, t0, t0 + 0.5)) + 8 * seg(tt, t1 - 0.5, t1)
+                    w = part.world((cen[0] + k, cen[1]), tt, b.T + 0.02 + lift)
+                    objs.append(props.sander(tuple(w), rz=st[3]))
+                    dst = props.dust(int(t0 * 7) % 991, (w[0], w[1]), 3.0, b.T, n=60, age=(tt - t0) / (t1 - t0))
+                    if dst is not None:
+                        objs.append(dst)
+
+                events.append((t0, t1, sd_ev))
+                sfx.append((t0 + 0.5, "sand", dur - 1.0))
+                focus.append((t0, t1, part.world(cen, t0), 0.6, 34))
+            elif kind in ("note", "check"):
+                text = str(o.get("text") or ("Done" if kind == "check" else ""))[:40]
+                at = o.get("at")
+                anchor = None
+                if isinstance(at, (list, tuple)) and len(at) >= 2:
+                    anchor = (b, b.p(at[0], at[1]))
+
+                def nt_ev(tt, objs, ov, kind=kind, text=text, anchor=anchor, t0=t0, t1=t1, b=b):
+                    a = pulse(tt, t0 + 0.2, t1, 0.3)
+                    if not a:
+                        return
+                    if anchor:
+                        w = world_of(anchor[0], anchor[1], tt)
+                        pos = (w[0], w[1] - 2.0, w[2])
+                    else:
+                        part = b.main(tt)
+                        w = part.world(part.c, tt)
+                        pos = (w[0], w[1] + b.W * 0.5 + 3.0, w[2])
+                    if kind == "check":
+                        ov.append(("badge", (pos[0], pos[1] + 2.5, pos[2]), "check", a))
+                        if text:
+                            ov.append(("pill", (pos[0], pos[1] - 1.0, pos[2]), text, "green", a))
+                    elif text:
+                        ov.append(("pill", pos, text, "dark", a))
+
+                events.append((t0, t1, nt_ev))
+                if kind == "check":
+                    sfx.append((t0 + 0.25, "ding", 1.0))
+
+    # every finished tip ends on a green check and a ting
+    res = S["result"] if "result" in S.beats else None
+    if res is not None and not any(o.get("op") == "check" for s in steps if s["key"] == "result" for o in s["do"]):
+        t_ok = res.t0 + 1.2
+
+        def ok_ev(tt, objs, ov, t_ok=t_ok):
+            a = pulse(tt, t_ok, res.t1 - 0.2, 0.3)
+            if a:
+                part = first.main(tt)
+                w = part.world(part.c, tt)
+                ov.append(("badge", (w[0], w[1] + first.W * 0.5 + 5.0, w[2]), "check", a))
+
+        events.append((t_ok, res.t1, ok_ev))
+        sfx.append((t_ok + 0.05, "ding", 1.0))
+
+    # ---- camera: wide on the boards, then over each action, wide again for the result
+    dist_wide = 34 + extent * 1.45
+    wide = Camera(target=(0, -0.5, 0), dist=dist_wide, tilt=26, fov=24)
+    cam = CamTrack(Camera(target=(0, 0, 0), dist=dist_wide * 0.8, tilt=44, azim=-26, fov=28))
+    cam.to(S["intro"].t0 + 1.0, S["intro"].t1 - 1.0, wide)
+    side = 1
+    for f0, f1, p, k, tilt in focus:
+        d = max(38.0, 30 + extent * 1.45 * k)
+        side = -side
+        cam.to(f0 - 0.5, f0 + 0.7, Camera(target=(float(p[0]), float(p[1]) - 0.5, 0.5), dist=d, tilt=tilt, azim=8 * side, fov=26))
+    if res is not None:
+        cam.to(res.t0, res.t0 + 1.6, Camera(target=(0, 0, 0.5), dist=dist_wide * 0.95, tilt=30, azim=-14, fov=24))
+        cam.to(res.t1 - 2.5, res.t1, Camera(target=(0, 0, 0.5), dist=dist_wide * 0.9, tilt=32, azim=12, fov=24))
+
+    def xform(attach, m):
+        b, p = attach
+        part = b.part_at(p, cur[0])
+        R, tr = part.piece.matrix(part.pose(cur[0]))
+        return m.xform(R, tr)
+
+    cur = [0.0]
+    grid = []
+    for k in range(-10, 11):
+        grid.append(ribbon([(k * 8.0, -80), (k * 8.0, 80)], 0.07, mat("line_faint"), z=0.01, obj=941))
+        grid.append(ribbon([(-90, k * 8.0), (90, k * 8.0)], 0.07, mat("line_faint"), z=0.01, obj=941))
+
+    def frame(t):
+        cur[0] = t
+        objs = [ground("mat_green")] + grid
+        for b in order:
+            for q in b.alive(t):
+                objs.append(q.piece.at(q.pose(t)))
+        for t_from, t_until, b, p, fn in stickers:
+            if t_from <= t < t_until:
+                m = fn(t)
+                if m is not None:
+                    objs.append(xform((b, p), m))
+        objs += pen.marks(t, xform=lambda attach, m: xform(attach, m) if attach is not None else m)
+        objs += saw.kerfs(t)
+        sm = saw.mesh(t) if saw.cuts else None
+        if sm is not None:
+            objs.append(sm)
+        ov = chrome(S, t, n, tip["title"], tip["tools"])
+        for e0, e1, fn in events:
+            if e0 <= t < e1:
+                fn(t, objs, ov)
+        h = pen.hand(t)
+        if h is not None:
+            objs.append(h)
+        ch = carry.mesh(t) if carry.yaws else None
+        if ch is not None:
+            objs.append(ch)
+        return [o for o in objs if o is not None], cam.at(t), ov
+
+    return Scene(S, frame, sfx, Light(center=(0, 0, 0), radius=max(48.0, extent * 0.9)))

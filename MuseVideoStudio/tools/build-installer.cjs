@@ -4,6 +4,8 @@ const {build,Platform,Arch}=require('electron-builder');
 const {build:base,version}=require('../package.json');
 // Live3D (bộ vẽ 3D thay Blender) đi kèm bộ cài khi CI đã tải bản dựng vào live3d-bin (cả thư mục win-unpacked, chạy ngay không giải nén).
 const fs=require('node:fs'),live3d=require('node:path').join(__dirname,'..','live3d-bin');
+// Tab «Video mẹo»: bộ mẹo (tips/) luôn đi kèm; Python nhúng + numpy/pillow (build/tips-runtime) khi CI đã chuẩn bị, và bộ vẽ render.dll trong tips/<bộ>/engine.
+const withTips=fs.existsSync(require('node:path').join(__dirname,'..','build','tips-runtime','python','python.exe'));
 const withLive3D=fs.existsSync(require('node:path').join(live3d,'Live3D.exe'));
 // Apply the 1.26.58 renderer sources to a staged upstream Live3D artifact.
 if (withLive3D) {
@@ -16,9 +18,10 @@ if (withLive3D) {
   }
 }
 console.log(withLive3D?'Kèm Live3D từ live3d-bin':'Không có live3d-bin: bộ cài không kèm Live3D');
+console.log(withTips?'Kèm bộ vẽ Video mẹo (Python nhúng)':'Không có build/tips-runtime: tab Video mẹo cần Python của máy');
 const options={targets:Platform.WINDOWS.createTarget('nsis',Arch.x64),publish:'never',config:{
  ...base,
- extraResources:[...(base.extraResources||[]),...(withLive3D?[{from:'live3d-bin',to:'live3d',filter:['**/*']}]:[])],
+ extraResources:[...(base.extraResources||[]),...(withLive3D?[{from:'live3d-bin',to:'live3d',filter:['**/*']}]:[]),{from:'tips',to:'tips',filter:['**/*','!**/*.so','!**/__pycache__/**']},...(withTips?[{from:'build/tips-runtime',to:'tips-runtime',filter:['**/*']}]:[])],
  win:{...base.win,target:'nsis',artifactName:`MuseVideoStudio-${version}-Setup.exe`},
  nsis:{oneClick:false,perMachine:false,allowElevation:false,allowToChangeInstallationDirectory:true,
   createDesktopShortcut:'always',createStartMenuShortcut:true,shortcutName:'Muse Video Studio',
