@@ -529,6 +529,11 @@ private fun clipItem(
 
     if (live != null || clip.animIn != ClipAnim.NONE || clip.animOut != ClipAnim.NONE) video += AnimEffect(now, startUs)
 
+    // Effects of the effects track work on the finished picture, under titles and captions.
+    val effects: () -> List<FxItem> = if (live == null) ({ project.effects }) else ({ live.project.effects })
+    if (project.effects.any { it.fx.onBody }) video += BodyEffect(effects, startUs)
+    repeat(project.effects.depth()) { video += TrackFxEffect(effects, startUs, it) }
+
     val overlays = mutableListOf<TextureOverlay>()
     if (index > 0 && clip.transition.usesPrevious) {
         lastFrame(context, project.clips[index - 1], project.canvas, width, height)?.let { overlays += PreviousFrame(it, clip.transition, startUs, now) }

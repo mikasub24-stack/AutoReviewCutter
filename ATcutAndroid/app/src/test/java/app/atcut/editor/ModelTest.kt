@@ -448,4 +448,43 @@ class ModelTest {
         assertEquals(1080 to 1920, Project(ratio = Ratio.PORTRAIT).outputSize(1080))
         assertEquals(1920 to 1080, Project(ratio = Ratio.LANDSCAPE).outputSize(1080))
     }
+
+    @Test
+    fun effectsAreItemsOfTheirOwnTrack() {
+        val base = Project(clips = listOf(clip(5000)))
+        val made = base.newEffect(Fx.GLOW, 1000)!!
+        assertEquals(1000L, made.startMs)
+        assertEquals(FX_MS, made.durationMs)
+        assertEquals(500L, base.newEffect(Fx.GLOW, 4500)!!.durationMs)
+        assertEquals(null, Project().newEffect(Fx.GLOW, 0))
+        var p = base.copy(effects = listOf(made))
+        assertEquals(Span(1000, 4000), p.span(made.id))
+        // Each end is pulled on its own, and the whole bar is carried.
+        assertEquals(Span(1500, 4000), p.dragged(made.id, -1, 500).span(made.id))
+        assertEquals(Span(1000, 4600), p.dragged(made.id, 1, 600).span(made.id))
+        assertEquals(Span(1800, 4800), p.dragged(made.id, 0, 800).span(made.id))
+        val cut = p.splitItem(made.id, 2000)
+        assertEquals(listOf(1000L, 2000L), cut.effects.map { it.startMs })
+        assertEquals(listOf(1000L, 2000L), cut.effects.map { it.durationMs })
+        assertEquals(2, p.duplicate(made.id).effects.size)
+        assertEquals(0, p.remove(made.id).effects.size)
+        assertTrue(1000L in p.snapPoints(-1) && 4000L in p.snapPoints(-1))
+        p = p.copy(effects = listOf(made, FxItem(Fx.SNOW, 2000, 1000), FxItem(Fx.OUTLINE, 2000, 1000)))
+        assertEquals(2, p.effects.depth())
+        assertEquals(listOf(Fx.GLOW, Fx.SNOW), p.effects.running(2500, onBody = false).map { it.fx })
+        assertEquals(listOf(Fx.OUTLINE), p.effects.running(2500, onBody = true).map { it.fx })
+    }
+
+    @Test
+    fun effectsSetOnClipsMoveToTheTrack() {
+        val old = Project(clips = listOf(clip(2000), clip(3000).copy(fx = Fx.VHS, fxStrength = 0.4f, fxSpeed = 2f)))
+        val lifted = old.liftEffects()
+        assertTrue(lifted.clips.all { it.fx == Fx.NONE })
+        val item = lifted.effects.single()
+        assertEquals(2000L, item.startMs)
+        assertEquals(3000L, item.durationMs)
+        assertEquals(Fx.VHS, item.fx)
+        assertEquals(0.4f, item.strength, 0.001f)
+        assertEquals(2f, item.speed, 0.001f)
+    }
 }

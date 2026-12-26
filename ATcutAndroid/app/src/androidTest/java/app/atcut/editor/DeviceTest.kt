@@ -727,14 +727,44 @@ class TouchTest {
             undo()
         }
 
-        ui { setClip { it.copy(fx = Fx.NEGATIVE) } }
+        // An effect goes on a track of its own, from the playhead, and shows on the picture.
+        ui {
+            selectedId = null
+            seek(0)
+        }
         tool("Effects")
+        tool("Looks")
+        rule.onNodeWithText("Negative").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(Fx.NEGATIVE), vm.project.effects.map { it.fx })
+        ui {
+            pause()
+            seek(1500)
+        }
         val negative = sample()
+        assertTrue("the effect did not show: ${plain.differs(negative)}", plain.differs(negative) > 40)
+        shot("10-effect")
         rule.onNodeWithTag("slider-Strength").performTouchInput { swipeLeft() }
         val faint = sample()
         assertTrue("effect strength did nothing: ${negative.differs(faint)}", negative.differs(faint) > 40)
         back()
-        ui { setClip { it.copy(fx = Fx.NONE) } }
+        rule.onNodeWithTag("effect0").assertExists()
+
+        // One that follows the person: with a finder that sees a person in the middle third, the sides go dark.
+        finderForTest = { picture ->
+            ByteArray(picture.width * picture.height) { i -> if (i % picture.width in picture.width / 3 until picture.width * 2 / 3) -1 else 0 }
+        }
+        ui {
+            edit { it.copy(effects = listOf(FxItem(Fx.DIM_BACK, 0, 3000, strength = 1f))) }
+            seek(1500)
+        }
+        Thread.sleep(2000)
+        val dimmed = sample()
+        assertTrue("the body effect did not show: ${plain.light()} then ${dimmed.light()}", dimmed.light() < plain.light() - 20)
+        shot("11-body")
+        ui { edit { it.copy(effects = emptyList()) } }
+        finderForTest = null
+        ui { selectedId = project.clips[0].id }
 
         tool("Zoom, crop")
         val whole = sample()

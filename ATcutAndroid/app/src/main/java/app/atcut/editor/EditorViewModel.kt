@@ -11,6 +11,7 @@ import android.util.Log
 import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -245,7 +246,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         project = next
         live.project = next
         val id = selectedId
-        if (id != null && next.clip(id) == null && next.layer(id) == null && next.sound(id) == null && next.clips.none { c -> c.captions.any { it.id == id } }) selectedId = null
+        if (id != null && next.clip(id) == null && next.layer(id) == null && next.sound(id) == null && next.effect(id) == null && next.clips.none { c -> c.captions.any { it.id == id } }) selectedId = null
         positionMs = positionMs.coerceIn(0, (next.durationMs - 1).coerceAtLeast(0))
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
@@ -264,6 +265,36 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     fun liveClip(change: (Clip) -> Clip) {
         val id = current?.id ?: return
         live { it.update(id, change) }
+    }
+
+    val effect: FxItem? get() = project.effect(selectedId)
+
+    /** The effects buttons are showing, and which group of effects was asked for. */
+    var fxMenu by mutableStateOf(false)
+    var fxFamily by mutableIntStateOf(0)
+
+    fun setEffect(change: (FxItem) -> FxItem) {
+        val id = effect?.id ?: return
+        edit { it.updateEffect(id, change) }
+    }
+
+    fun liveEffect(change: (FxItem) -> FxItem) {
+        val id = effect?.id ?: return
+        live { it.updateEffect(id, change) }
+    }
+
+    /** Gives the picked effect another look, or puts a new one on the track at the playhead; either way it is then shown. */
+    fun applyEffect(fx: Fx) {
+        val picked = effect
+        val item = if (picked != null) picked.copy(fx = fx) else project.newEffect(fx, positionMs) ?: return
+        edit { p -> if (picked != null) p.updateEffect(item.id) { item } else p.copy(effects = p.effects + item) }
+        selectedId = item.id
+        watchEffect()
+    }
+
+    fun watchEffect() {
+        val item = effect ?: return
+        playRange(item.startMs, item.endMs)
     }
 
     fun setLayer(change: (Layer) -> Layer) {
@@ -909,6 +940,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         return p.copy(
             layers = p.layers.filter { it.kind == LayerKind.BLUR }.map { Layer(LayerKind.BLUR, 0, 1, id = it.id) },
             captionStyle = CaptionStyle(), name = "", resolution = 0, canvas = if (pictured.isEmpty()) Canvas.FIT else p.canvas,
+            // Effects are read while drawing; the player is only built again when it needs another pass for them.
+            effects = List(p.effects.depth()) { FxItem(Fx.NONE, 0, 1, id = it.toLong()) } +
+                listOfNotNull(FxItem(Fx.OUTLINE, 0, 1, id = -1).takeIf { p.effects.any { e -> e.fx.onBody } }),
             clips = p.clips.mapIndexed { i, c ->
                 val plain = c.copy(captions = emptyList(), fx = Fx.NONE, fxStrength = 0f, fxSpeed = 1f, motion = Motion.NONE, motionStrength = 1f, motionSpeed = 1f, transitionMs = 0, animIn = ClipAnim.NONE, animInMs = 0, animOut = ClipAnim.NONE, animOutMs = 0)
                 if (i in pictured) plain else plain.copy(filter = Filter.NONE, filterStrength = 1f, adjust = Adjust(), zoom = 1f, panX = 0f, panY = 0f, tilt = 0f)

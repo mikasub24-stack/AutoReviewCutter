@@ -132,6 +132,7 @@ object Store {
         return JSONObject().put("id", p.id).put("name", p.name).put("clips", clips).put("layers", layers).put("sounds", sounds)
             .put("captionStyle", captionStyle).put("ratio", p.ratio.name).put("originalShape", p.originalShape.toDouble()).put("canvas", p.canvas.name).put("resolution", p.resolution)
             .put("muted", p.muted).put("cover", p.cover)
+            .put("effects", JSONArray(p.effects.map { JSONObject().put("id", it.id).put("fx", it.fx.name).put("start", it.startMs).put("duration", it.durationMs).put("strength", it.strength.toDouble()).put("speed", it.speed.toDouble()) }))
     }
 
     fun fromJson(root: JSONObject): Project {
@@ -178,15 +179,20 @@ object Store {
                 pitch = o.float("pitch"), voiceFx = enum(o, "voiceFx", VoiceFx.NONE), denoise = o.optBoolean("denoise"),
             )
         }
+        val effects = list(root.optJSONArray("effects")) {
+            FxItem(enum(it, "fx", Fx.NONE), it.getLong("start"), it.getLong("duration"), it.float("strength", 0.7f), it.float("speed", 1f), it.getLong("id"))
+        }.filter { it.fx != Fx.NONE }
         clips.forEach { reserveId(it.id) }
         layers.forEach { reserveId(it.id) }
         sounds.forEach { reserveId(it.id) }
+        effects.forEach { reserveId(it.id) }
         val cs = root.getJSONObject("captionStyle")
         return Project(
             clips, layers, sounds,
             CaptionStyle(style(cs.getJSONObject("style")), cs.float("y", 0.76f), cs.float("size", 1f), cs.getBoolean("karaoke"), cs.getInt("highlight"), enum(cs, "anim", Anim.NONE), cs.float("x", 0.5f)),
             enum(root, "ratio", Ratio.PORTRAIT), enum(root, "canvas", Canvas.FIT), root.optInt("resolution", 1080), root.getString("id"), root.optString("name"),
             muted = root.optBoolean("muted"), cover = root.optString("cover"), originalShape = root.optDouble("originalShape", 0.0).toFloat(),
-        )
+            effects = effects,
+        ).liftEffects()
     }
 }

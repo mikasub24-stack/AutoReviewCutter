@@ -74,13 +74,14 @@ fun EditorScreen(vm: EditorViewModel) {
             layer?.kind == LayerKind.BLUR -> Tool.COVER
             layer != null -> Tool.TEXT
             vm.caption != null -> Tool.CAPTION_TEXT
+            vm.effect != null -> Tool.FX
             else -> tool
         }
     }
     fun tap(id: Long) {
         when {
             vm.selectedId != id -> vm.selectedId = id
-            vm.caption != null || vm.layer?.kind == LayerKind.TEXT || vm.layer?.kind == LayerKind.BLUR -> edit(id)
+            vm.caption != null || vm.effect != null || vm.layer?.kind == LayerKind.TEXT || vm.layer?.kind == LayerKind.BLUR -> edit(id)
             else -> vm.selectedId = null
         }
     }
@@ -133,6 +134,7 @@ fun EditorScreen(vm: EditorViewModel) {
         when {
             full -> full = false
             tool != null -> actions.close()
+            vm.fxMenu -> vm.fxMenu = false
             vm.selectedId != null -> vm.selectedId = null
             else -> vm.close()
         }
@@ -237,7 +239,7 @@ fun EditorScreen(vm: EditorViewModel) {
 }
 
 /** The panels that change one clip of the main track. */
-private val CLIP_TOOLS = setOf(Tool.FILTER, Tool.ADJUST, Tool.FX, Tool.MOTION, Tool.TRANSITION, Tool.FRAME, Tool.CUTOUT, Tool.SOUND_FX)
+private val CLIP_TOOLS = setOf(Tool.FILTER, Tool.ADJUST, Tool.MOTION, Tool.TRANSITION, Tool.FRAME, Tool.CUTOUT, Tool.SOUND_FX)
 
 internal fun shortSideLabel(side: Int) = when (side) {
     1440 -> "2K"
@@ -251,12 +253,31 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
     val layer = vm.layer
     val sound = vm.sound
     val caption = vm.caption
+    val effect = vm.effect
     val soundFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::replaceSound) }
     Row(Modifier.fillMaxWidth().background(Panel).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp)) {
-        if (clip != null || layer != null || sound != null || caption != null) {
+        if (!vm.fxMenu && (clip != null || layer != null || sound != null || caption != null || effect != null)) {
             ToolButton(R.drawable.ic_back, label("Trở lại", "Back"), { vm.selectedId = null })
         }
         when {
+            vm.fxMenu -> {
+                fun group(family: Int) {
+                    vm.fxMenu = false
+                    vm.selectedId = null
+                    vm.fxFamily = family
+                    open(Tool.FX)
+                }
+                ToolButton(R.drawable.ic_back, label("Trở lại", "Back"), { vm.fxMenu = false })
+                ToolButton(R.drawable.ic_effect, label("Hiệu ứng video", "Video effects"), { group(0) })
+                ToolButton(R.drawable.ic_cutout, label("Hiệu ứng cơ thể", "Body effects"), { group(1) })
+                ToolButton(R.drawable.ic_filter, label("Phong cách", "Looks"), { group(2) })
+            }
+            effect != null -> {
+                ToolButton(R.drawable.ic_effect, label("Đổi hiệu ứng", "Change effect"), { vm.fxFamily = effect.fx.family; open(Tool.FX) })
+                ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
+                ToolButton(R.drawable.ic_duplicate, label("Nhân bản", "Copy"), vm::duplicateSelected)
+                ToolButton(R.drawable.ic_delete, label("Xoá", "Delete"), vm::removeSelected)
+            }
             clip != null -> {
                 ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
                 ToolButton(R.drawable.ic_cutout, label("Xoá nền", "Remove BG"), { open(Tool.CUTOUT) }, active = clip.cutout != Cutout.NONE)
@@ -268,7 +289,7 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) })
                 ToolButton(R.drawable.ic_crop, label("Phóng, cắt", "Zoom, crop"), { open(Tool.FRAME) })
                 ToolButton(R.drawable.ic_silence, label("Cắt lặng", "Cut silence"), { vm.cutSilence(all = false) }, enabled = clip.hasAudio && !clip.image)
-                ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { open(Tool.FX) })
+                ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { vm.fxMenu = true })
                 ToolButton(R.drawable.ic_motion, label("Hiệu ứng động", "Animation"), { open(Tool.MOTION) }, active = clip.animIn != ClipAnim.NONE || clip.animOut != ClipAnim.NONE || clip.motion != Motion.NONE)
                 ToolButton(R.drawable.ic_transition, label("Chuyển cảnh", "Transition"), { open(Tool.TRANSITION) })
                 ToolButton(R.drawable.ic_cut_left, label("Cắt trái", "Cut left"), { vm.edit { it.cutSide(vm.positionMs, keepRight = true) } })
@@ -333,7 +354,7 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_caption, label("Phụ đề", "Captions"), { open(Tool.CAPTIONS) }, enabled = any)
                 ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) }, enabled = any)
                 ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) }, enabled = any)
-                ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { open(Tool.FX) }, enabled = any)
+                ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { vm.fxMenu = true }, enabled = any)
                 ToolButton(R.drawable.ic_ratio, label("Khung hình", "Ratio"), { open(Tool.RATIO) })
                 ToolButton(R.drawable.ic_image, label("Nền", "Background"), { open(Tool.RATIO) })
                 ToolButton(R.drawable.ic_cutout, label("Xoá nền", "Remove BG"), { vm.selectedId = vm.current?.id; open(Tool.CUTOUT) }, enabled = any)

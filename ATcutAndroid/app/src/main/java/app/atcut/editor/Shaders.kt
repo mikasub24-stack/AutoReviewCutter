@@ -332,6 +332,35 @@ class FxEffect(private val clip: () -> Clip, private val startUs: Long) : GlEffe
     }
 }
 
+/** The [slot]th of the picture effects running at this moment of the video, over the whole frame. */
+@OptIn(UnstableApi::class)
+class TrackFxEffect(private val items: () -> List<FxItem>, private val startUs: Long, private val slot: Int) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, FX_FRAGMENT) {
+        private var width = 1
+        private var height = 1
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            width = inputWidth
+            height = inputHeight
+            return Size(inputWidth, inputHeight)
+        }
+
+        override fun bind(presentationTimeUs: Long) {
+            val ms = (startUs + localTime(presentationTimeUs, startUs).coerceAtLeast(0)) / 1000
+            val item = items().running(ms, onBody = false).getOrNull(slot)
+            program.setIntUniform("uFx", item?.fx?.ordinal ?: 0)
+            program.setIntUniform("uTrans", 0)
+            program.setFloatUniform("uStrength", item?.strength ?: 0f)
+            program.setFloatUniform("uTime", if (item == null) 0f else (ms - item.startMs) / 1000f * item.speed)
+            program.setFloatUniform("uProgress", 1f)
+            program.setFloatUniform("uSharpen", 0f)
+            program.setFloatUniform("uVignette", 0f)
+            program.setFloatUniform("uGrain", 0f)
+            program.setFloatsUniform("uSize", floatArrayOf(width.toFloat(), height.toFloat()))
+        }
+    }
+}
+
 /**
  * Puts the picture into the output frame: fitted (or filling it), then zoomed and moved by hand, over black,
  * white or a blurred copy. The pan of a clip is a fraction of the frame, right and down positive.

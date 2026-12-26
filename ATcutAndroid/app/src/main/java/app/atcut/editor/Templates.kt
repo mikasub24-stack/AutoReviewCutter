@@ -50,7 +50,11 @@ fun fillTemplate(recipe: Project, media: List<Clip>, name: String): Project {
         }
     }
     val sounds = recipe.sounds.filter { it.startMs < total }.map { it.copy(id = nextId()) }
-    return recipe.copy(clips = clips, layers = layers, sounds = sounds, id = "p" + nextId(), name = name)
+    val effects = recipe.effects.filter { it.startMs < total - 200 }.map {
+        val whole = it.startMs == 0L && it.durationMs >= was - 100
+        it.copy(durationMs = if (whole) total else min(it.durationMs, total - it.startMs), id = nextId())
+    }
+    return recipe.copy(clips = clips, layers = layers, sounds = sounds, effects = effects, id = "p" + nextId(), name = name).liftEffects()
 }
 
 /** [project] with everything personal taken out, to be used again with other photos and videos. */

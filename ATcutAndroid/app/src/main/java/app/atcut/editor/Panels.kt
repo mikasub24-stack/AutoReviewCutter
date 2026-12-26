@@ -347,19 +347,26 @@ private fun Watch(vm: EditorViewModel, clip: Clip, before: Long, length: Long) {
 
 private val times = { v: Float -> "%.1fx".format(java.util.Locale.ROOT, v) }
 
+/** The effects track: what is picked goes on the timeline at the playhead; a picked effect is changed in place. */
 @Composable
 private fun FxPanel(vm: EditorViewModel, actions: PanelActions) {
-    val clip = vm.current ?: return NeedClip(name("Hiệu ứng", "Effects"), actions)
-    PanelHeader(name("Hiệu ứng", "Effects"), actions.close) {
-        if (clip.fx != Fx.NONE) Watch(vm, clip, 0, minOf(3000L, clip.durationMs))
-        ApplyAll { vm.setClip(all = true) { it.copy(fx = clip.fx, fxStrength = clip.fxStrength, fxSpeed = clip.fxSpeed) } }
+    if (vm.project.clips.isEmpty()) return NeedClip(name("Hiệu ứng", "Effects"), actions)
+    val item = vm.effect
+    var family by remember(item?.id) { mutableIntStateOf(item?.fx?.family ?: vm.fxFamily) }
+    val families = listOf(name("Hiệu ứng video", "Video effects"), name("Hiệu ứng cơ thể", "Body effects"), name("Phong cách", "Looks"))
+    PanelHeader(families[family], actions.close) {
+        if (item != null) TextAction(name("▶ Xem thử", "▶ Watch"), { vm.watchEffect() })
     }
-    LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.height(if (clip.fx == Fx.NONE) 180.dp else 96.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(Fx.entries) { f -> Chip(name(f.vi, f.en), clip.fx == f) { vm.setClip { it.copy(fx = f) } } }
+    ChipRow { families.forEachIndexed { i, t -> Chip(t, family == i) { family = i } } }
+    LazyVerticalGrid(
+        GridCells.Adaptive(96.dp), Modifier.height(if (item == null) 190.dp else 100.dp).padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(Fx.entries.filter { it != Fx.NONE && it.family == family }) { f -> Chip(name(f.vi, f.en), item?.fx == f) { vm.applyEffect(f) } }
     }
-    if (clip.fx != Fx.NONE) {
-        SliderRow(name("Cường độ", "Strength"), clip.fxStrength, 0.1f..1f, onChange = { v -> vm.liveClip { it.copy(fxStrength = v) } }, onDone = vm::commit)
-        SliderRow(name("Tốc độ", "Speed"), clip.fxSpeed, 0.2f..3f, onChange = { v -> vm.liveClip { it.copy(fxSpeed = v) } }, onDone = vm::commit, format = times)
+    if (item != null) {
+        SliderRow(name("Cường độ", "Strength"), item.strength, 0.1f..1f, onChange = { v -> vm.liveEffect { it.copy(strength = v) } }, onDone = vm::commit)
+        SliderRow(name("Tốc độ", "Speed"), item.speed, 0.2f..3f, onChange = { v -> vm.liveEffect { it.copy(speed = v) } }, onDone = vm::commit, format = times)
     }
 }
 

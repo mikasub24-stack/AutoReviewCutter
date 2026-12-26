@@ -27,17 +27,39 @@ enum class Filter(val vi: String, val en: String) {
 }
 
 /** The order matters: the number of each entry is what the shader reads. */
-enum class Fx(val vi: String, val en: String) {
-    NONE("Không", "None"), BLUR("Làm mờ", "Blur"), GLOW("Toả sáng", "Glow"), GLITCH("Nhiễu sóng", "Glitch"),
-    RGB("Lệch màu", "RGB split"), VHS("Băng VHS", "VHS"), FILM("Phim cũ", "Old film"), SOUL("Hồn lìa xác", "Soul"),
+/** [family]: 0 on the picture, 1 on the person in it, 2 a look. The order is the number the shaders know each one by. */
+enum class Fx(val vi: String, val en: String, val family: Int = 0) {
+    NONE("Không", "None"), BLUR("Làm mờ", "Blur"), GLOW("Toả sáng", "Glow"), GLITCH("Nhiễu sóng", "Glitch", 2),
+    RGB("Lệch màu", "RGB split"), VHS("Băng VHS", "VHS", 2), FILM("Phim cũ", "Old film", 2), SOUL("Hồn lìa xác", "Soul"),
     ZOOM_BLUR("Mờ phóng", "Zoom blur"), MIRROR("Gương", "Mirror"), KALEIDO("Vạn hoa", "Kaleidoscope"),
     SPLIT2("Chia 2", "Split 2"), SPLIT3("Chia 3", "Split 3"), SPLIT4("Chia 4", "Split 4"), SPLIT9("Chia 9", "Split 9"),
-    PIXEL("Ô vuông", "Pixelate"), FISHEYE("Mắt cá", "Fisheye"), WAVE("Gợn sóng", "Wave"), SKETCH("Phác thảo", "Sketch"),
-    CARTOON("Hoạt hình", "Cartoon"), NEGATIVE("Âm bản", "Negative"), DUOTONE("Hai màu", "Duotone"), STROBE("Nháy sáng", "Strobe"),
+    PIXEL("Ô vuông", "Pixelate", 2), FISHEYE("Mắt cá", "Fisheye"), WAVE("Gợn sóng", "Wave"), SKETCH("Phác thảo", "Sketch", 2),
+    CARTOON("Hoạt hình", "Cartoon", 2), NEGATIVE("Âm bản", "Negative", 2), DUOTONE("Hai màu", "Duotone", 2), STROBE("Nháy sáng", "Strobe"),
     LEAK("Lọt sáng", "Light leak"), BOKEH("Đốm sáng", "Bokeh"), SNOW("Tuyết rơi", "Snow"), RAIN("Mưa", "Rain"),
     SPARKLE("Lấp lánh", "Sparkle"), HEARTS("Tim bay", "Hearts"), BARS("Khung điện ảnh", "Cinema bars"),
     FRAME("Viền trắng", "White frame"), SPOTLIGHT("Đèn rọi", "Spotlight"), SHAKE_RGB("Rung màu", "Color shake"),
+    // These find the person in the picture first.
+    OUTLINE("Viền trắng người", "Body outline", 1), NEON("Viền neon", "Neon outline", 1), AURA("Hào quang", "Aura", 1),
+    ECHOES("Phân thân", "Clones", 1), TRAIL("Bóng ma", "Ghost trail", 1), COLOR_POP("Giữ màu người", "Colour pop", 1),
+    DIM_BACK("Tối nền", "Dim background", 1), BLUR_BACK("Mờ nền", "Blur background", 1),
+    ;
+
+    val onBody: Boolean get() = family == 1
 }
+
+/** An effect on its own track: it works on whatever is on screen from [startMs] for [durationMs]. */
+data class FxItem(val fx: Fx, val startMs: Long, val durationMs: Long, val strength: Float = 0.7f, val speed: Float = 1f, val id: Long = nextId()) {
+    val endMs: Long get() = startMs + durationMs
+}
+
+/** The effects running at [ms], of the picture or of the person in it; the one added last is on top. */
+fun List<FxItem>.running(ms: Long, onBody: Boolean): List<FxItem> = filter { it.fx.onBody == onBody && ms >= it.startMs && ms < it.endMs }
+
+/** How many picture effects ever run at the same time, at most three. */
+fun List<FxItem>.depth(): Int = maxOfOrNull { at -> running(at.startMs, onBody = false).size }?.coerceAtMost(3) ?: 0
+
+/** How long a new effect lasts. */
+const val FX_MS = 3000L
 
 enum class Motion(val vi: String, val en: String) {
     NONE("Không", "None"), ZOOM_IN("Phóng to dần", "Zoom in"), ZOOM_OUT("Thu nhỏ dần", "Zoom out"),
@@ -369,6 +391,7 @@ data class Project(
     val cover: String = "",
     /** Width over height of the first video when [ratio] is ORIGINAL. */
     val originalShape: Float = 0f,
+    val effects: List<FxItem> = emptyList(),
 ) {
     /** Width over height of the frame. */
     val shape: Float get() = if (ratio != Ratio.ORIGINAL) ratio.w.toFloat() / ratio.h else if (originalShape > 0f) originalShape.coerceIn(0.2f, 5f) else 9f / 16f
@@ -390,6 +413,27 @@ data class Project(
     fun clip(id: Long?): Clip? = clips.firstOrNull { it.id == id }
     fun layer(id: Long?): Layer? = layers.firstOrNull { it.id == id }
     fun sound(id: Long?): Sound? = sounds.firstOrNull { it.id == id }
+    fun effect(id: Long?): FxItem? = effects.firstOrNull { it.id == id }
+    fun updateEffect(id: Long, change: (FxItem) -> FxItem): Project = copy(effects = effects.map { if (it.id == id) change(it) else it })
+
+    /** A new effect from [ms], cut short where the video ends. Null when there is no video to put it on. */
+    fun newEffect(fx: Fx, ms: Long): FxItem? {
+        if (clips.isEmpty()) return null
+        val start = ms.coerceIn(0, (durationMs - MIN_ITEM_MS).coerceAtLeast(0))
+        return FxItem(fx, start, minOf(FX_MS, durationMs - start).coerceAtLeast(MIN_ITEM_MS))
+    }
+
+    /** Effects that were set on a clip itself (older projects, templates) move to the effects track, where they can be edited. */
+    fun liftEffects(): Project {
+        if (clips.none { it.fx != Fx.NONE }) return this
+        var at = 0L
+        val lifted = mutableListOf<FxItem>()
+        for (c in clips) {
+            if (c.fx != Fx.NONE) lifted += FxItem(c.fx, at, c.durationMs, c.fxStrength, c.fxSpeed)
+            at += c.durationMs
+        }
+        return copy(clips = clips.map { if (it.fx == Fx.NONE) it else it.copy(fx = Fx.NONE) }, effects = effects + lifted)
+    }
 
     fun update(id: Long, change: (Clip) -> Clip): Project = copy(clips = clips.map { if (it.id == id) change(it) else it })
     fun updateAll(change: (Clip) -> Clip): Project = copy(clips = clips.map(change))
@@ -477,6 +521,7 @@ data class Project(
         clips = clips.filterNot { it.id == id },
         layers = layers.filterNot { it.id == id },
         sounds = sounds.filterNot { it.id == id },
+        effects = effects.filterNot { it.id == id },
     ).removeCaption(id)
 
     fun duplicate(id: Long): Project {
@@ -484,6 +529,7 @@ data class Project(
         if (i >= 0) return copy(clips = clips.take(i + 1) + clips[i].copy(id = nextId(), captions = clips[i].captions.map { it.copy(id = nextId()) }) + clips.drop(i + 1))
         layer(id)?.let { return copy(layers = layers + it.copy(id = nextId(), startMs = it.startMs + 200, y = (it.y + 0.06f).coerceAtMost(0.95f))) }
         sound(id)?.let { return copy(sounds = sounds + it.copy(id = nextId(), startMs = if (it.loop) 0 else it.endMs, loop = false, untilMs = 0)) }
+        effect(id)?.let { return copy(effects = effects + it.copy(id = nextId(), startMs = it.endMs.coerceAtMost((durationMs - MIN_ITEM_MS).coerceAtLeast(0)))) }
         timedCaption(id)?.let { line ->
             val copyId = nextId()
             val both = copy(clips = clips.map { c ->
@@ -605,6 +651,7 @@ fun Project.span(id: Long): Span? {
     if (i >= 0) return Span(startOf(i), startOf(i) + clips[i].durationMs)
     layer(id)?.let { return Span(it.startMs, it.endMs) }
     sound(id)?.let { return Span(it.startMs, maxOf(it.endOn(durationMs), it.startMs + 1)) }
+    effect(id)?.let { return Span(it.startMs, it.endMs) }
     return timedCaption(id)?.let { Span(it.startMs, it.endMs) }
 }
 
@@ -672,6 +719,18 @@ fun Project.dragged(id: Long, edge: Int, delta: Long): Project {
             }
         }
     }
+    effect(id)?.let { e ->
+        return updateEffect(id) {
+            when {
+                edge < 0 -> {
+                    val shift = delta.coerceIn(-e.startMs, maxOf(-e.startMs, e.durationMs - MIN_ITEM_MS))
+                    e.copy(startMs = e.startMs + shift, durationMs = e.durationMs - shift)
+                }
+                edge > 0 -> e.copy(durationMs = (e.durationMs + delta).coerceAtLeast(MIN_ITEM_MS))
+                else -> e.copy(startMs = (e.startMs + delta).coerceIn(0, maxOf(0, total - MIN_ITEM_MS)))
+            }
+        }
+    }
     val line = timedCaption(id) ?: return this
     return when {
         delta == 0L -> this
@@ -709,6 +768,7 @@ fun Project.snapPoints(except: Long): List<Long> {
     clips.forEach { if (it.id != except) { out += at; out += at + it.durationMs }; at += it.durationMs }
     layers.filter { it.id != except }.forEach { out += it.startMs; out += it.endMs }
     sounds.filter { it.id != except }.forEach { out += it.startMs; out += it.endOn(durationMs) }
+    effects.filter { it.id != except }.forEach { out += it.startMs; out += it.endMs }
     timedCaptions().filter { it.id != except }.forEach { out += it.startMs; out += it.endMs }
     return out
 }
@@ -728,6 +788,12 @@ fun stick(delta: Long, edges: List<Long>, points: List<Long>, reach: Long): Long
 /** Cuts a title, sticker, sound or caption in two at [ms]. Unchanged when [ms] is not well inside it. */
 fun Project.splitItem(id: Long, ms: Long): Project {
     fun inside(from: Long, to: Long) = ms - from >= MIN_CLIP_MS && to - ms >= MIN_CLIP_MS
+    effect(id)?.let { e ->
+        if (!inside(e.startMs, e.endMs)) return this
+        val left = e.copy(durationMs = ms - e.startMs)
+        val right = e.copy(id = nextId(), startMs = ms, durationMs = e.endMs - ms)
+        return copy(effects = effects.flatMap { if (it.id == id) listOf(left, right) else listOf(it) })
+    }
     layer(id)?.let { l ->
         if (!inside(l.startMs, l.endMs)) return this
         val cut = ms - l.startMs

@@ -215,6 +215,252 @@ fun findScreenColor(context: Context, clip: Clip, atMs: Long): Int? {
 
 private fun rgb(color: Int) = floatArrayOf((color shr 16 and 255) / 255f, (color shr 8 and 255) / 255f, (color and 255) / 255f)
 
+/** A small copy of each frame and, for it, how much of a person every point is. Lives on the GL thread. */
+@OptIn(UnstableApi::class)
+private class PersonLook {
+    private val copy = quad(FLIPPED_VERTEX, COPY_FRAGMENT)
+    private val segmenter = lazy { finder(stream = true) }
+    var width = 32
+        private set
+    var height = 32
+        private set
+    var small = 0
+        private set
+    var mask = 0
+        private set
+    private var fbo = 0
+    private var picture: Bitmap? = null
+    private var pixels: ByteBuffer? = null
+
+    fun configure(inputWidth: Int, inputHeight: Int) {
+        forget()
+        val size = lookSize(inputWidth, inputHeight)
+        width = size.first
+        height = size.second
+        small = GlUtil.createTexture(width, height, false)
+        fbo = GlUtil.createFboForTexture(small)
+        mask = GlUtil.createTexture(width, height, false)
+        picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        pixels = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder())
+    }
+
+    /** Makes the small copy of the frame and, with [person], puts what was found into the mask texture. */
+    fun update(inputTexId: Int, outputWidth: Int, outputHeight: Int, person: Boolean) {
+        val output = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, output, 0)
+
+        GlUtil.focusFramebufferUsingCurrentContext(fbo, width, height)
+        copy.use()
+        copy.setSamplerTexIdUniform("uTex", inputTexId, 0)
+        copy.bindAttributesAndUniforms()
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        val small = picture
+        val data = pixels
+        if (!person || small == null || data == null) {
+            GlUtil.focusFramebufferUsingCurrentContext(output[0], outputWidth, outputHeight)
+            return
+        }
+        data.rewind()
+        GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, data)
+        GlUtil.checkGlError()
+        data.rewind()
+        small.copyPixelsFromBuffer(data)
+
+        val found = segmenter.value.look(small)
+        data.rewind()
+        for (value in found) data.put(value).put(value).put(value).put(-1)
+        data.rewind()
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mask)
+        GLES20.glTexSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, data)
+        GlUtil.focusFramebufferUsingCurrentContext(output[0], outputWidth, outputHeight)
+    }
+
+    private fun forget() {
+        if (fbo != 0) GlUtil.deleteFbo(fbo)
+        for (id in intArrayOf(small, mask)) if (id != 0) GlUtil.deleteTexture(id)
+        fbo = 0
+        small = 0
+        mask = 0
+    }
+
+    fun release() {
+        forget()
+        copy.delete()
+        if (segmenter.isInitialized()) segmenter.value.close()
+    }
+}
+
+@OptIn(UnstableApi::class)
+private fun quad(vertex: String, fragment: String): GlProgram = try {
+    GlProgram(vertex, fragment).apply {
+        setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
+    }
+} catch (e: GlUtil.GlException) {
+    throw VideoFrameProcessingException(e)
+}
+
+/** The effects of the effects track that follow the person in the picture. */
+@OptIn(UnstableApi::class)
+class BodyEffect(private val items: () -> List<FxItem>, private val startUs: Long) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = BodyProgram(useHdr, items, startUs)
+}
+
+@OptIn(UnstableApi::class)
+private class BodyProgram(useHdr: Boolean, private val items: () -> List<FxItem>, private val startUs: Long) : BaseGlShaderProgram(useHdr, 1) {
+    private val program = quad(VERTEX, BODY_FRAGMENT)
+    private val person = PersonLook()
+    private var width = 1
+    private var height = 1
+
+    override fun configure(inputWidth: Int, inputHeight: Int): Size {
+        width = inputWidth
+        height = inputHeight
+        try {
+            person.configure(width, height)
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
+        return Size(width, height)
+    }
+
+    override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+        try {
+            val ms = (startUs + localTime(presentationTimeUs, startUs).coerceAtLeast(0)) / 1000
+            val item = items().running(ms, onBody = true).lastOrNull()
+            // Looking for the person is the costly part, so it is only done while an effect needs it.
+            if (item != null) person.update(inputTexId, width, height, person = true)
+            program.use()
+            program.setSamplerTexIdUniform("uTex", inputTexId, 0)
+            program.setSamplerTexIdUniform("uMask", person.mask, 1)
+            program.setSamplerTexIdUniform("uSmall", person.small, 2)
+            program.setIntUniform("uKind", if (item == null) 0 else item.fx.ordinal - Fx.OUTLINE.ordinal + 1)
+            program.setFloatUniform("uStrength", item?.strength ?: 0f)
+            program.setFloatUniform("uTime", if (item == null) 0f else (ms - item.startMs) / 1000f * item.speed)
+            program.setFloatUniform("uAspect", width.toFloat() / height)
+            program.setFloatsUniform("uStep", floatArrayOf(1f / person.width, 1f / person.height))
+            program.bindAttributesAndUniforms()
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+            GlUtil.checkGlError()
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e, presentationTimeUs)
+        } catch (e: Exception) {
+            throw VideoFrameProcessingException(e, presentationTimeUs)
+        }
+    }
+
+    override fun release() {
+        super.release()
+        try {
+            person.release()
+            program.delete()
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
+    }
+}
+
+private const val BODY_FRAGMENT = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTex;
+uniform sampler2D uMask;
+uniform sampler2D uSmall;
+uniform int uKind;
+uniform float uStrength;
+uniform float uTime;
+uniform float uAspect;
+uniform vec2 uStep;
+varying vec2 vUv;
+
+vec3 tex(vec2 uv) { return texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb; }
+
+// The mask and the small copy keep the top row first. Nothing is found outside the picture.
+float person(vec2 uv) {
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+  return clamp((texture2D(uMask, vec2(uv.x, 1.0 - uv.y)).r - 0.3) / 0.4, 0.0, 1.0);
+}
+
+// How much of a person there is within [r] of the frame's width around a point.
+float near(vec2 uv, float r) {
+  float most = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float a = float(i) * 0.3926991;
+    vec2 d = vec2(cos(a), sin(a) * uAspect) * r;
+    most = max(most, max(person(uv + d), person(uv + d * 0.55)));
+  }
+  return most;
+}
+
+float around(vec2 uv, float r) {
+  float sum = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float a = float(i) * 0.3926991;
+    vec2 d = vec2(cos(a), sin(a) * uAspect) * r;
+    sum += person(uv + d) + person(uv + d * 0.6) + person(uv + d * 0.3);
+  }
+  return sum / 48.0;
+}
+
+void main() {
+  vec3 c = tex(vUv);
+  if (uKind == 0) { gl_FragColor = vec4(c, 1.0); return; }
+  float s = uStrength;
+  float keep = person(vUv);
+  if (uKind == 1) {
+    float ring = clamp(near(vUv, 0.006 + 0.022 * s) - keep, 0.0, 1.0);
+    c = mix(c, vec3(1.0), ring);
+  } else if (uKind == 2) {
+    vec3 hue = 0.5 + 0.5 * cos(6.2831853 * (uTime * 0.6 + vUv.y + vec3(0.0, 0.33, 0.67)));
+    float line = clamp(near(vUv, 0.008 + 0.01 * s) - keep, 0.0, 1.0);
+    float glow = clamp(around(vUv, 0.03 + 0.05 * s) * 2.0 - keep * 2.0, 0.0, 1.0);
+    c = mix(c, hue, line);
+    c += hue * glow * s;
+  } else if (uKind == 3) {
+    float glow = clamp(around(vUv, 0.05 + 0.1 * s) * 2.2, 0.0, 1.0) * (1.0 - keep);
+    float pulse = 0.8 + 0.2 * sin(uTime * 4.0);
+    c += vec3(1.0, 0.72, 0.25) * glow * s * 1.3 * pulse;
+  } else if (uKind == 4) {
+    // A copy to each side; the person stays in front of them.
+    float away = 0.18 + 0.2 * s;
+    float left = person(vUv + vec2(away, 0.0));
+    float right = person(vUv - vec2(away, 0.0));
+    c = mix(c, tex(vUv + vec2(away, 0.0)), left * (1.0 - keep));
+    c = mix(c, tex(vUv - vec2(away, 0.0)), right * (1.0 - keep));
+  } else if (uKind == 5) {
+    float way = sin(uTime * 2.2);
+    for (int k = 3; k >= 1; k--) {
+      vec2 off = vec2(float(k) * 0.06 * s * way, 0.0);
+      float m = person(vUv + off);
+      vec3 ghost = mix(tex(vUv + off), vec3(0.5, 0.7, 1.0), 0.35);
+      c = mix(c, ghost, m * (0.62 - 0.14 * float(k)) * (1.0 - keep));
+    }
+  } else if (uKind == 6) {
+    float grey = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(c, vec3(grey), s * (1.0 - keep));
+  } else if (uKind == 7) {
+    c *= 1.0 - 0.8 * s * (1.0 - keep);
+  } else if (uKind == 8) {
+    // Mostly the points that are not the person, so no halo of them is left in the blur.
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    float reach = 1.0 + 3.0 * s;
+    for (int i = -2; i <= 2; i++) {
+      for (int j = -2; j <= 2; j++) {
+        vec2 uv = clamp(vUv + vec2(float(i), float(j)) * uStep * reach, 0.0, 1.0);
+        float weight = 1.0 - person(uv) * 0.96;
+        sum += texture2D(uSmall, vec2(uv.x, 1.0 - uv.y)).rgb * weight;
+        total += weight;
+      }
+    }
+    c = mix(sum / total, c, keep);
+  }
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}
+"""
+
 /** Cuts the subject out of one clip's picture. */
 @OptIn(UnstableApi::class)
 class CutoutEffect(private val clip: Clip) : GlEffect {

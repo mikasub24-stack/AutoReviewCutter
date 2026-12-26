@@ -376,7 +376,7 @@ fun Timeline(
     val haptics = LocalHapticFeedback.current
     var zoom by remember { mutableFloatStateOf(1f) }
     val total = project.durationMs
-    val extent = maxOf(total, project.layers.maxOfOrNull { it.endMs } ?: 0L, project.sounds.maxOfOrNull { it.endOn(total) } ?: 0L)
+    val extent = maxOf(total, project.layers.maxOfOrNull { it.endMs } ?: 0L, project.sounds.maxOfOrNull { it.endOn(total) } ?: 0L, project.effects.maxOfOrNull { it.endMs } ?: 0L)
     val scroll = rememberScrollState()
     val hand = remember(vm) { Hand(vm, scroll) }
     val drag = hand.drag
@@ -465,6 +465,7 @@ fun Timeline(
             val length = source.durationMs
             laneNumbers(lanes(source.sounds, { it.startMs }, { it.endOn(length) }).map { lane -> lane.map { it.id } })
         }
+        val effectLane = remember(source.effects) { laneNumbers(lanes(source.effects, { it.startMs }, { it.endMs }).map { lane -> lane.map { it.id } }) }
         val selected = vm.selectedId
 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -590,6 +591,19 @@ fun Timeline(
                                         tag = "layer$index", onTap = { onTap(layer.id) }, y = (LANE + 4.dp) * (layerLane[layer.id] ?: 0), upAndDown = true,
                                     ) {
                                         BarFace(name, color, picked, layer.durationMs, marks = if (picked) layer.keys.map { it.t * scale } else emptyList())
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    for (lane in 0..(effectLane.values.maxOrNull() ?: -1)) {
+                        Box(Modifier.padding(bottom = 4.dp).fillMaxWidth().height(LANE)) {
+                            project.effects.forEachIndexed { index, effect ->
+                                if (effectLane[effect.id] == lane) key(effect.id) {
+                                    val picked = selected == effect.id
+                                    Item(hand, effect.id, half + width(effect.startMs), width(effect.durationMs).coerceAtLeast(6.dp), LANE, picked, movesAtOnce = true, grips = true, tag = "effect$index", onTap = { onTap(effect.id) }) {
+                                        BarFace("✦ " + tr(effect.fx.vi, effect.fx.en), Color(0xFF6B4FC8), picked, effect.durationMs)
                                     }
                                 }
                             }
