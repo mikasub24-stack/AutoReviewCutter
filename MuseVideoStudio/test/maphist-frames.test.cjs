@@ -10,8 +10,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let seed = Number(process.env.MUSE_TEST_SEED) || 7; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 
 // Bộ giả: mỗi BrowserWindow giả chạy đúng danh sách khung của MapRender.framesOf, mỗi khung vẽ mất thời gian ngẫu nhiên rồi gửi qua ipc giả.
-function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1, hangAt = -1, goneAt = -1, encodeAt = -1, persistentEncode = false } = {}) {
-  let hung = false, gone = false, failedEncode = false;
+function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1, hangAt = -1, goneAt = -1, encodeAt = -1, persistentEncode = false, glLostAt = -1 } = {}) {
+  let hung = false, gone = false, failedEncode = false, glLost = false;
   const handlers = new Map(), windows = [];
   class BrowserWindow {
     constructor(options) {
@@ -35,6 +35,7 @@ function fakeElectron({ frames = 400, drawMs = () => rnd() * 4, crashAt = -1, ha
         if (list[k] === goneAt && !gone) { gone = true; this.listeners['render-process-gone']({}, { reason: 'oom' }); await new Promise(() => {}); }
         if (list[k] === encodeAt && (!failedEncode || persistentEncode)) { failedEncode = true; throw Error('Uncaught Error: MAP_FRAME_ENCODE: Không mã hóa được khung hình số ' + (list[k]+1) + '.'); }
         if (list[k] === crashAt) throw Error('Cửa sổ vẽ bị sập');
+        if (list[k] === glLostAt && !glLost) { glLost = true; throw Error('Uncaught Error: TOON_GL_LOST: card đồ họa mất ngữ cảnh vẽ.'); }
         const r = await handlers.get('maphist:frame')({ sender: this.webContents }, list[k], Buffer.from([list[k] & 255, list[k] >> 8]));
         this.sent.push(list[k]);
         if (r.stop) return { frames: k, stopped: true };
@@ -168,6 +169,15 @@ test('bấm Dừng khi một cửa sổ đang treo (không bao giờ trả lời
   await assert.rejects(run({ frames: 900, workers: 3, signal: controller.signal, electron, watch: { stallMs: 60000, firstStallMs: 60000 } }), error => error.name === 'AbortError');
   assert.ok(Date.now() - t0 < 3000, 'dừng trong vài giây, không chờ bộ canh treo');
   assert.ok(electron.windows.every(w => w.destroyed));
+});
+
+test('Chiến tranh 2D: card đồ họa mất ngữ cảnh vẽ thì mở lại ít cửa sổ hơn và vẽ tiếp, đủ khung, đúng thứ tự', async () => {
+  const electron = fakeElectron({ frames: 400, drawMs: () => 1, glLostAt: 150 });
+  const { result, seen } = await run({ frames: 400, workers: 4, electron });
+  assert.equal(result.restarts, 1);
+  assert.equal(seen.length, 400);
+  assert.deepEqual(seen.map(x => x.index), [...Array(400).keys()]);
+  assert.deepEqual(seen.map(x => x.value), [...Array(400).keys()].map(i => i & 0xffff));
 });
 
 test('chỉ nhận khung từ cửa sổ của lần dựng đang chạy', async () => {

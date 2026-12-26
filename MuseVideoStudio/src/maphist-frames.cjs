@@ -147,6 +147,7 @@ function createWindowFrames({ BrowserWindow, ipcMain, quality = .92, workers = 0
           stopAll();
           if (signal?.aborted) throw aborted();
           if (sink.failure) throw sink.failure;
+          if (/TOON_GL_LOST/.test(String(error?.message || error || ''))) recoverable(error);   // Chiến tranh 2D: card đồ họa mất ngữ cảnh vẽ, mở lại ít cửa sổ hơn rồi vẽ tiếp
           const encoding = isEncodingFailure(error);
           if ((!error.recoverable && !encoding) || restarts >= maxRestarts) {
             if (encoding) throw Error(String(error.message || error).replace(/^.*?MAP_FRAME_ENCODE:\s*/i, '') + ' Tool đã thử mã hóa dự phòng. Thử lại với 1 cửa sổ vẽ; kịch bản vẫn được giữ.');

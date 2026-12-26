@@ -140,7 +140,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const draft = await readJson(draftFile(id));
       const history = historyOf(id);
       const automatic = Boolean(meta.autoTopic || !meta.topic);
-      if (automatic && !Plan.recipeOf(meta.storyRecipe) && !draft?.outline) {
+      if (automatic && meta.look !== 'toon' && !Plan.recipeOf(meta.storyRecipe) && !draft?.outline) {   // Chiến tranh 2D: không bốc «hướng tập» kiểu kịch của tab 3D
         meta.storyRecipe = Plan.selectRecipe({ category: meta.category, history, kind: meta.warSetup?.kind || meta.warKind, era: meta.warSetup?.era || meta.era }).id;
         meta.autoTopic = true;
         await save();
@@ -369,7 +369,7 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         runId = await freeStoryId(base, { output: getSettings().output, jobs: [], folderOf: lifeFolder, fallback: 'Truyen' });
         const group = Plan.categoryOf(config.category), history = historyOf(runId), war = config.category === 'war';
         const warSetup = war ? Plan.selectWarSetup({ era: config.era, kind: config.warKind, history }) : null;
-        const recipe = config.topic ? null : Plan.selectRecipe({ category: config.category, history, kind: warSetup?.kind, era: warSetup?.era });
+        const recipe = config.topic || data?.look === 'toon' ? null : Plan.selectRecipe({ category: config.category, history, kind: warSetup?.kind, era: warSetup?.era });
         all[runId] = { look: data?.look === 'toon' ? 'toon' : '', toonKind: data?.look === 'toon' ? config.toonKind || '' : '', name: config.topic || (group ? 'Muse tự chọn: ' + group.label : 'Muse tự chọn đề tài'), topic: config.topic, autoTopic: !config.topic, storyRecipe: recipe?.id || '', mode: config.mode, nativeStage: config.nativeStage, category: config.topic && !war ? '' : config.category, ...(war ? { era: warSetup.era, warKind: warSetup.kind, warSetup } : {}), minutes: config.minutes, narrator: config.narrator, language: 'en', voice, emotion: normExaggeration(data?.emotion), tempo: config.tempo, voiceVolume: config.voiceVolume, music: musicOf(config.music), musicVolume: config.musicVolume, workers: config.workers, quality: config.quality, subtitle: config.subtitle, style: config.style, status: 'writing', createdAt: Date.now(), error: '' };
         for (const k of Object.keys(all).slice(0, Math.max(0, Object.keys(all).length - 40))) delete all[k];
       }

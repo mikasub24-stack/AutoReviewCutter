@@ -18,6 +18,7 @@ const { resumeKey, openResume, concatList, segmentArgs, openSegment } = require(
 const Subtitle = require('./life-subtitle.js');
 const AutoEdit = require('./life-autoedit.cjs');
 const { checkTools } = require('./merge.cjs');
+const ToonBlack = require('./toon-black.cjs');
 // Màu phim tài liệu cho truyện chiến tranh: ngả ấm, bớt rực, đen hơi nhấc, hào quang nhẹ ở vùng sáng, tối góc, hạt phim mịn.
 const WAR_LOOK = "unsharp=5:5:0.85:5:5:0,eq=contrast=1.10:saturation=0.80:gamma=0.95,colorbalance=rs=.05:bs=-.05:rm=.05:bm=-.04:rh=.06:bh=-.06,curves=all='0/0.035 0.5/0.5 1/0.95',split[a][b];[b]gblur=sigma=7:steps=1,eq=brightness=-0.10:contrast=1.3[g];[a][g]blend=all_mode=screen:all_opacity=.30,vignette=angle=PI/4.5,noise=alls=6:allf=t+u";
 const NativePreflight = require('./life-native-preflight.cjs');
@@ -211,7 +212,15 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
   }
 
   // Dựng cả video. script: kịch bản thô hoặc đã chuẩn hóa. Trả về { output, seconds, scenes, issues, publish }.
-  async function make({ runId, dir, name, config: input = {}, script: rawScript, onDone = () => {} }) {
+  // Dựng cả video; Chiến tranh 2D có cảnh ra khung đen thì tự vẽ lại riêng các cảnh đó một lần với ít cửa sổ vẽ hơn (các cảnh khác giữ nguyên).
+  async function make(args) {
+    try { return await makeOnce(args); }
+    catch (error) {
+      if (!error || !error.blackRetry || args._blackRetried) throw error;
+      return makeOnce({ ...args, _blackRetried: true, config: { ...(args.config || {}), workers: error.workers } });
+    }
+  }
+  async function makeOnce({ runId, dir, name, config: input = {}, script: rawScript, onDone = () => {} }) {
     if (state.busy) throw Error('Đang dựng một video truyện. Chờ xong hoặc bấm Dừng.');
     await ensureAllowed();
     const settings = getSettings();
@@ -318,6 +327,21 @@ function createLifeService({ getSettings = () => ({}), voice = null, ensureAllow
       } finally { clearInterval(heartbeat); gpuMeter.stop(); if (seg) await seg.cancel().catch(() => {}); }
       if (signal.aborted) throw stopped();
       if (ti < todo.length || written < frames) throw Error(`Chỉ vẽ được ${written}/${frames} khung hình. Bấm Dựng video để vẽ nốt phần còn lại.`);
+      // Chiến tranh 2D: soát khung đen ở các cảnh vừa vẽ (card đồ họa mất ngữ cảnh vẽ thì hình ra đen, chỉ còn chữ). Cảnh nào đen thì bỏ đoạn đó và vẽ lại một lần với ít cửa sổ hơn.
+      if (look && todo.length) {
+        const bad = [];
+        for (const [k, r] of todo.entries()) {
+          if (signal.aborted) throw stopped();
+          say(`Đang soát khung đen ${k + 1}/${todo.length} cảnh vừa vẽ…`);
+          const b = await ToonBlack.blackSeconds(t.ffmpeg, resume.done.get(r.i), { signal });
+          if (b.total >= .4) bad.push(r.i);
+        }
+        if (signal.aborted) throw stopped();
+        if (bad.length) {
+          for (const i of bad) await resume.drop(i);
+          throw Object.assign(Error(`${bad.length} cảnh ra khung đen (card đồ họa không vẽ được hình). Đã bỏ các cảnh đó; bấm «Dựng video» để vẽ lại riêng các cảnh này, nên chọn ít «Số luồng vẽ» hơn.`), { blackRetry: true, blackScenes: bad, workers: Math.max(1, Math.floor((windows || config.workers || 2) / 2)) });
+        }
+      }
       // Ghép các đoạn cảnh thành một video, qua phóng + nội suy + màu phim + phụ đề (một lượt duy nhất cho cả phim)
       const stage = (message, extra = {}) => {
         const line = `[${new Date().toLocaleTimeString('vi-VN',{hour12:false})}] ${message}`;

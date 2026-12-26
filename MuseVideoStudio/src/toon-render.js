@@ -15,7 +15,14 @@ window.ToonRender = {
     return { frames: (tl.frames || []).length || Math.ceil(tl.total * tl.fps) };
   },
   // Khung 3D rồi lớp hình giải thích (nhãn, đếm người, bản đồ, thẻ, câu trích, cận vật) vẽ 2D lên trên.
-  draw(t) { composeFrame(st, tl, t, octx, tl.W, tl.H, canvas, drawExplain); },
+  // Mỗi khung bắt đầu từ nền đen sạch: nếu khung 3D không vẽ được thì lớp chữ không chồng lên các khung trước.
+  // Card đồ họa mất ngữ cảnh vẽ (thường do đầy bộ nhớ card) thì báo lỗi ngay thay vì gửi khung đen: bộ điều phối mở lại ít cửa sổ hơn và vẽ tiếp từ khung đang dở.
+  draw(t) {
+    if (st.lost && st.lost()) throw Error('TOON_GL_LOST: card đồ họa mất ngữ cảnh vẽ (thường do đầy bộ nhớ card khi mở nhiều cửa sổ vẽ).');
+    octx.setTransform(1, 0, 0, 1, 0, 0); octx.globalAlpha = 1; octx.filter = 'none'; octx.fillStyle = '#000'; octx.fillRect(0, 0, tl.W, tl.H);
+    composeFrame(st, tl, t, octx, tl.W, tl.H, canvas, drawExplain);
+    if (st.lost && st.lost()) throw Error('TOON_GL_LOST: card đồ họa mất ngữ cảnh vẽ (thường do đầy bộ nhớ card khi mở nhiều cửa sổ vẽ).');
+  },
   framesOf(N, worker = 0, workers = 1, chunk = 24, from = 0) {
     const list = [], c0 = Math.max(0, Math.floor(from / chunk));
     for (let c = worker + (c0 > worker ? Math.ceil((c0 - worker) / workers) * workers : 0); c * chunk < N; c += workers) for (let i = Math.max(c * chunk, from); i < Math.min(N, (c + 1) * chunk); i++) list.push(i);
