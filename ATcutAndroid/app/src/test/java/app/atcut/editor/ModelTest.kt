@@ -109,6 +109,50 @@ class ModelTest {
     }
 
     @Test
+    fun templatesTakeTheUsersPictures() {
+        val all = builtInTemplates { _, en -> en }
+        assertEquals(all.size, all.map { it.id }.distinct().size)
+        val video = Clip(uri = "v", sourceMs = 20_000)
+        val photo = Clip(uri = "p", sourceMs = IMAGE_MAX_MS, endMs = 3000, image = true, hasAudio = false)
+        for (t in all) {
+            val made = fillTemplate(t.recipe, listOf(video, photo), t.name)
+            // The same places and the same length as the template, with every place filled.
+            assertEquals(t.id, t.recipe.clips.size, made.clips.size)
+            assertEquals(t.id, t.recipe.durationMs, made.durationMs)
+            assertTrue(t.id, made.clips.all { it.uri == "v" || it.uri == "p" })
+            assertTrue(t.id, made.layers.all { it.startMs >= 0 && it.endMs <= made.durationMs })
+            assertTrue(t.id, made.sounds.all { it.startMs in 0 until made.durationMs })
+        }
+        // A video used again goes on from where it stopped.
+        val memories = all.first { it.id == "memories" }.recipe
+        val one = fillTemplate(memories, listOf(video), "x")
+        assertEquals(listOf(0L, 3000L, 6000L), one.clips.take(3).map { it.startMs })
+        // More files than places make more places, and what closed the template still closes the video.
+        val many = fillTemplate(memories, List(8) { photo }, "x")
+        assertEquals(8, many.clips.size)
+        assertEquals(many.durationMs, many.layers.last().endMs)
+        // A video shorter than its place is used whole.
+        assertEquals(1000L, fillTemplate(memories, listOf(Clip(uri = "s", sourceMs = 1000)), "x").clips[0].durationMs)
+    }
+
+    @Test
+    fun savingATemplateLeavesNothingPersonal() {
+        val project = Project(
+            clips = listOf(Clip(uri = "content://mine", sourceMs = 9000, startMs = 1000, endMs = 3000, filter = Filter.WARM, backUri = "file://me", captions = listOf(Cap(0, 500, "secret")))),
+            layers = listOf(Layer(LayerKind.TEXT, 0, 1000, "Title"), Layer(LayerKind.IMAGE, 0, 1000, uri = "file://private.png"), Layer(LayerKind.IMAGE, 0, 1000, uri = "asset:///stickers/a.webp")),
+            sounds = listOf(Sound("content://song", "song", 5000), Sound("asset:///sfx/pop.m4a", "pop", 300)),
+        )
+        val recipe = asTemplate(project, "mine")
+        assertEquals("", recipe.clips[0].uri)
+        assertEquals("", recipe.clips[0].backUri)
+        assertTrue(recipe.clips[0].captions.isEmpty())
+        assertEquals(2000L, recipe.durationMs)
+        assertEquals(Filter.WARM, recipe.clips[0].filter)
+        assertEquals(2, recipe.layers.size)
+        assertEquals(listOf("asset:///sfx/pop.m4a"), recipe.sounds.map { it.uri })
+    }
+
+    @Test
     fun translationAnswerIsRead() {
         assertEquals("xin chao ban", Translator.parse("""[[["xin chao ","hello ",null],["ban","friend",null]],null,"en"]"""))
     }

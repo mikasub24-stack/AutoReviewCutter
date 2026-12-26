@@ -49,6 +49,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         private set
     var projects by mutableStateOf<List<ProjectInfo>>(emptyList())
         private set
+    /** Templates the user saved from their own projects. */
+    var templates by mutableStateOf<List<Project>>(emptyList())
+        private set
     var selectedId by mutableStateOf<Long?>(null)
     var positionMs by mutableLongStateOf(0L)
         private set
@@ -105,7 +108,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     // ----- projects
 
     fun refresh() {
-        viewModelScope.launch { projects = withContext(Dispatchers.IO) { Store.list(context) } }
+        viewModelScope.launch {
+            projects = withContext(Dispatchers.IO) { Store.list(context) }
+            templates = withContext(Dispatchers.IO) { Store.templates(context) }
+        }
     }
 
     fun newProject() = show(Project(name = tr("Dự án", "Project") + " " + (projects.size + 1), ratio = Prefs.ratio, resolution = Prefs.resolution))
@@ -242,23 +248,66 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
     // ----- adding media
 
+    /** The picked files as whole clips; the ones that cannot be opened are left out. */
+    private suspend fun importClips(uris: List<Uri>): List<Clip> = withContext(Dispatchers.IO) {
+        uris.mapNotNull { uri ->
+            Media.keepAccess(context, uri)
+            if (Media.isImage(context, uri)) {
+                Media.importImage(context, uri)?.let { Clip(uri = it, sourceMs = IMAGE_MAX_MS, endMs = Prefs.photoSeconds * 1000L, image = true, hasAudio = false) }
+            } else {
+                Media.probe(context, uri)?.let { Clip(uri = uri.toString(), sourceMs = it.durationMs, hasAudio = it.hasAudio) }
+            }
+        }
+    }
+
     fun addMedia(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            val clips = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
-                    Media.keepAccess(context, uri)
-                    if (Media.isImage(context, uri)) {
-                        Media.importImage(context, uri)?.let { Clip(uri = it, sourceMs = IMAGE_MAX_MS, endMs = Prefs.photoSeconds * 1000L, image = true, hasAudio = false) }
-                    } else {
-                        Media.probe(context, uri)?.let { Clip(uri = uri.toString(), sourceMs = it.durationMs, hasAudio = it.hasAudio) }
-                    }
-                }
-            }
+            val clips = importClips(uris)
             if (clips.size < uris.size) message = tr("Không mở được một số tệp", "Some files could not be opened")
             if (clips.isNotEmpty()) edit { it.copy(clips = it.clips + clips) }
         }
     }
+
+    // ----- templates
+
+    /** A new project made of [recipe] filled with the picked photos and videos. */
+    fun useTemplate(recipe: Project, uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val media = importClips(uris)
+            if (media.isEmpty()) {
+                message = tr("Không mở được một số tệp", "Some files could not be opened")
+                return@launch
+            }
+            val made = fillTemplate(recipe, media, recipe.name + " " + (projects.size + 1)).copy(resolution = Prefs.resolution)
+            withContext(Dispatchers.IO) { Store.save(context, made) }
+            show(made)
+            if (media.size < uris.size) message = tr("Không mở được một số tệp", "Some files could not be opened")
+        }
+    }
+
+    private fun keepTemplate(source: Project) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { Store.saveTemplate(context, asTemplate(source, source.name)) }
+            refresh()
+            message = tr("Đã lưu vào tab Mẫu", "Saved to the Templates tab")
+        }
+    }
+
+    fun saveAsTemplate() {
+        commit()
+        if (project.clips.isNotEmpty()) keepTemplate(project)
+    }
+
+    fun saveAsTemplate(id: String) {
+        viewModelScope.launch {
+            val source = withContext(Dispatchers.IO) { Store.load(context, id) }
+            if (source == null || source.clips.isEmpty()) message = tr("Không mở được dự án", "Could not open the project") else keepTemplate(source)
+        }
+    }
+
+    fun deleteTemplate(id: String) = manage { Store.deleteTemplate(context, id) }
 
     /** Background music ([loop]) or a sound placed at the playhead. */
     fun addAudio(uri: Uri, loop: Boolean) {

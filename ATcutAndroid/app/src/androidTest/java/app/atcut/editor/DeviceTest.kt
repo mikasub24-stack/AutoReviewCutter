@@ -290,6 +290,25 @@ class ExportTest {
     }
 
     @Test
+    fun exportsBuiltInTemplates() = runBlocking<Unit> {
+        val media = listOf(video(asset("a.mp4")), image(3000))
+        for (t in builtInTemplates { _, en -> en }.filter { it.id in listOf("product", "travel", "before-after") }) {
+            val made = fillTemplate(t.recipe, media, t.name).copy(resolution = 360)
+            val out = export("template-${t.id}", made, 0)
+            val result = read(out)
+            assertTrue("${t.id}: ${result.durationMs} not ${made.durationMs}", abs(result.durationMs - made.durationMs) < 700)
+            assertTrue("${t.id} is black", result.brightness > 8)
+            out.delete()
+        }
+        // A saved template comes back from disk as it was.
+        val kept = asTemplate(fillTemplate(builtInTemplates { _, en -> en }.first().recipe, media, "mine"), "mine")
+        Store.saveTemplate(app, kept)
+        assertEquals(kept, Store.templates(app).first { it.id == kept.id })
+        Store.deleteTemplate(app, kept.id)
+        assertTrue(Store.templates(app).none { it.id == kept.id })
+    }
+
+    @Test
     fun exportsEveryTransitionAndRatio() = runBlocking<Unit> {
         val clips = Transition.entries.mapIndexed { i, t -> image(700).copy(transition = t, fx = Fx.entries[(i * 2 + 1) % Fx.entries.size], motion = Motion.entries[i % Motion.entries.size]) }
         val project = Project(clips = clips, resolution = 360, ratio = Ratio.SQUARE, canvas = Canvas.FILL)
@@ -322,6 +341,10 @@ class ScreenTest {
     fun editsAndPlaysOnScreen() {
         val vm = ViewModelProvider(rule.activity)[EditorViewModel::class.java]
         shot("1-home")
+        rule.onNodeWithText("Templates").performClick()
+        rule.onNodeWithText("Travel").assertExists()
+        shot("8-templates")
+        rule.onNodeWithText("Projects").performClick()
         val a = asset("a.mp4")
         val b = asset("b.mp4")
         rule.runOnUiThread {

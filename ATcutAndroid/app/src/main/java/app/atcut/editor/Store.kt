@@ -53,6 +53,22 @@ object Store {
         load(context, id)?.let { save(context, it.copy(id = "p" + nextId(), name = it.name + " (2)")) }
     }
 
+    // ----- templates the user saved
+
+    private fun templateFolder(context: Context) = File(context.filesDir, "templates").apply { mkdirs() }
+
+    fun saveTemplate(context: Context, recipe: Project) {
+        File(templateFolder(context), recipe.id + ".json").writeText(toJson(recipe).toString())
+    }
+
+    fun templates(context: Context): List<Project> = (templateFolder(context).listFiles() ?: emptyArray())
+        .sortedByDescending { it.lastModified() }
+        .mapNotNull { runCatching { fromJson(JSONObject(it.readText())) }.getOrNull() }
+
+    fun deleteTemplate(context: Context, id: String) {
+        if (id.isNotBlank()) File(templateFolder(context), "$id.json").delete()
+    }
+
     // ----- JSON
 
     private fun style(s: TextStyle) = JSONObject().put("font", s.font).put("color", s.color).put("stroke", s.stroke)

@@ -7,6 +7,7 @@ Trình dựng video cho điện thoại (Kotlin, Jetpack Compose, Media3). Khôn
 - Xoá nền: tách người (mô hình chạy trên máy) và phông xanh; thay bằng nền mờ, màu hoặc ảnh.
 - Chữ: 13 phông, nhãn dán, lớp ảnh, hoạt ảnh chữ.
 - Tiếng: nhạc nền, âm thanh, ghi âm, giọng đọc, mờ dần.
+- Mẫu: 8 mẫu có sẵn (chọn ảnh/video là ra), lưu dự án làm mẫu riêng.
 - Phụ đề tự động và giọng đọc đi qua máy chủ CapCut (API không chính thức: có thể ngừng chạy; chỉ gửi tiếng hoặc chữ, bấm là chạy).
 - Xuất 720p đến 4K vào Movies/ATCut; xuất .srt.
 

@@ -242,6 +242,7 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) }, enabled = any)
                 ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) }, enabled = any)
                 ToolButton(R.drawable.ic_ratio, label("Khung hình", "Ratio"), { open(Tool.RATIO) })
+                ToolButton(R.drawable.ic_template, label("Lưu mẫu", "Save template"), { vm.saveAsTemplate() }, enabled = any)
             }
         }
     }
