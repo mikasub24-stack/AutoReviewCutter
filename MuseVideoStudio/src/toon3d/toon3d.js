@@ -306,7 +306,21 @@ export function createStage(canvas, W, H, auto = null) {
   renderer.localClippingEnabled = true; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const cam = new THREE.PerspectiveCamera(38, W / H, .1, 600);
   let S = null, cur = -1; const ink = createInk(renderer, W, H); const sceneEvents = new Map();   // tiếng động của từng cảnh (giờ tuyệt đối) để trộn bản thu thật khi xuất
+  // Bỏ cảnh cũ khỏi card đồ họa trước khi dựng cảnh mới: hình khối, vật liệu, ảnh (mặt người, bầu trời, chữ) và bóng đổ của đèn. Không bỏ thì một truyện dài
+  // (vài chục cảnh, mỗi cửa sổ vẽ dựng lại từng cảnh) đầy dần bộ nhớ card, card mất ngữ cảnh vẽ và mọi khung sau đó ra đen. Vật dùng chung giữa các cảnh vẫn an toàn:
+  // three.js nạp lại lên card ở lần vẽ sau.
+  function freeScene(scene) {
+    const seen = new Set(), tex = v => { if (v && v.isTexture && !seen.has(v)) { seen.add(v); v.dispose(); } };
+    scene.traverse(o => {
+      if (o.geometry && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
+      for (const m of [].concat(o.material || [])) { if (!m || seen.has(m)) continue; seen.add(m); for (const k of Object.keys(m)) tex(m[k]); if (m.uniforms) for (const u of Object.values(m.uniforms)) tex(u && u.value); m.dispose(); }
+      if (o.isLight && o.shadow && o.shadow.map) { o.shadow.map.dispose(); o.shadow.map = null; }
+    });
+    tex(scene.background); tex(scene.environment);
+    renderer.renderLists.dispose();
+  }
   function build(sc) {
+    if (S && S.scene) freeScene(S.scene);
     const snowy = (sc.nativeStage?.terrain?.snow || 0) > .3 || /snow|blizzard|winter/.test(String(sc.war?.weather || '')), key = sc.sky || (snowy && !/evening|night/.test(sc.tod || '') ? 'winter' : /sunset|dusk|dawn|sunrise|golden/.test(sc.tod || '') ? 'sunset' : sc.tod), scene = new THREE.Scene(), sky = SKIES[key] || SKIES.day; scene.background = skyTexture(sky); scene.fog = new THREE.Fog(sky.fog, sc.fogNear ?? 40, sc.fogFar ?? 220);
     scene.add(new THREE.HemisphereLight('#ffffff', '#d8d2c8', sky.amb));
     const sun = new THREE.DirectionalLight(sky.sun, sky.key); sun.position.set(-30, 50, 25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const sc2 = sun.shadow.camera; sc2.left = sc2.bottom = -60; sc2.right = sc2.top = 60; sc2.near = 1; sc2.far = 200; sun.shadow.bias = -.0006; sun.shadow.radius = 4; scene.add(sun);
@@ -315,6 +329,8 @@ export function createStage(canvas, W, H, auto = null) {
     if (!S.indoor) { clouds(scene, { ...sky, name: key }, 7, (sc.nativeStage?.seed || 3)); farHills(scene, sky.hill || new THREE.Color(sky.fog).lerp(new THREE.Color(sky.top), snowy ? .35 : .6).multiplyScalar(snowy ? .92 : .8).getStyle());   /* núi xa ngày thường xám xanh, không trắng như phủ tuyết */ }
     toonify(scene); return S;
   }
+  let glLost = false; canvas.addEventListener?.('webglcontextlost', e => { glLost = true; e.preventDefault?.(); });
+  const lost = () => glLost || renderer.getContext().isContextLost();   // card đồ họa mất ngữ cảnh vẽ: khung sẽ ra đen
   let curStory = null;
   function frame(story, t, onPass = null) {
     const i = Math.max(0, story.scenes.findIndex(s => t >= s.t0 && t < s.t1)); const sc = story.scenes[i] || story.scenes[0];
@@ -374,7 +390,7 @@ export function createStage(canvas, W, H, auto = null) {
     last = { sc, f, S, lt };
   }
   let last = null;
-  return { frame, renderer, cam, current: () => last, events: () => sceneEvents };
+  return { frame, renderer, cam, current: () => last, events: () => sceneEvents, lost };
 }
 
 // Một khung hoàn chỉnh lên canvas 2D: cảnh 3D (có lượt nền mờ cho cận cảnh) rồi lớp hình giải thích.

@@ -68,6 +68,8 @@ async function openResume(dir, key, ranges) {
       done.set(i, file);
       await save();
     },
+    // Bỏ đoạn của cảnh i (ví dụ đoạn bị khung đen) để lần dựng sau vẽ lại cảnh đó.
+    async drop(i) { done.delete(i); delete m.scenes[i]; await fs.rm(path.join(dir, segName(i)), { force: true }).catch(() => {}); await save(); },
     async finish() { await fs.rm(dir, { recursive: true, force: true }); },
   };
 }

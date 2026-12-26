@@ -437,8 +437,9 @@
           if (r) { await refresh(); toast(pick.files ? 'Đã xóa truyện và chuyển file đã lưu vào Thùng rác.' : 'Đã xóa truyện khỏi danh sách (file vẫn còn trong thư mục).'); }
         }));
       }
-      const recipe = Plan.recipeOf(meta.storyRecipe);
-      box.append(top, ...(Plan.isFilm(meta) ? [node('p', 'hint', `Phim 3D · ${meta.minutes} phút`)] : []), ...(recipe ? [node('p', 'hint', 'Kiểu kể: ' + recipe.label)] : []), bar, text, ...extra, actions);
+      const recipe = meta.look === 'toon' ? null : Plan.recipeOf(meta.storyRecipe), TOON_KIND = { vehicle: 'Đời sống bên trong một cỗ xe / đơn vị', battle: 'Trận đánh kể từng bước', person: 'Chuyện một người có thật' };   // Chiến tranh 2D: hiện kiểu tập của tab, không hiện «hướng tập» của tab 3D
+      const kindLine = meta.look === 'toon' ? 'Kiểu tập: ' + (TOON_KIND[meta.toonKind] || 'Muse tự chọn') : recipe ? 'Kiểu kể: ' + recipe.label : '';
+      box.append(top, ...(Plan.isFilm(meta) ? [node('p', 'hint', `Phim 3D · ${meta.minutes} phút`)] : []), ...(kindLine ? [node('p', 'hint', kindLine)] : []), bar, text, ...extra, actions);
       return box;
     }));
   }
