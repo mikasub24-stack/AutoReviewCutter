@@ -3,8 +3,10 @@
 set -o pipefail
 adb logcat -G 4M || true
 adb logcat -c || true
-gradle --no-daemon :app:connectedDebugAndroidTest 2>&1 | tee device.log
+timeout 1200 gradle --no-daemon :app:connectedDebugAndroidTest 2>&1 | tee device.log
 status=$?
+log=$(adb logcat -d -s ATCUT:I | grep -o "export .*" | cut -c1-200 | tr '\n' ';')
+echo "::notice title=exports::${log:-none}"
 names=$(find app/build/outputs/androidTest-results -name "*.xml" -exec cat {} + | grep -o '<testcase name="[^"]*"' | cut -d'"' -f2 | tr '\n' ' ')
 echo "::notice::device tests run: ${names:-none}"
 report=$(find app/build/outputs -name report.txt | head -1)

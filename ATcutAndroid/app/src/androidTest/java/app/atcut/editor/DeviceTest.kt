@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Log
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -13,6 +14,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -35,6 +37,18 @@ private fun picture(): File {
     val bitmap = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
     for (y in 0 until 480) for (x in 0 until 640) bitmap.setPixel(x, y, Color.rgb(x * 255 / 640, y * 255 / 480, if ((x / 40 + y / 40) % 2 == 0) 220 else 60))
     return File(app.cacheDir, "test-picture.jpg").apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
+}
+
+/** An export that never ends must fail its test, not hang the whole run. */
+private suspend fun export(name: String, project: Project, quality: Int): File {
+    Log.i("ATCUT", "export $name starts")
+    val from = System.currentTimeMillis()
+    try {
+        return withTimeout(150_000) { Exporter.video(app, project, quality) {} }.also { Log.i("ATCUT", "export $name ok ${(System.currentTimeMillis() - from) / 1000}s") }
+    } catch (e: Throwable) {
+        Log.i("ATCUT", "export $name FAIL ${(System.currentTimeMillis() - from) / 1000}s ${e.message?.take(300)}")
+        throw e
+    }
 }
 
 private fun video(file: File, speed: Float = 1f): Clip {
@@ -91,7 +105,7 @@ class ExportTest {
         )
         project = project.addCaption(200, "phụ đề thử nghiệm chạy chữ")
 
-        val out = Exporter.video(app, project, 1) {}
+        val out = export("everything", project, 1)
         val result = read(out)
         assertEquals(720, result.width)
         assertEquals(1280, result.height)
@@ -133,7 +147,7 @@ class ExportTest {
         for ((name, project) in cases) {
             val from = System.currentTimeMillis()
             val outcome = runCatching {
-                val out = Exporter.video(app, project, 0) {}
+                val out = export(name, project, 0)
                 val result = read(out)
                 out.delete()
                 check(abs(result.durationMs - project.durationMs) < 700) { "length ${result.durationMs} not ${project.durationMs}" }
@@ -150,7 +164,7 @@ class ExportTest {
     fun exportsEveryTransitionAndRatio() = runBlocking<Unit> {
         val clips = Transition.entries.mapIndexed { i, t -> image(700).copy(transition = t, fx = Fx.entries[(i * 2 + 1) % Fx.entries.size], motion = Motion.entries[i % Motion.entries.size]) }
         val project = Project(clips = clips, resolution = 360, ratio = Ratio.SQUARE, canvas = Canvas.FILL)
-        val out = Exporter.video(app, project, 0) {}
+        val out = export("transitions", project, 0)
         val result = read(out)
         assertEquals(360, result.width)
         assertEquals(360, result.height)
