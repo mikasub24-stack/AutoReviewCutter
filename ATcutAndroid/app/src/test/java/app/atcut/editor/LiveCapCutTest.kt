@@ -33,4 +33,21 @@ class LiveCapCutTest {
         }
         assertTrue(vietnamese.isNotEmpty())
     }
+
+    @Test
+    fun translateRealLines() {
+        assumeTrue(System.getenv("ATCUT_LIVE") == "1")
+        val log = File("build/translate.txt").apply { parentFile.mkdirs() }
+        val lines = listOf("Xin chào các bạn.", "Hôm nay chúng ta cùng làm video.", "Bằng điện thoại")
+        for (target in listOf("en", "zh-CN")) {
+            val out = try {
+                Translator.translate(lines, target)
+            } catch (e: Exception) {
+                log.appendText("$target FAILED $e\n")
+                throw e
+            }
+            log.appendText("$target ${out.size}/${lines.size}: ${out.joinToString(" | ")}\n")
+            assertTrue(out.size == lines.size && out.all { it.isNotBlank() } && out != lines)
+        }
+    }
 }
