@@ -98,6 +98,10 @@ private class Drag(
     val grab: Float,
 ) {
     var finger by mutableFloatStateOf(0f)
+    /** How far the finger has gone down, and how many places a title has moved in front of others because of it. */
+    var fingerY = 0f
+    var rows by mutableIntStateOf(0)
+    val layer: Boolean = base.layers.any { it.id == id }
     var scrolled by mutableFloatStateOf(0f)
     var place by mutableIntStateOf(index)
     /** -1 or 1 while the finger waits at an edge of the screen. */
@@ -114,6 +118,7 @@ private class Hand(private val vm: EditorViewModel, private val scroll: ScrollSt
     var tile = 1f
     var stickPx = 0f
     var edgePx = 0f
+    var rowPx = 1f
     var left = 0f
     var right = 0f
     var haptic: () -> Unit = {}
@@ -142,9 +147,10 @@ private class Hand(private val vm: EditorViewModel, private val scroll: ScrollSt
         return true
     }
 
-    fun move(dx: Float, windowX: Float?) {
+    fun move(by: Offset, windowX: Float?) {
         val d = drag ?: return
-        d.finger += dx
+        d.finger += by.x
+        d.fingerY += by.y
         d.push = when {
             windowX == null || (d.index >= 0 && d.edge < 0) -> 0
             windowX < left + edgePx && d.finger < 0 -> -1
@@ -176,7 +182,13 @@ private class Hand(private val vm: EditorViewModel, private val scroll: ScrollSt
             }
             return
         }
-        val delta = (pixels / d.scale).roundToLong()
+        val rows = if (d.layer && d.edge == 0) (d.fingerY / rowPx).roundToInt() else 0
+        if (rows != d.rows) {
+            d.rows = rows
+            haptic()
+        }
+        // A finger going up or down is choosing what is in front, not a time.
+        val delta = if (rows != 0 && abs(pixels) < stickPx * 3) 0L else (pixels / d.scale).roundToLong()
         val edges = when (d.edge) {
             -1 -> listOf(d.span.from)
             1 -> listOf(d.span.to)
@@ -185,7 +197,8 @@ private class Hand(private val vm: EditorViewModel, private val scroll: ScrollSt
         val stuck = stick(delta, edges, d.points, (stickPx / d.scale).toLong())
         if (stuck != delta && !d.stuck) haptic()
         d.stuck = stuck != delta
-        val next = d.base.dragged(d.id, d.edge, stuck)
+        val moved = d.base.dragged(d.id, d.edge, if (delta == 0L) 0L else stuck)
+        val next = if (rows == 0) moved else moved.restacked(d.id, rows)
         vm.live { next }
         if (d.index >= 0) {
             val before = d.span.to - d.span.from
@@ -220,27 +233,27 @@ private class Place {
 
 private enum class Touch { TAP, DRAG, LEAVE }
 
-/** Watches a new finger until it is clear what it wants. The number is how far it had gone when it started to drag. */
-private suspend fun AwaitPointerEventScope.watch(down: PointerInputChange, mayDrag: Boolean): Pair<Touch, Float> {
+/** Watches a new finger until it is clear what it wants. The offset is how far it had gone when it started to drag. */
+private suspend fun AwaitPointerEventScope.watch(down: PointerInputChange, mayDrag: Boolean, anyWay: Boolean): Pair<Touch, Offset> {
     while (true) {
         val event = awaitPointerEvent()
-        if (event.changes.count { it.pressed } > 1) return Touch.LEAVE to 0f
-        val change = event.changes.firstOrNull { it.id == down.id } ?: return Touch.LEAVE to 0f
-        if (change.isConsumed) return Touch.LEAVE to 0f
+        if (event.changes.count { it.pressed } > 1) return Touch.LEAVE to Offset.Zero
+        val change = event.changes.firstOrNull { it.id == down.id } ?: return Touch.LEAVE to Offset.Zero
+        if (change.isConsumed) return Touch.LEAVE to Offset.Zero
         if (!change.pressed) {
             change.consume()
-            return Touch.TAP to 0f
+            return Touch.TAP to Offset.Zero
         }
         val far = change.position - down.position
         if (far.getDistance() > viewConfiguration.touchSlop) {
-            if (!mayDrag || abs(far.x) < abs(far.y)) return Touch.LEAVE to 0f
+            if (!mayDrag || (!anyWay && abs(far.x) < abs(far.y))) return Touch.LEAVE to Offset.Zero
             change.consume()
-            return Touch.DRAG to far.x
+            return Touch.DRAG to far
         }
     }
 }
 
-private suspend fun AwaitPointerEventScope.follow(id: PointerId, move: (Float, Offset) -> Unit) {
+private suspend fun AwaitPointerEventScope.follow(id: PointerId, move: (Offset, Offset) -> Unit) {
     while (true) {
         val event = awaitPointerEvent()
         val change = event.changes.firstOrNull { it.id == id } ?: return
@@ -248,24 +261,24 @@ private suspend fun AwaitPointerEventScope.follow(id: PointerId, move: (Float, O
             change.consume()
             return
         }
-        val dx = change.positionChange().x
+        val by = change.positionChange()
         change.consume()
-        move(dx, change.position)
+        move(by, change.position)
     }
 }
 
 /** The body of an item: a tap picks it; holding it, or dragging it once picked, moves it. */
-private fun Modifier.body(hand: Hand, id: Long, mayDrag: () -> Boolean, place: Place, tap: () -> Unit): Modifier = pointerInput(id) {
+private fun Modifier.body(hand: Hand, id: Long, mayDrag: () -> Boolean, anyWay: Boolean, place: Place, tap: () -> Unit): Modifier = pointerInput(id) {
     awaitEachGesture {
         val down = awaitFirstDown()
-        val first = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { watch(down, mayDrag()) }
+        val first = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { watch(down, mayDrag(), anyWay) }
         if (first != null && first.first == Touch.TAP) tap()
         if (first != null && first.first != Touch.DRAG) return@awaitEachGesture
         if (first == null) hand.pick(id)
         if (!hand.begin(id, 0, down.position.x)) return@awaitEachGesture
         try {
             if (first != null) hand.move(first.second, place.windowX(down.position))
-            follow(down.id) { dx, at -> hand.move(dx, place.windowX(at)) }
+            follow(down.id) { by, at -> hand.move(by, place.windowX(at)) }
         } finally {
             hand.end()
         }
@@ -283,7 +296,7 @@ private fun Grip(hand: Hand, id: Long, edge: Int, tag: String, modifier: Modifie
                 down.consume()
                 if (hand.begin(id, edge, 0f)) {
                     try {
-                        follow(down.id) { dx, at -> hand.move(dx, place.windowX(at)) }
+                        follow(down.id) { by, at -> hand.move(by, place.windowX(at)) }
                     } finally {
                         hand.end()
                     }
@@ -303,15 +316,15 @@ private fun Grip(hand: Hand, id: Long, edge: Int, tag: String, modifier: Modifie
 @Composable
 private fun Item(
     hand: Hand, id: Long, x: Dp, w: Dp, height: Dp, selected: Boolean, movesAtOnce: Boolean, grips: Boolean, tag: String,
-    onTap: () -> Unit, content: @Composable BoxScope.() -> Unit,
+    onTap: () -> Unit, y: Dp = 0.dp, upAndDown: Boolean = false, content: @Composable BoxScope.() -> Unit,
 ) {
     val tap by rememberUpdatedState(onTap)
     val direct by rememberUpdatedState(selected && movesAtOnce)
     val place = remember { Place() }
-    Box(Modifier.offset(x = x - GRIP).width(w + GRIP * 2).height(height).zIndex(if (selected) 2f else 0f)) {
+    Box(Modifier.offset(x = x - GRIP, y = y).width(w + GRIP * 2).height(height).zIndex(if (selected) 2f else 0f)) {
         Box(
             Modifier.offset(x = GRIP).width(w).fillMaxHeight().testTag(tag).onGloballyPositioned { place.at = it }
-                .body(hand, id, { direct }, place) { tap() },
+                .body(hand, id, { direct }, upAndDown, place) { tap() },
             content = content,
         )
         if (selected && grips) {
@@ -370,6 +383,7 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTrans
     hand.tile = with(density) { TRACK.toPx() }
     hand.stickPx = with(density) { 8.dp.toPx() }
     hand.edgePx = with(density) { 36.dp.toPx() }
+    hand.rowPx = with(density) { (LANE + 4.dp).toPx() }
     hand.haptic = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     var userScrolling by remember { mutableStateOf(false) }
 
@@ -439,7 +453,9 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTrans
         // Lanes are given out as things stood before a drag, so the item under the finger does not jump to another one.
         val source = drag?.base ?: project
         val lines = remember(project.clips) { project.timedCaptions() }
-        val layerLane = remember(source.layers) { laneNumbers(lanes(source.layers, { it.startMs }, { it.endMs }).map { lane -> lane.map { it.id } }) }
+        // Rows of titles follow the finger once it moves something to the front or back.
+        val piled = if (drag != null && drag.rows != 0) project.layers else source.layers
+        val layerLane = remember(piled) { piled.map { it.id }.zip(stacked(piled, { it.startMs }, { it.endMs })).toMap() }
         val captionLane = remember(source.clips) { laneNumbers(captionLanes(source.timedCaptions()).map { lane -> lane.map { it.id } }) }
         val soundLane = remember(source.sounds, source.clips) {
             val length = source.durationMs
@@ -515,10 +531,12 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTrans
                     }
                     Spacer(Modifier.height(6.dp))
 
-                    for (lane in 0..(layerLane.values.maxOrNull() ?: -1)) {
-                        Box(Modifier.padding(bottom = 4.dp).fillMaxWidth().height(LANE)) {
+                    // All titles share one box, so one that changes rows under the finger stays the same item.
+                    val layerRows = layerLane.values.maxOrNull() ?: -1
+                    if (layerRows >= 0) {
+                        Box(Modifier.fillMaxWidth().height((LANE + 4.dp) * (layerRows + 1))) {
                             project.layers.forEachIndexed { index, layer ->
-                                if (layerLane[layer.id] == lane) key(layer.id) {
+                                key(layer.id) {
                                     val color = when (layer.kind) {
                                         LayerKind.TEXT -> Color(0xFFB4572F)
                                         LayerKind.STICKER -> Color(0xFF8A5BC9)
@@ -532,7 +550,10 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTrans
                                         else -> layer.text
                                     }
                                     val picked = selected == layer.id
-                                    Item(hand, layer.id, half + width(layer.startMs), width(layer.durationMs).coerceAtLeast(6.dp), LANE, picked, movesAtOnce = true, grips = true, tag = "layer$index", onTap = { onTap(layer.id) }) {
+                                    Item(
+                                        hand, layer.id, half + width(layer.startMs), width(layer.durationMs).coerceAtLeast(6.dp), LANE, picked, movesAtOnce = true, grips = true,
+                                        tag = "layer$index", onTap = { onTap(layer.id) }, y = (LANE + 4.dp) * (layerLane[layer.id] ?: 0), upAndDown = true,
+                                    ) {
                                         BarFace(name, color, picked, layer.durationMs, marks = if (picked) layer.keys.map { it.t * scale } else emptyList())
                                     }
                                 }

@@ -154,8 +154,10 @@ private fun Overlay(vm: EditorViewModel, onEdit: (Long) -> Unit) {
                 }
                 val target = vm.selectedId?.let { project.layer(it) }
                 val line = vm.selectedId?.let { id -> lanes.any { lane -> lane.any { it.id == id } } } == true
-                // With a clip picked, a drag or a pinch on the video moves and zooms the picture itself.
-                val picture = if (target == null && !line) vm.clip?.takeIf { it.id == project.clips.getOrNull(project.indexAt(vm.positionMs))?.id } else null
+                // A drag, a pinch or a twist on the video itself moves, zooms and turns the picture.
+                val under = project.clips.getOrNull(project.indexAt(vm.positionMs))
+                val picture = if (target == null && !line && (vm.selectedId == null || vm.selectedId == under?.id)) under else null
+                var turned = picture?.tilt ?: 0f
                 var moved = 0f
                 var changed = false
                 while (true) {
@@ -197,12 +199,18 @@ private fun Overlay(vm: EditorViewModel, onEdit: (Long) -> Unit) {
                                 )
                             }
                         } else if (picture != null) {
+                            if (vm.selectedId != picture.id) {
+                                vm.pause()
+                                vm.selectedId = picture.id
+                            }
+                            turned += turn
                             vm.live { p ->
                                 p.update(picture.id) {
                                     it.copy(
                                         zoom = (it.zoom * zoom).coerceIn(0.2f, 6f),
                                         panX = (it.panX + pan.x / width).coerceIn(-1.5f, 1.5f),
                                         panY = (it.panY + pan.y / height).coerceIn(-1.5f, 1.5f),
+                                        tilt = settledAngle(turned),
                                     )
                                 }
                             }

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Runs the on-device tests and turns results, screenshots and failures into annotations.
 set -o pipefail
+# After a failed run the emulator sometimes refuses to shut down and holds the job until it times out.
+stop_emulator() { timeout 30 adb emu kill >/dev/null 2>&1; sleep 5; pkill -9 -f qemu-system >/dev/null 2>&1; true; }
+trap stop_emulator EXIT
 adb logcat -G 4M || true
 adb logcat -c || true
 timeout 1200 gradle --no-daemon :app:connectedDebugAndroidTest 2>&1 | tee device.log
@@ -13,9 +16,17 @@ report=$(find app/build/outputs -name report.txt | head -1)
 [ -n "$report" ] && echo "::notice title=parts::$(cat "$report")"
 if [ $status -ne 0 ]; then
   grep -E "FAILED|What went wrong|^   > " device.log | head -6 | while IFS= read -r line; do echo "::error::$line"; done
-  for xml in $(find app/build/outputs/androidTest-results -name "*.xml"); do
-    grep -A3 "<failure>" "$xml" | head -8 | while IFS= read -r line; do echo "::error::${line:0:900}"; done
-  done
+  python3 - <<'PY'
+import glob, xml.etree.ElementTree as ET
+for f in glob.glob('app/build/outputs/androidTest-results/**/*.xml', recursive=True):
+    for case in ET.parse(f).getroot().iter('testcase'):
+        for bad in case.findall('failure'):
+            text = (bad.text or bad.get('message') or '').strip().split('\n')
+            keep = text[:3] + [l for l in text[3:] if 'app.atcut' in l][:4]
+            print('::error title=%s::%s' % (case.get('name'), ' | '.join(l.strip() for l in keep)[:900]))
+PY
+  trace=$(timeout 60 adb logcat -d -s ATCUT:* | grep -o "preview.*" | cut -c1-160 | tail -30 | tr '\n' ';')
+  echo "::warning title=preview::${trace:-nothing}"
   timeout 60 adb logcat -d | grep -E "FATAL EXCEPTION|ExportException|MuxerWrapper|TransformerInternal|Caused by|VideoFrameProcessingException|GlException|MediaCodec.*(rror|xception)" | head -12 | cut -c1-600 | while IFS= read -r line; do echo "::warning::$line"; done
   exit 1
 fi

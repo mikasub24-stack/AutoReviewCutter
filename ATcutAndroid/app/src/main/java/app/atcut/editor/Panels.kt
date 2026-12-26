@@ -514,8 +514,8 @@ private fun FramePanel(vm: EditorViewModel, actions: PanelActions) {
     val clip = vm.current ?: return NeedClip(name("Phóng và cắt khung", "Zoom and crop"), actions)
     var tab by remember { mutableIntStateOf(0) }
     PanelHeader(name("Phóng và cắt khung", "Zoom and crop"), actions.close) {
-        TextAction(name("Đặt lại", "Reset"), { vm.setClip { it.copy(zoom = 1f, panX = 0f, panY = 0f, crop = Edges()) } }, Muted)
-        ApplyAll { vm.setClip(all = true) { it.copy(zoom = clip.zoom, panX = clip.panX, panY = clip.panY, crop = clip.crop) } }
+        TextAction(name("Đặt lại", "Reset"), { vm.setClip { it.copy(zoom = 1f, panX = 0f, panY = 0f, tilt = 0f, crop = Edges()) } }, Muted)
+        ApplyAll { vm.setClip(all = true) { it.copy(zoom = clip.zoom, panX = clip.panX, panY = clip.panY, tilt = clip.tilt, crop = clip.crop) } }
     }
     ChipRow { listOf(name("Phóng và vị trí", "Zoom and position"), name("Cắt cạnh", "Crop edges")).forEachIndexed { i, t -> Chip(t, tab == i) { tab = i } } }
     Column(Modifier.height(150.dp).verticalScroll(rememberScrollState())) {
@@ -523,7 +523,8 @@ private fun FramePanel(vm: EditorViewModel, actions: PanelActions) {
             SliderRow(name("Phóng", "Zoom"), clip.zoom, 0.2f..4f, onChange = { v -> vm.liveClip { it.copy(zoom = v) } }, onDone = vm::commit)
             SliderRow(name("Ngang", "Sideways"), clip.panX, -1f..1f, onChange = { v -> vm.liveClip { it.copy(panX = v) } }, onDone = vm::commit)
             SliderRow(name("Dọc", "Up and down"), clip.panY, -1f..1f, onChange = { v -> vm.liveClip { it.copy(panY = v) } }, onDone = vm::commit)
-            Text(name("Cũng có thể kéo hoặc chụm hai ngón ngay trên video.", "You can also drag or pinch right on the video."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+            SliderRow(name("Xoay", "Rotate"), clip.tilt, -180f..180f, onChange = { v -> vm.liveClip { it.copy(tilt = settledAngle(v)) } }, onDone = vm::commit, format = { "${it.roundToInt()}°" })
+            Text(name("Cũng có thể kéo, chụm, xoay ngay trên video.", "You can also drag, pinch or twist right on the video."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
         } else {
             val c = clip.crop
             fun set(next: Edges) = vm.liveClip { it.copy(crop = next) }

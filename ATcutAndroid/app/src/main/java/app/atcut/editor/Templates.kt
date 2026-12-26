@@ -61,7 +61,7 @@ fun asTemplate(project: Project, name: String): Project {
             val length = it.endMs - it.startMs
             it.copy(
                 uri = "", sourceMs = length, startMs = 0, endMs = length, image = false, hasAudio = true, captions = emptyList(),
-                rotation = 0, mirror = false, zoom = 1f, panX = 0f, panY = 0f, crop = Edges(), cutout = Cutout.NONE, backUri = "",
+                rotation = 0, mirror = false, zoom = 1f, panX = 0f, panY = 0f, tilt = 0f, crop = Edges(), cutout = Cutout.NONE, backUri = "",
             )
         },
         layers = project.layers.filter { it.kind != LayerKind.IMAGE || builtIn(it.uri) },

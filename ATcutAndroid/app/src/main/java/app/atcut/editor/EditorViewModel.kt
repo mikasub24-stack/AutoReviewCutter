@@ -6,6 +6,7 @@ import android.content.Context
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
@@ -814,7 +815,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             captionStyle = CaptionStyle(), name = "", resolution = 0, canvas = if (pictured.isEmpty()) Canvas.FIT else p.canvas,
             clips = p.clips.mapIndexed { i, c ->
                 val plain = c.copy(captions = emptyList(), fx = Fx.NONE, fxStrength = 0f, fxSpeed = 1f, motion = Motion.NONE, motionStrength = 1f, motionSpeed = 1f, transitionMs = 0)
-                if (i in pictured) plain else plain.copy(filter = Filter.NONE, filterStrength = 1f, adjust = Adjust(), zoom = 1f, panX = 0f, panY = 0f)
+                if (i in pictured) plain else plain.copy(filter = Filter.NONE, filterStrength = 1f, adjust = Adjust(), zoom = 1f, panX = 0f, panY = 0f, tilt = 0f)
             },
         )
     }
@@ -909,7 +910,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 if (isPlaying) follow() else ticker?.cancel()
             }
 
+            override fun onRenderedFirstFrame() {
+                Log.i("ATCUT", "preview first frame")
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
+                Log.i("ATCUT", "preview state $playbackState at ${created.currentPosition} want $positionMs")
                 // Once per newly built preview: every redraw is a seek and ends in READY again.
                 if (playbackState == Player.STATE_READY && drawWhenReady && !created.playWhenReady) {
                     drawWhenReady = false
@@ -922,6 +928,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                Log.e("ATCUT", "preview failed", error)
                 message = tr("Lỗi xem trước", "Preview failed") + ": " + error.errorCodeName
             }
         })

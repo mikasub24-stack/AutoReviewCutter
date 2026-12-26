@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
 
@@ -130,6 +131,8 @@ data class Clip(
     val zoom: Float = 1f,
     val panX: Float = 0f,
     val panY: Float = 0f,
+    /** A free turn of the picture in degrees, clockwise. */
+    val tilt: Float = 0f,
     val crop: Edges = Edges(),
     val cutout: Cutout = Cutout.NONE,
     val behind: Behind = Behind.BLUR,
@@ -145,7 +148,7 @@ data class Clip(
     val transitionMs: Long = TRANSITION_MS,
     val id: Long = nextId(),
 ) {
-    val placed: Boolean get() = zoom != 1f || panX != 0f || panY != 0f
+    val placed: Boolean get() = zoom != 1f || panX != 0f || panY != 0f || tilt != 0f
 
     /** Length on the timeline, after trimming and speed. */
     val durationMs: Long get() = ((endMs - startMs) / speed.toDouble()).roundToLong().coerceAtLeast(1)
@@ -692,6 +695,41 @@ fun Project.splitItem(id: Long, ms: Long): Project {
         if (n < 0) c else c.copy(captions = c.captions.toMutableList().apply { add(n + 1, c.captions[n].copy(id = copyId)) })
     })
     return both.placeCaption(id, line.startMs, ms).placeCaption(copyId, ms, line.endMs)
+}
+
+/** An angle within half a turn either way, drawn to the upright ones when it is close. */
+fun settledAngle(degrees: Float): Float {
+    var d = degrees % 360f
+    if (d > 180f) d -= 360f
+    if (d < -180f) d += 360f
+    val square = (d / 90f).roundToInt() * 90f
+    return if (abs(d - square) < 4f) square else d
+}
+
+/**
+ * The row of each item among things that can cover each other: one that comes later in the list
+ * is on top in the picture and sits lower on the timeline.
+ */
+fun <T> stacked(items: List<T>, from: (T) -> Long, to: (T) -> Long): List<Int> {
+    val rows = IntArray(items.size)
+    for (i in items.indices) {
+        for (j in 0 until i) if (from(items[i]) < to(items[j]) && from(items[j]) < to(items[i])) rows[i] = max(rows[i], rows[j] + 1)
+    }
+    return rows.toList()
+}
+
+/** Takes a title or sticker [steps] places towards the front, or back when negative, among those it overlaps. */
+fun Project.restacked(id: Long, steps: Int): Project {
+    var list = layers
+    repeat(abs(steps)) {
+        val i = list.indexOfFirst { it.id == id }
+        if (i < 0) return this
+        val me = list[i]
+        fun meets(o: Layer) = me.startMs < o.endMs && o.startMs < me.endMs
+        val j = if (steps > 0) (i + 1 until list.size).firstOrNull { meets(list[it]) } else (i - 1 downTo 0).firstOrNull { meets(list[it]) }
+        if (j != null) list = list.toMutableList().apply { add(j, removeAt(i)) }
+    }
+    return if (list == layers) this else copy(layers = list)
 }
 
 /** Items that overlap in time go one above the other. */

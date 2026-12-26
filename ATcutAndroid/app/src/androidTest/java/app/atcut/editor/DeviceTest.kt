@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
@@ -476,13 +477,13 @@ class TouchTest {
         indices.map { abs(Color.red(this[it]) - Color.red(other[it])) + abs(Color.green(this[it]) - Color.green(other[it])) + abs(Color.blue(this[it]) - Color.blue(other[it])) }.average()
 
     /** Puts a finger on [tag] and slides it sideways; with [hold] it rests there first. */
-    private fun drag(tag: String, by: Float, hold: Boolean = false) {
+    private fun drag(tag: String, by: Float, hold: Boolean = false, down: Float = 0f) {
         rule.onNodeWithTag(tag).performTouchInput {
             down(center)
             if (hold) advanceEventTime(900)
             repeat(12) {
                 advanceEventTime(16)
-                moveBy(Offset(by.dp.toPx() / 12, 0f))
+                moveBy(Offset(by.dp.toPx() / 12, down.dp.toPx() / 12))
             }
             advanceEventTime(16)
             up()
@@ -502,8 +503,18 @@ class TouchTest {
 
     private fun near(want: Long, got: Long, what: String) = assertTrue("$what: wanted about $want, got $got", abs(want - got) <= 200)
 
+    /** A picture of the screen at the moment a test failed says more than its message. */
+    private fun explained(name: String, test: () -> Unit) {
+        try {
+            test()
+        } catch (e: Throwable) {
+            runCatching { shot(name) }
+            throw e
+        }
+    }
+
     @Test
-    fun fingersEditTheTimeline() {
+    fun fingersEditTheTimeline() = explained("0-timeline-failed") {
         val a = Uri.fromFile(asset("a.mp4"))
         val b = Uri.fromFile(asset("b.mp4"))
         val music = Uri.fromFile(asset("music.m4a"))
@@ -576,6 +587,18 @@ class TouchTest {
         drag("layer0-end", -56f)
         near(2000, vm.project.layers[0].durationMs, "shortened title")
 
+        // A second title over the first is in front; pulled up a row it goes behind.
+        ui {
+            selectedId = null
+            seek(2000)
+            addText("Hai")
+        }
+        drag("layer1", 0f, down = -36f)
+        assertEquals(listOf("Hai", "Chữ thử"), vm.project.layers.map { it.text })
+        near(2000, vm.project.layers[0].startMs, "a title moved up keeps its time")
+        drag("layer0", 0f, down = 36f)
+        assertEquals(listOf("Chữ thử", "Hai"), vm.project.layers.map { it.text })
+
         // A sound that was added: move, trim, fade, volume.
         ui {
             selectedId = null
@@ -624,7 +647,7 @@ class TouchTest {
     }
 
     @Test
-    fun slidersChangeThePausedPicture() {
+    fun slidersChangeThePausedPicture() = explained("0-sliders-failed") {
         val a = Uri.fromFile(asset("a.mp4"))
         ui {
             newProject()
@@ -633,8 +656,42 @@ class TouchTest {
         rule.waitUntil(30_000) { vm.project.clips.size == 1 }
         ui { seek(1500) }
         Thread.sleep(3000)
-        val plain = sample()
-        assertTrue("the video is not on the screen: ${plain.colourful()}", plain.colourful() > 90)
+        var plain = sample()
+        if (plain.colourful() <= 90) {
+            // Say what it takes to make the video appear.
+            val seen = StringBuilder("first ${plain.colourful().toInt()}")
+            Thread.sleep(10_000)
+            seen.append(", after waiting ${sample().colourful().toInt()}")
+            ui { seek(500) }
+            seen.append(", after a seek ${sample().colourful().toInt()}")
+            ui { togglePlay() }
+            Thread.sleep(2000)
+            ui { pause() }
+            seen.append(", after playing ${sample().colourful().toInt()}")
+            throw AssertionError("the video is not on the screen: $seen")
+        }
+
+        // The picture moves under one finger and turns under two, wherever it is pushed.
+        rule.onNodeWithTag("preview").performTouchInput {
+            down(center)
+            repeat(10) {
+                advanceEventTime(16)
+                moveBy(Offset(width / 40f, height / 40f))
+            }
+            up()
+        }
+        rule.waitForIdle()
+        assertTrue("drag on the video: ${vm.project.clips[0].panX}", vm.project.clips[0].panX > 0.1f && vm.project.clips[0].panY > 0.1f)
+        ui { undo() }
+        rule.onNodeWithTag("preview").performTouchInput {
+            val r = height / 3f
+            pinch(center + Offset(-r, 0f), center + Offset(0f, -r), center + Offset(r, 0f), center + Offset(0f, r))
+        }
+        rule.waitForIdle()
+        assertTrue("twist on the video: ${vm.project.clips[0].tilt}", abs(vm.project.clips[0].tilt - 90f) < 15f)
+        val turnedOver = sample()
+        assertTrue("the picture did not turn: ${plain.differs(turnedOver)}", plain.differs(turnedOver) > 40)
+        ui { undo() }
 
         ui { selectedId = project.clips[0].id }
         tool("Filters")

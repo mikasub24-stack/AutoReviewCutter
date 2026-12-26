@@ -339,13 +339,14 @@ private fun framed(context: Context, picture: Bitmap, clip: Clip, canvasMode: Ca
         canvas.drawColor(0x48000000)
     }
     val size = (if (canvasMode == Canvas.FILL) cover else fit) * clip.zoom
+    canvas.rotate(clip.tilt, width * (0.5f + clip.panX), height * (0.5f + clip.panY))
     canvas.drawBitmap(source, null, place(size, clip.panX * width, clip.panY * height), paint)
     return out
 }
 
 /** The last picture of [clip] as it looks in the output frame. Blocking. */
 private fun lastFrame(context: Context, clip: Clip, canvasMode: Canvas, width: Int, height: Int): Bitmap? {
-    val key = "${clip.uri}|${clip.endMs}|$canvasMode|$width|$height|${clip.filter}|${clip.filterStrength}|${clip.adjust}|${clip.rotation}|${clip.mirror}|${clip.zoom}|${clip.panX}|${clip.panY}|${clip.crop}|${clip.cutout}|${clip.behind}|${clip.backColor}|${clip.backUri}|${clip.keyColor}|${clip.keyLevel}"
+    val key = "${clip.uri}|${clip.endMs}|$canvasMode|$width|$height|${clip.filter}|${clip.filterStrength}|${clip.adjust}|${clip.rotation}|${clip.mirror}|${clip.zoom}|${clip.panX}|${clip.panY}|${clip.tilt}|${clip.crop}|${clip.cutout}|${clip.behind}|${clip.backColor}|${clip.backUri}|${clip.keyColor}|${clip.keyLevel}"
     frames.get(key)?.let { return it }
     val source = (if (clip.image) Media.loadBitmap(context, clip.uri, max(width, height)) else Media.frame(context, clip.uri, clip.endMs - 40, max(width, height))) ?: return null
     return framed(context, source, clip, canvasMode, width, height).also { frames.put(key, it) }

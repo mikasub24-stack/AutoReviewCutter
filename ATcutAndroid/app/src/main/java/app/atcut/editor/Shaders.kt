@@ -234,8 +234,13 @@ uniform int uBack;
 uniform vec2 uFit;
 uniform vec2 uCover;
 uniform vec2 uShift;
+uniform float uTurn;
+uniform float uAspect;
 void main() {
-  vec2 f = (vUv - 0.5 - uShift) / uFit + 0.5;
+  // Turned around the middle of the picture, in a space where a pixel is as wide as it is high.
+  vec2 p = (vUv - 0.5 - uShift) * vec2(uAspect, 1.0);
+  p = vec2(cos(uTurn) * p.x - sin(uTurn) * p.y, sin(uTurn) * p.x + cos(uTurn) * p.y);
+  vec2 f = p / vec2(uAspect, 1.0) / uFit + 0.5;
   if (f.x >= 0.0 && f.x <= 1.0 && f.y >= 0.0 && f.y <= 1.0) {
     gl_FragColor = texture2D(uTex, f);
   } else if (uBack == 1) {
@@ -362,6 +367,8 @@ class CanvasEffect(
             program.setFloatsUniform("uCover", cover)
             // Texture coordinates grow upwards.
             program.setFloatsUniform("uShift", floatArrayOf(c.panX, -c.panY))
+            program.setFloatUniform("uTurn", Math.toRadians(c.tilt.toDouble()).toFloat())
+            program.setFloatUniform("uAspect", target)
         }
     }
 }

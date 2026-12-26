@@ -31,6 +31,8 @@ object Exporter {
         withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { continuation ->
                 val builder = Transformer.Builder(context).setAudioMimeType(MimeTypes.AUDIO_AAC)
+                // Heavy effects on a slow phone can leave long gaps between frames; the default gives up after ten seconds.
+                builder.setMaxDelayBetweenMuxerSamplesMs(90_000)
                 if (bitrate > 0) {
                     builder.setVideoMimeType(MimeTypes.VIDEO_H264)
                     builder.setEncoderFactory(

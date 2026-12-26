@@ -283,6 +283,29 @@ class ModelTest {
     }
 
     @Test
+    fun titlesCanBePutInFrontOfEachOther() {
+        val a = Layer(LayerKind.TEXT, 0, 3000, "a")
+        val b = Layer(LayerKind.TEXT, 1000, 3000, "b")
+        val c = Layer(LayerKind.TEXT, 5000, 1000, "c")
+        val p = Project(clips = listOf(clip(8000)), layers = listOf(a, b, c))
+        assertEquals(listOf(0, 1, 0), stacked(p.layers, { it.startMs }, { it.endMs }))
+        val back = p.restacked(b.id, -1)
+        assertEquals(listOf("b", "a", "c"), back.layers.map { it.text })
+        assertEquals(listOf("a", "b", "c"), back.restacked(b.id, 3).layers.map { it.text })
+        // Nothing to pass: nothing changes.
+        assertEquals(p, p.restacked(c.id, -2))
+    }
+
+    @Test
+    fun aTwistedPictureSettlesWhenNearlyUpright() {
+        assertEquals(0f, settledAngle(2.5f))
+        assertEquals(90f, settledAngle(92f))
+        assertEquals(30f, settledAngle(30f))
+        assertEquals(-90f, settledAngle(270f))
+        assertEquals(-170f, settledAngle(190f))
+    }
+
+    @Test
     fun itemsThatOverlapGetTheirOwnLanes() {
         val p = Project(clips = listOf(clip(8000))).addCaption(1000, "a").addCaption(2000, "b").addCaption(5000, "c")
         assertEquals(listOf(listOf("a", "c"), listOf("b")), captionLanes(p.timedCaptions()).map { lane -> lane.map { it.text } })
