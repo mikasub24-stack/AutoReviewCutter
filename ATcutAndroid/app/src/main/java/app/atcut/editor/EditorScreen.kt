@@ -1,9 +1,11 @@
 package app.atcut.editor
 
+import androidx.compose.runtime.SideEffect
 import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.compose.foundation.layout.size
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -48,6 +50,9 @@ fun EditorScreen(vm: EditorViewModel) {
     val context = LocalContext.current
     var tool by remember { mutableStateOf<Tool?>(null) }
     var exportDialog by remember { mutableStateOf(false) }
+    var coverDialog by remember { mutableStateOf(false) }
+    /** Only the video and the play button. */
+    var full by remember { mutableStateOf(false) }
 
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.addMedia(it) }
     val picture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::addPicture) }
@@ -56,6 +61,7 @@ fun EditorScreen(vm: EditorViewModel) {
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) vm.startRecording() else vm.message = label("Cần quyền micro để ghi âm", "Recording needs the microphone permission")
     }
+    val coverPicture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::coverFromPicture) }
     val replacement = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::replaceClip) }
     fun addClips() = media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
 
@@ -125,6 +131,7 @@ fun EditorScreen(vm: EditorViewModel) {
 
     BackHandler {
         when {
+            full -> full = false
             tool != null -> actions.close()
             vm.selectedId != null -> vm.selectedId = null
             else -> vm.close()
@@ -132,9 +139,9 @@ fun EditorScreen(vm: EditorViewModel) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconAction(R.drawable.ic_back, label("Về trang đầu", "Back"), vm::close)
-            Text(vm.project.name, color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (!full) Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_close, label("Về trang đầu", "Back"), vm::close)
+            Spacer(Modifier.weight(1f))
             Text(
                 shortSideLabel(vm.project.resolution) + "  ▾", color = Color.White, fontSize = 12.sp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Raised).clickable { exportDialog = true }.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -143,10 +150,17 @@ fun EditorScreen(vm: EditorViewModel) {
             BigButton(label("Xuất", "Export"), { exportDialog = true }, enabled = vm.project.clips.isNotEmpty())
         }
 
-        Preview(vm, Modifier.fillMaxWidth().weight(1f), ::addClips, onEdit = ::edit)
+        SideEffect { vm.sizing = tool == Tool.RATIO }
+        Preview(
+            vm, Modifier.fillMaxWidth().weight(1f),
+            hint = if (tool == Tool.RATIO) label("Dùng hai ngón tay để phóng to, thu nhỏ video", "Use two fingers to resize the video") else "",
+            onEmpty = ::addClips, onEdit = ::edit,
+        )
 
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TimeText(vm, Modifier.weight(1f))
+            Box(Modifier.weight(1f)) {
+                IconAction(if (full) R.drawable.ic_close else R.drawable.ic_fullscreen, label("Toàn màn hình", "Full screen"), { full = !full }, vm.project.clips.isNotEmpty())
+            }
             IconAction(if (vm.playing) R.drawable.ic_pause else R.drawable.ic_play, label("Phát", "Play"), vm::togglePlay, vm.project.clips.isNotEmpty())
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
                 IconAction(R.drawable.ic_undo, label("Hoàn tác", "Undo"), vm::undo, vm.canUndo)
@@ -154,15 +168,19 @@ fun EditorScreen(vm: EditorViewModel) {
             }
         }
 
-        Timeline(
-            vm, Modifier.fillMaxWidth().height(if (tool == null) 232.dp else 128.dp),
+        if (!full && tool != Tool.MOTION) Timeline(
+            vm, Modifier.fillMaxWidth().height(if (tool == null) 232.dp else if (tool == Tool.RATIO) 108.dp else 128.dp),
             onAdd = ::addClips,
             onTransition = { id -> vm.selectedId = id; tool = Tool.TRANSITION },
             onTap = ::tap,
+            onCover = { vm.pause(); coverDialog = true },
+            onAddAudio = { actions.open(Tool.AUDIO) },
+            onAddText = { vm.addText(tr("Nhập chữ", "Your text")); tool = Tool.TEXT },
         )
 
         val open = tool
-        if (open != null) ToolPanel(vm, open, actions)
+        if (full) Unit
+        else if (open != null) ToolPanel(vm, open, actions)
         else Toolbar(
             vm, open = actions.open,
             addPicture = { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -171,6 +189,24 @@ fun EditorScreen(vm: EditorViewModel) {
     }
 
     if (exportDialog) ExportDialog(vm) { exportDialog = false }
+
+    if (coverDialog) AlertDialog(
+        onDismissRequest = { coverDialog = false },
+        title = { Text(label("Ảnh bìa", "Cover"), fontSize = 18.sp) },
+        text = {
+            Column {
+                if (vm.project.cover.isNotEmpty()) Thumb(vm.project.cover, 0, true, Modifier.size(120.dp, 180.dp).clip(RoundedCornerShape(10.dp)))
+                Text(label("Ảnh bìa nằm ở khung hình đầu của video xuất ra.", "The cover is the first frame of the exported video."), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+                TextAction(label("Lấy khung hình đang xem", "Use the frame on screen"), { coverDialog = false; vm.coverFromFrame() })
+                TextAction(label("Chọn ảnh trong máy", "Choose a picture"), {
+                    coverDialog = false
+                    coverPicture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                })
+                if (vm.project.cover.isNotEmpty()) TextAction(label("Bỏ ảnh bìa", "Remove the cover"), { coverDialog = false; vm.edit { it.copy(cover = "") } }, Muted)
+            }
+        },
+        confirmButton = { TextAction(label("Xong", "Done"), { coverDialog = false }, Muted) },
+    )
 
     vm.exported?.let { uri ->
         AlertDialog(
@@ -198,12 +234,6 @@ fun EditorScreen(vm: EditorViewModel) {
             confirmButton = { TextAction(label("Huỷ", "Cancel"), vm::cancelBusy, Muted) },
         )
     }
-}
-
-/** Kept apart so the clock can tick without redrawing the whole screen. */
-@Composable
-private fun TimeText(vm: EditorViewModel, modifier: Modifier) {
-    Text("${timeLabel(vm.positionMs)} / ${timeLabel(vm.project.durationMs)}", color = Muted, fontSize = 12.sp, modifier = modifier.padding(start = 10.dp))
 }
 
 /** The panels that change one clip of the main track. */
@@ -239,7 +269,7 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_crop, label("Phóng, cắt", "Zoom, crop"), { open(Tool.FRAME) })
                 ToolButton(R.drawable.ic_silence, label("Cắt lặng", "Cut silence"), { vm.cutSilence(all = false) }, enabled = clip.hasAudio && !clip.image)
                 ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { open(Tool.FX) })
-                ToolButton(R.drawable.ic_motion, label("Chuyển động", "Animate"), { open(Tool.MOTION) })
+                ToolButton(R.drawable.ic_motion, label("Hiệu ứng động", "Animation"), { open(Tool.MOTION) }, active = clip.animIn != ClipAnim.NONE || clip.animOut != ClipAnim.NONE || clip.motion != Motion.NONE)
                 ToolButton(R.drawable.ic_transition, label("Chuyển cảnh", "Transition"), { open(Tool.TRANSITION) })
                 ToolButton(R.drawable.ic_cut_left, label("Cắt trái", "Cut left"), { vm.edit { it.cutSide(vm.positionMs, keepRight = true) } })
                 ToolButton(R.drawable.ic_cut_right, label("Cắt phải", "Cut right"), { vm.edit { it.cutSide(vm.positionMs, keepRight = false) } })
@@ -298,18 +328,19 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_split, label("Sửa đoạn", "Edit clip"), { vm.selectedId = vm.current?.id }, enabled = any)
                 ToolButton(R.drawable.ic_music, label("Âm thanh", "Audio"), { open(Tool.AUDIO) }, enabled = any)
                 ToolButton(R.drawable.ic_text, label("Chữ", "Text"), { vm.addText(tr("Nhập chữ", "Your text")); open(Tool.TEXT) }, enabled = any)
-                ToolButton(R.drawable.ic_caption, label("Phụ đề", "Captions"), { open(Tool.CAPTIONS) }, enabled = any)
                 ToolButton(R.drawable.ic_sticker, label("Nhãn dán", "Stickers"), { open(Tool.STICKER) }, enabled = any)
                 ToolButton(R.drawable.ic_image, label("Lớp ảnh", "Overlay"), addPicture, enabled = any)
+                ToolButton(R.drawable.ic_caption, label("Phụ đề", "Captions"), { open(Tool.CAPTIONS) }, enabled = any)
+                ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) }, enabled = any)
+                ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) }, enabled = any)
+                ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { open(Tool.FX) }, enabled = any)
+                ToolButton(R.drawable.ic_ratio, label("Khung hình", "Ratio"), { open(Tool.RATIO) })
+                ToolButton(R.drawable.ic_image, label("Nền", "Background"), { open(Tool.RATIO) })
                 ToolButton(R.drawable.ic_cutout, label("Xoá nền", "Remove BG"), { vm.selectedId = vm.current?.id; open(Tool.CUTOUT) }, enabled = any)
                 ToolButton(R.drawable.ic_blur, label("Che mờ", "Hide"), { vm.addCover(); open(Tool.COVER) }, enabled = any)
                 ToolButton(R.drawable.ic_crop, label("Phóng, cắt", "Zoom, crop"), { vm.selectedId = vm.current?.id; open(Tool.FRAME) }, enabled = any)
                 ToolButton(R.drawable.ic_silence, label("Cắt lặng", "Cut silence"), { vm.cutSilence(all = true) }, enabled = any)
                 ToolButton(R.drawable.ic_photo, label("Lưu ảnh", "Save frame"), vm::saveFrame, enabled = any)
-                ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { open(Tool.FX) }, enabled = any)
-                ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) }, enabled = any)
-                ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) }, enabled = any)
-                ToolButton(R.drawable.ic_ratio, label("Khung hình", "Ratio"), { open(Tool.RATIO) })
                 ToolButton(R.drawable.ic_template, label("Lưu mẫu", "Save template"), { vm.saveAsTemplate() }, enabled = any)
             }
         }

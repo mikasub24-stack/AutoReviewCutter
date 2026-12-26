@@ -1,5 +1,16 @@
 package app.atcut.editor
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -352,19 +363,117 @@ private fun FxPanel(vm: EditorViewModel, actions: PanelActions) {
     }
 }
 
+/** A clip's animation: how it comes in, how it leaves, or one movement over its whole length. */
 @Composable
 private fun MotionPanel(vm: EditorViewModel, actions: PanelActions) {
-    val clip = vm.current ?: return NeedClip(name("Chuyển động", "Animation"), actions)
-    PanelHeader(name("Chuyển động", "Animation"), actions.close) {
-        if (clip.motion != Motion.NONE) Watch(vm, clip, 0, clip.durationMs)
-        ApplyAll { vm.setClip(all = true) { it.copy(motion = clip.motion, motionStrength = clip.motionStrength, motionSpeed = clip.motionSpeed) } }
+    val clip = vm.current ?: return NeedClip(name("Hiệu ứng động", "Animation"), actions)
+    var tab by remember {
+        mutableIntStateOf(if (clip.motion != Motion.NONE) 2 else if (clip.animIn == ClipAnim.NONE && clip.animOut != ClipAnim.NONE) 1 else 0)
     }
-    LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.height(if (clip.motion == Motion.NONE) 180.dp else 96.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(Motion.entries) { m -> Chip(name(m.vi, m.en), clip.motion == m) { vm.setClip { it.copy(motion = m) } } }
+    var family by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(name("Vào", "In"), name("Ra", "Out"), name("Kết hợp", "Combo")).forEachIndexed { i, title ->
+            Text(
+                title, color = if (tab == i) Color.White else Muted, fontSize = 15.sp, fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Normal,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { tab = i }.padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        ApplyAll {
+            vm.setClip(all = true) {
+                it.copy(motion = clip.motion, motionStrength = clip.motionStrength, motionSpeed = clip.motionSpeed, animIn = clip.animIn, animInMs = clip.animInMs, animOut = clip.animOut, animOutMs = clip.animOutMs)
+            }
+        }
+        IconAction(R.drawable.ic_check, name("Xong", "Done"), actions.close)
     }
-    if (clip.motion != Motion.NONE) {
-        SliderRow(name("Cường độ", "Strength"), clip.motionStrength, 0.2f..2.5f, onChange = { v -> vm.liveClip { it.copy(motionStrength = v) } }, onDone = vm::commit, format = times)
-        SliderRow(name("Tốc độ", "Speed"), clip.motionSpeed, 0.3f..3f, onChange = { v -> vm.liveClip { it.copy(motionSpeed = v) } }, onDone = vm::commit, format = times)
+    // What is picked plays at once, so that it is seen on the video itself.
+    fun watch(from: Long, length: Long) {
+        val i = vm.project.clips.indexOfFirst { it.id == clip.id }
+        if (i >= 0) vm.playRange(vm.project.startOf(i) + from, vm.project.startOf(i) + from + length)
+    }
+    if (tab < 2) {
+        val leaving = tab == 1
+        val picked = if (leaving) clip.animOut else clip.animIn
+        val span = if (leaving) clip.animOutMs else clip.animInMs
+        val picture by produceState<IntArray?>(null, clip.uri, clip.startMs) {
+            val thumb = Thumbs.load(context, clip.uri, if (clip.image) 0L else clip.startMs / 1000 * 1000, clip.image)
+            value = thumb?.let { withContext(Dispatchers.Default) { squarePixels(it.asAndroidBitmap(), PREVIEW) } }
+        }
+        val clock by produceState(0L) { while (true) { withFrameMillis { value = it / 66 } } }
+        ChipRow { listOf(name("Cơ bản", "Basic"), name("Mặt nạ", "Mask"), name("Ánh sáng, nhiễu", "Light and glitch")).forEachIndexed { i, t -> Chip(t, family == i) { family = i } } }
+        LazyVerticalGrid(
+            GridCells.Adaptive(76.dp), Modifier.height(if (picked == ClipAnim.NONE) 204.dp else 160.dp).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(listOf(ClipAnim.NONE) + ClipAnim.entries.filter { it != ClipAnim.NONE && it.family == family }) { anim ->
+                AnimCard(anim, picture, leaving, picked == anim, { clock }) {
+                    vm.setClip { if (leaving) it.copy(animOut = anim, motion = Motion.NONE) else it.copy(animIn = anim, motion = Motion.NONE) }
+                    val length = minOf(span, clip.durationMs / 2)
+                    if (anim != ClipAnim.NONE) watch(if (leaving) (clip.durationMs - length - 300).coerceAtLeast(0) else 0, length + 300)
+                }
+            }
+        }
+        if (picked != ClipAnim.NONE) {
+            SliderRow(
+                name("Thời lượng", "Duration"), span / 1000f, 0.1f..(clip.durationMs / 2000f).coerceIn(0.2f, 3f),
+                onChange = { v -> vm.liveClip { if (leaving) it.copy(animOutMs = (v * 1000).toLong()) else it.copy(animInMs = (v * 1000).toLong()) } },
+                onDone = vm::commit, format = { "%.1fs".format(java.util.Locale.ROOT, it) },
+            )
+        }
+    } else {
+        LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.height(if (clip.motion == Motion.NONE) 204.dp else 120.dp).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(Motion.entries) { m ->
+                Chip(name(m.vi, m.en), clip.motion == m) {
+                    vm.setClip { it.copy(motion = m, animIn = ClipAnim.NONE, animOut = ClipAnim.NONE) }
+                    if (m != Motion.NONE) watch(0, clip.durationMs)
+                }
+            }
+        }
+        if (clip.motion != Motion.NONE) {
+            SliderRow(name("Cường độ", "Strength"), clip.motionStrength, 0.2f..2.5f, onChange = { v -> vm.liveClip { it.copy(motionStrength = v) } }, onDone = vm::commit, format = times)
+            SliderRow(name("Tốc độ", "Speed"), clip.motionSpeed, 0.3f..3f, onChange = { v -> vm.liveClip { it.copy(motionSpeed = v) } }, onDone = vm::commit, format = times)
+        }
+    }
+}
+
+private const val PREVIEW = 72
+
+/** The middle square of a picture, [side] pixels each way. */
+private fun squarePixels(source: android.graphics.Bitmap, side: Int): IntArray {
+    val software = if (source.config == android.graphics.Bitmap.Config.HARDWARE) source.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else source
+    val square = minOf(software.width, software.height)
+    val out = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888)
+    android.graphics.Canvas(out).drawBitmap(
+        software, android.graphics.Rect((software.width - square) / 2, (software.height - square) / 2, (software.width + square) / 2, (software.height + square) / 2),
+        android.graphics.Rect(0, 0, side, side), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG),
+    )
+    return IntArray(side * side).also { out.getPixels(it, 0, side, 0, 0, side, side) }
+}
+
+/** One choice with a small moving example made from the clip's own picture. [clock] ticks fifteen times a second. */
+@Composable
+private fun AnimCard(anim: ClipAnim, picture: IntArray?, leaving: Boolean, selected: Boolean, clock: () -> Long, onPick: () -> Unit) {
+    val frame = remember { android.graphics.Bitmap.createBitmap(PREVIEW, PREVIEW, android.graphics.Bitmap.Config.ARGB_8888) }
+    val pixels = remember { IntArray(PREVIEW * PREVIEW) }
+    val paint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onPick)) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Raised)
+                .border(2.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(10.dp)).padding(3.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (anim == ClipAnim.NONE) Text("⦸", color = Color.White, fontSize = 26.sp)
+            else if (picture != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))) {
+                // A cycle of 24 ticks: the movement takes 14, then the picture rests.
+                val tick = (clock() % 24).toInt()
+                val part = (if (leaving) (tick - 6) / 14f else tick / 14f).coerceIn(0f, 1f)
+                animFrame(picture, PREVIEW, PREVIEW, anim, if (leaving) part else 1f - part, leaving, tick / 15f, pixels)
+                frame.setPixels(pixels, 0, PREVIEW, 0, 0, PREVIEW, PREVIEW)
+                drawIntoCanvas { it.nativeCanvas.drawBitmap(frame, null, android.graphics.RectF(0f, 0f, size.width, size.height), paint) }
+            }
+        }
+        Text(name(anim.vi, anim.en), color = if (selected) Color.White else Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
@@ -389,11 +498,39 @@ private fun TransitionPanel(vm: EditorViewModel, actions: PanelActions) {
     }
 }
 
+val Ratio.title: String get() = if (this == Ratio.ORIGINAL) tr("Bản gốc", "Original") else label
+
 @Composable
 private fun RatioPanel(vm: EditorViewModel, actions: PanelActions) {
-    PanelHeader(name("Khung hình và nền", "Ratio and background"), actions.close)
-    ChipRow { Ratio.entries.forEach { r -> Chip(r.label, vm.project.ratio == r) { vm.edit { it.copy(ratio = r) } } } }
+    PanelHeader(name("Tỷ lệ", "Ratio"), actions.close)
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(bottom = 4.dp),
+    ) {
+        items(Ratio.entries) { r -> RatioCard(r, vm.project.ratio == r) { vm.setRatio(r) } }
+    }
     ChipRow { Canvas.entries.forEach { c -> Chip(name(c.vi, c.en), vm.project.canvas == c) { vm.edit { it.copy(canvas = c) } } } }
+}
+
+/** A card of the shape it stands for, with its name under it. */
+@Composable
+private fun RatioCard(ratio: Ratio, selected: Boolean, onPick: () -> Unit) {
+    val shape = if (ratio == Ratio.ORIGINAL) 1f else ratio.w.toFloat() / ratio.h
+    val root = kotlin.math.sqrt(shape)
+    val width = (44f * root).coerceIn(32f, 76f).dp
+    val height = (44f / root).coerceIn(36f, 66f).dp
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onPick)) {
+        Box(
+            Modifier.size(width, height).clip(RoundedCornerShape(10.dp)).background(Raised)
+                .border(2.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val inside = (18f * root).coerceIn(9f, 34f).dp to (18f / root).coerceIn(7f, 30f).dp
+            if (ratio == Ratio.ORIGINAL) Text("⛶", color = Color.White, fontSize = 18.sp)
+            else Box(Modifier.size(inside.first, inside.second).border(1.5.dp, Color.White, RoundedCornerShape(3.dp)))
+        }
+        Text(ratio.title, color = if (selected) Color.White else Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
+    }
 }
 
 @Composable

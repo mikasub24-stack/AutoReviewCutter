@@ -255,6 +255,22 @@ private class CaptionOverlay(
     }
 }
 
+/** The cover picture, filling the frame. */
+@OptIn(UnstableApi::class)
+private fun coverOverlay(context: Context, uri: String, width: Int, height: Int): BitmapOverlay? {
+    val source = Media.loadBitmap(context, uri, max(width, height)) ?: return null
+    val filled = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val scale = max(width.toFloat() / source.width, height.toFloat() / source.height)
+    val w = source.width * scale
+    val h = source.height * scale
+    android.graphics.Canvas(filled).drawBitmap(source, null, android.graphics.RectF((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+    return object : BitmapOverlay() {
+        override fun getBitmap(presentationTimeUs: Long): Bitmap = filled
+        override fun getOverlaySettings(presentationTimeUs: Long): StaticOverlaySettings =
+            settings(0f, 0f, alpha = if (localTime(presentationTimeUs, 0) < 66_000) 1f else 0f)
+    }
+}
+
 @OptIn(UnstableApi::class)
 private class ConstantSpeed(private val speed: Float) : SpeedProvider {
     override fun getSpeed(timeUs: Long): Float = speed
@@ -511,6 +527,8 @@ private fun clipItem(
         video += FadeEffect(startUs, durationUs, now, after)
     }
 
+    if (live != null || clip.animIn != ClipAnim.NONE || clip.animOut != ClipAnim.NONE) video += AnimEffect(now, startUs)
+
     val overlays = mutableListOf<TextureOverlay>()
     if (index > 0 && clip.transition.usesPrevious) {
         lastFrame(context, project.clips[index - 1], project.canvas, width, height)?.let { overlays += PreviousFrame(it, clip.transition, startUs, now) }
@@ -523,6 +541,8 @@ private fun clipItem(
             if (mine.isNotEmpty()) overlays += CaptionOverlay(context, mine, project.captionStyle, width, height, startUs, lane)
         }
     }
+    // Above everything else, and only for the first two frames of the file.
+    if (burnText && index == 0 && project.cover.isNotEmpty()) coverOverlay(context, project.cover, width, height)?.let { overlays += it }
     if (overlays.isNotEmpty()) video += OverlayEffect(overlays)
 
     val builder = EditedMediaItem.Builder(mediaItem(clip))

@@ -373,6 +373,128 @@ class CanvasEffect(
     }
 }
 
+/** A clip coming in or leaving: the same sums as animSample in AnimMath.kt, numbered like ClipAnim. */
+private const val ANIM_FRAGMENT = HEADER + """
+uniform int uKind;
+uniform float uAway;
+uniform float uLeaving;
+uniform float uTime;
+uniform float uAspect;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.547); }
+vec3 tex(vec2 uv) { return texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb; }
+
+void main() {
+  float a = uAway;
+  if (uKind == 0 || a <= 0.0) { gl_FragColor = texture2D(uTex, vUv); return; }
+  float e = a * a;
+  float way = uLeaving > 0.5 ? 1.0 : -1.0;
+  vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+  vec2 move = vec2(0.0);
+  vec2 size = vec2(1.0);
+  float turn = 0.0;
+  float dim = 1.0;
+  float white = 0.0;
+  float warm = 0.0;
+  float blur = 0.0;
+  float split = 0.0;
+  bool hidden = false;
+  float tail = 1.0 - smoothstep(0.7, 1.0, a);
+  float reach = sqrt(uAspect * uAspect + 1.0) / 2.0;
+  if (uKind == 1) { dim = 1.0 - a; }
+  else if (uKind == 2) { size = vec2(uLeaving > 0.5 ? 1.0 + 1.5 * e : 1.0 - 0.8 * e); dim = tail; }
+  else if (uKind == 3) { size = vec2(uLeaving > 0.5 ? 1.0 - 0.8 * e : 1.0 + 1.2 * e); dim = tail; }
+  else if (uKind == 4) { move.x = -way * e; }
+  else if (uKind == 5) { move.x = way * e; }
+  else if (uKind == 6) { move.y = way * e; }
+  else if (uKind == 7) { move.y = -way * e; }
+  else if (uKind == 8) { turn = way * e * 6.2831855; size = vec2(1.0 - 0.7 * e); dim = tail; }
+  else if (uKind == 9) { move.x = way * e; turn = -way * e * 4.712389; dim = tail; }
+  else if (uKind == 10) { size = vec2(max(cos(a * 1.5707964), 0.001), 1.0 + 0.25 * a * (vUv.x - 0.5) * 2.0); dim = 1.0 - smoothstep(0.85, 1.0, a); }
+  else if (uKind == 11) { size = vec2(1.0 + 0.35 * e, max(1.0 - e, 0.001)); dim = tail; }
+  else if (uKind == 12) { move = vec2(0.07 * a * sin(uTime * 55.0), 0.05 * a * cos(uTime * 47.0)); size = vec2(1.0 + 0.12 * a); dim = tail; }
+  else if (uKind == 13) { move.y = a * (0.3 + 0.7 * abs(cos(a * 9.424778))); dim = tail; }
+  else if (uKind == 14) { turn = 0.8 * a * sin(a * 10.0); dim = tail; }
+  else if (uKind == 15) { hidden = length(p) > (1.0 - a) * reach; }
+  else if (uKind == 16) { hidden = abs(p.x) + abs(p.y) > (1.0 - a) * (uAspect + 1.0) / 2.0; }
+  else if (uKind == 17) { float angle = atan(p.x, p.y) / 6.2831855; if (angle < 0.0) angle += 1.0; hidden = angle > 1.0 - a; }
+  else if (uKind == 18) { hidden = vUv.x > 1.0 - a; }
+  else if (uKind == 19) { hidden = abs(vUv.x - 0.5) > (1.0 - a) * 0.5; }
+  else if (uKind == 20) { hidden = fract(vUv.y * 10.0) < a; }
+  else if (uKind == 21) { move.y = mod(floor(vUv.x * 8.0), 2.0) < 0.5 ? e : -e; }
+  else if (uKind == 22) { hidden = hash(floor(vUv * vec2(uAspect * 90.0, 90.0))) < a; }
+  else if (uKind == 23) { blur = a; dim = tail; }
+  else if (uKind == 24) { white = e; }
+  else if (uKind == 25) { warm = a * max(0.0, 1.0 - abs(vUv.x + vUv.y * 0.4 - (a * 1.9 - 0.25)) * 2.2); white = smoothstep(0.6, 1.0, a); }
+  else if (uKind == 26) {
+    size = vec2(max(1.0 - smoothstep(0.65, 1.0, a), 0.001), max(1.0 - smoothstep(0.0, 0.7, a), 0.004));
+    white = smoothstep(0.3, 0.8, a) * 0.8;
+    dim = 1.0 - smoothstep(0.92, 1.0, a);
+  }
+  else if (uKind == 27) {
+    float band = floor(vUv.y * 24.0);
+    float tick = floor(uTime * 18.0);
+    if (hash(vec2(band, tick + 3.0)) < a) move.x = (hash(vec2(band, tick)) - 0.5) * a * 0.5;
+    split = a * 0.04;
+    dim = tail;
+  }
+  else if (uKind == 28) { split = a * 0.09; dim = 1.0 - e; }
+  else if (uKind == 29) {
+    float twist = way * a * 7.0 * max(0.0, 1.0 - length(p) / (reach * 2.0));
+    p = vec2(cos(twist) * p.x - sin(twist) * p.y, sin(twist) * p.x + cos(twist) * p.y);
+    dim = 1.0 - e;
+  }
+  else if (uKind == 30) { float cell = 0.002 + 0.1 * e; p = (floor(p / cell) + 0.5) * cell; dim = tail; }
+  p -= move * vec2(uAspect, 1.0);
+  if (turn != 0.0) {
+    float pivot = uKind == 14 ? 0.5 : 0.0;
+    float c = cos(-turn);
+    float n = sin(-turn);
+    float y = p.y - pivot;
+    p = vec2(c * p.x - n * y, n * p.x + c * y + pivot);
+  }
+  p /= size;
+  vec2 uv = p / vec2(uAspect, 1.0) + 0.5;
+  if (hidden || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  vec3 c = tex(uv);
+  if (blur > 0.0) {
+    float far = blur * 0.08;
+    for (int i = 0; i < 12; i++) {
+      float turnBy = float(i) * 0.5235988;
+      vec2 d = vec2(cos(turnBy) / uAspect, sin(turnBy));
+      c += tex(uv + d * far) + tex(uv + d * far * 0.5);
+    }
+    c /= 25.0;
+  }
+  if (split > 0.0) { c.r = tex(uv + vec2(split, 0.0)).r; c.b = tex(uv - vec2(split, 0.0)).b; }
+  c += vec3(1.0, 0.745, 0.392) * warm;
+  c = mix(c, vec3(1.0), white);
+  gl_FragColor = vec4(c * dim, 1.0);
+}
+"""
+
+@OptIn(UnstableApi::class)
+class AnimEffect(private val clip: () -> Clip, private val startUs: Long) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, ANIM_FRAGMENT) {
+        private var aspect = 1f
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            aspect = inputWidth.toFloat() / inputHeight
+            return Size(inputWidth, inputHeight)
+        }
+
+        override fun bind(presentationTimeUs: Long) {
+            val t = localTime(presentationTimeUs, startUs).coerceAtLeast(0)
+            val state = clip().animAt(t / 1000)
+            program.setIntUniform("uKind", state.anim.ordinal)
+            program.setFloatUniform("uAway", state.away)
+            program.setFloatUniform("uLeaving", if (state.leaving) 1f else 0f)
+            program.setFloatUniform("uTime", t / 1_000_000f)
+            program.setFloatUniform("uAspect", aspect)
+        }
+    }
+}
+
 private const val BOX_FRAGMENT = HEADER + """
 uniform vec4 uRect;
 uniform int uMode;

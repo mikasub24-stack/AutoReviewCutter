@@ -101,7 +101,7 @@ object Store {
             JSONObject().put("id", c.id).put("uri", c.uri).put("source", c.sourceMs).put("start", c.startMs).put("end", c.endMs)
                 .put("image", c.image).put("hasAudio", c.hasAudio).put("speed", c.speed.toDouble()).put("volume", c.volume.toDouble())
                 .put("filter", c.filter.name).put("filterStrength", c.filterStrength.toDouble()).put("fx", c.fx.name).put("fxStrength", c.fxStrength.toDouble())
-                .put("motion", c.motion.name).put("transition", c.transition.name).put("rotation", c.rotation).put("mirror", c.mirror)
+                .put("motion", c.motion.name).put("animIn", c.animIn.name).put("animInMs", c.animInMs).put("animOut", c.animOut.name).put("animOutMs", c.animOutMs).put("transition", c.transition.name).put("rotation", c.rotation).put("mirror", c.mirror)
                 .put(
                     "adjust",
                     JSONArray(listOf(a.brightness, a.contrast, a.saturation, a.exposure, a.warmth, a.tint, a.fade, a.sharpen, a.vignette, a.grain).map { it.toDouble() }),
@@ -130,7 +130,7 @@ object Store {
         val captionStyle = JSONObject().put("style", style(cs.style)).put("y", cs.y.toDouble()).put("size", cs.size.toDouble())
             .put("karaoke", cs.karaoke).put("highlight", cs.highlight).put("anim", cs.anim.name).put("x", cs.x.toDouble())
         return JSONObject().put("id", p.id).put("name", p.name).put("clips", clips).put("layers", layers).put("sounds", sounds)
-            .put("captionStyle", captionStyle).put("ratio", p.ratio.name).put("canvas", p.canvas.name).put("resolution", p.resolution)
+            .put("captionStyle", captionStyle).put("ratio", p.ratio.name).put("originalShape", p.originalShape.toDouble()).put("canvas", p.canvas.name).put("resolution", p.resolution)
             .put("muted", p.muted).put("cover", p.cover)
     }
 
@@ -144,7 +144,7 @@ object Store {
                 filter = enum(o, "filter", Filter.NONE), filterStrength = o.float("filterStrength", 1f),
                 adjust = Adjust(v(0), v(1), v(2), v(3), v(4), v(5), v(6), v(7), v(8), v(9)),
                 fx = enum(o, "fx", Fx.NONE), fxStrength = o.float("fxStrength", 0.6f),
-                motion = enum(o, "motion", Motion.NONE), transition = enum(o, "transition", Transition.NONE),
+                motion = enum(o, "motion", Motion.NONE), animIn = enum(o, "animIn", ClipAnim.NONE), animInMs = o.optLong("animInMs", ANIM_MS), animOut = enum(o, "animOut", ClipAnim.NONE), animOutMs = o.optLong("animOutMs", ANIM_MS), transition = enum(o, "transition", Transition.NONE),
                 rotation = o.optInt("rotation"), mirror = o.optBoolean("mirror"),
                 captions = list(o.optJSONArray("captions")) { cap(it) },
                 zoom = o.float("zoom", 1f), panX = o.float("panX"), panY = o.float("panY"), tilt = o.float("tilt"),
@@ -186,7 +186,7 @@ object Store {
             clips, layers, sounds,
             CaptionStyle(style(cs.getJSONObject("style")), cs.float("y", 0.76f), cs.float("size", 1f), cs.getBoolean("karaoke"), cs.getInt("highlight"), enum(cs, "anim", Anim.NONE), cs.float("x", 0.5f)),
             enum(root, "ratio", Ratio.PORTRAIT), enum(root, "canvas", Canvas.FIT), root.optInt("resolution", 1080), root.getString("id"), root.optString("name"),
-            muted = root.optBoolean("muted"), cover = root.optString("cover"),
+            muted = root.optBoolean("muted"), cover = root.optString("cover"), originalShape = root.optDouble("originalShape", 0.0).toFloat(),
         )
     }
 }

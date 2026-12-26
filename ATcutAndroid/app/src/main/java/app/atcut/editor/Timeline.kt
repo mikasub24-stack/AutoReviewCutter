@@ -1,5 +1,6 @@
 package app.atcut.editor
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -366,7 +367,10 @@ private fun BarFace(text: String, color: Color, selected: Boolean, length: Long,
 private fun laneNumbers(lanes: List<List<Long>>): Map<Long, Int> = buildMap { lanes.forEachIndexed { n, ids -> ids.forEach { put(it, n) } } }
 
 @Composable
-fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTransition: (Long) -> Unit, onTap: (Long) -> Unit) {
+fun Timeline(
+    vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTransition: (Long) -> Unit, onTap: (Long) -> Unit,
+    onCover: () -> Unit, onAddAudio: () -> Unit, onAddText: () -> Unit,
+) {
     val project = vm.project
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -470,6 +474,32 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTrans
 
                     Box(Modifier.fillMaxWidth().height(TRACK)) {
                         val carried = drag?.takeIf { it.reordering }
+                        // Before the start of the video, as in CapCut: its sound on or off, and its cover.
+                        if (carried == null && project.clips.isNotEmpty()) {
+                            Column(
+                                Modifier.offset(x = half - 116.dp).width(48.dp).fillMaxHeight().clip(RoundedCornerShape(8.dp))
+                                    .clickable { vm.edit { it.copy(muted = !it.muted) } },
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_volume), label("Tắt tiếng video", "Mute the video"),
+                                    tint = if (project.muted) Mint else Color.White, modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    if (project.muted) label("Bật tiếng", "Unmute") else label("Tắt tiếng", "Mute"),
+                                    color = if (project.muted) Mint else Color.White, fontSize = 9.sp, maxLines = 1,
+                                )
+                            }
+                            Box(
+                                Modifier.offset(x = half - 62.dp).size(TRACK).clip(RoundedCornerShape(8.dp)).background(Raised).clickable(onClick = onCover),
+                                contentAlignment = Alignment.BottomCenter,
+                            ) {
+                                val first = project.clips.first()
+                                if (project.cover.isNotEmpty()) Thumb(project.cover, 0, true, Modifier.fillMaxSize())
+                                else Thumb(first.uri, if (first.image) 0L else first.startMs / 1000 * 1000, first.image, Modifier.fillMaxSize())
+                                Pill(label("Ảnh bìa", "Cover"), Modifier.padding(bottom = 3.dp))
+                            }
+                        }
                         var start = 0L
                         project.clips.forEachIndexed { index, clip ->
                             val from = start
@@ -531,6 +561,11 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTrans
                     }
                     Spacer(Modifier.height(6.dp))
 
+                    val room = width(total).coerceAtLeast(170.dp)
+                    if (project.clips.isNotEmpty() && project.sounds.isEmpty()) {
+                        AddRow(half, room, "♪", label("+ Thêm âm thanh", "+ Add audio"), onAddAudio)
+                    }
+
                     // All titles share one box, so one that changes rows under the finger stays the same item.
                     val layerRows = layerLane.values.maxOrNull() ?: -1
                     if (layerRows >= 0) {
@@ -575,6 +610,10 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTrans
                         }
                     }
 
+                    if (project.clips.isNotEmpty() && project.layers.isEmpty() && lines.isEmpty()) {
+                        AddRow(half, room, "T", label("+ Thêm văn bản", "+ Add text"), onAddText)
+                    }
+
                     for (lane in 0..(soundLane.values.maxOrNull() ?: -1)) {
                         Box(Modifier.padding(bottom = 4.dp).fillMaxWidth().height(LANE)) {
                             project.sounds.forEachIndexed { index, sound ->
@@ -595,8 +634,34 @@ fun Timeline(vm: EditorViewModel, modifier: Modifier, onAdd: () -> Unit, onTrans
                 }
             }
         }
+        Clock(vm, Modifier.align(Alignment.TopStart))
         // The playhead stays in the middle; the timeline moves under it.
         Box(Modifier.align(Alignment.TopCenter).fillMaxHeight().width(2.dp).background(Color.White))
+    }
+}
+
+/** Kept apart so the clock can tick without redrawing the whole timeline. */
+@Composable
+private fun Clock(vm: EditorViewModel, modifier: Modifier) {
+    Text(
+        "${timeLabel(vm.positionMs)} / ${timeLabel(vm.project.durationMs)}", color = Muted, fontSize = 11.sp, maxLines = 1,
+        modifier = modifier.background(Bg).padding(start = 10.dp, end = 10.dp).height(18.dp),
+    )
+}
+
+/** An empty track that asks to be filled. */
+@Composable
+private fun AddRow(half: Dp, room: Dp, mark: String, text: String, onClick: () -> Unit) {
+    Box(Modifier.padding(bottom = 4.dp).fillMaxWidth().height(LANE)) {
+        Box(Modifier.offset(x = half - 50.dp).width(40.dp).fillMaxHeight().background(Raised, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+            Text(mark, color = Muted, fontSize = 14.sp)
+        }
+        Box(
+            Modifier.offset(x = half).width(room).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(Raised).clickable(onClick = onClick),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(text, color = Muted, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+        }
     }
 }
 

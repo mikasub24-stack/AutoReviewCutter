@@ -405,4 +405,47 @@ class ModelTest {
         assertEquals(2f, pitchRatio(12f, VoiceFx.NONE), 0.0001f)
         assertEquals(1f, pitchRatio(-7f, VoiceFx.CHIPMUNK), 0.0001f)
     }
+
+    @Test
+    fun animationsStartGoneAndEndInPlace() {
+        val side = 64
+        val picture = IntArray(side * side) { 0xFF000000.toInt() or (((it % side) * 4) shl 16) or (((it / side) * 4) shl 8) or 200 }
+        for (anim in ClipAnim.entries) {
+            for (leaving in listOf(false, true)) {
+                val still = animFrame(picture, side, side, anim, 0f, leaving, 0.3f)
+                assertTrue("$anim changes a picture that is in place", still.contentEquals(picture))
+                val gone = animFrame(picture, side, side, anim, 1f, leaving, 0.3f)
+                if (anim != ClipAnim.NONE) assertTrue("$anim leaves the picture as it was", !gone.contentEquals(picture))
+                val half = animFrame(picture, side, side, anim, 0.5f, leaving, 0.3f)
+                if (anim != ClipAnim.NONE) assertTrue("$anim does nothing half way", !half.contentEquals(picture))
+            }
+        }
+    }
+
+    @Test
+    fun clipAnimationsRunAtBothEndsAndStayThereWhenCut() {
+        val c = clip(4000).copy(animIn = ClipAnim.FADE, animInMs = 1000, animOut = ClipAnim.SPIN, animOutMs = 500)
+        assertEquals(1f, c.animAt(0).away, 0.001f)
+        assertEquals(ClipAnim.FADE, c.animAt(500).anim)
+        assertEquals(ClipAnim.NONE, c.animAt(2000).anim)
+        assertEquals(ClipAnim.SPIN, c.animAt(3750).anim)
+        assertEquals(0.5f, c.animAt(3750).away, 0.001f)
+        assertTrue(c.animAt(3900).leaving)
+        val cut = Project(clips = listOf(c)).split(2000)
+        assertEquals(listOf(ClipAnim.FADE, ClipAnim.NONE), cut.clips.map { it.animIn })
+        assertEquals(listOf(ClipAnim.NONE, ClipAnim.SPIN), cut.clips.map { it.animOut })
+    }
+
+    @Test
+    fun everyShapeGivesAFrameThatCanBeEncoded() {
+        for (ratio in Ratio.entries) {
+            for (side in listOf(360, 720, 1080, 1440, 2160)) {
+                val (w, h) = Project(ratio = ratio, originalShape = 1.78f).outputSize(side)
+                assertTrue("$ratio $side gives ${w}x$h", w % 2 == 0 && h % 2 == 0 && w <= MAX_SIDE && h <= MAX_SIDE && w > 0 && h > 0)
+                assertEquals(Project(ratio = ratio, originalShape = 1.78f).shape, w.toFloat() / h, 0.02f)
+            }
+        }
+        assertEquals(1080 to 1920, Project(ratio = Ratio.PORTRAIT).outputSize(1080))
+        assertEquals(1920 to 1080, Project(ratio = Ratio.LANDSCAPE).outputSize(1080))
+    }
 }

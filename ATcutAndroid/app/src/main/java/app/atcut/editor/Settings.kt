@@ -156,7 +156,7 @@ fun SettingsScreen(onClose: () -> Unit) {
             ChipRow { BACKDROPS.forEachIndexed { i, b -> Chip(label(b.vi, b.en), Ui.backdrop == i) { Prefs.setBackdrop(i) } } }
 
             Section(label("Khung hình của dự án mới", "Ratio of new projects"))
-            ChipRow { Ratio.entries.forEach { r -> Chip(r.label, tick >= 0 && Prefs.ratio == r) { set { Prefs.ratio = r } } } }
+            ChipRow { Ratio.entries.forEach { r -> Chip(r.title, tick >= 0 && Prefs.ratio == r) { set { Prefs.ratio = r } } } }
 
             Section(label("Độ phân giải xuất", "Export resolution"))
             ChipRow { for (side in intArrayOf(720, 1080, 1440, 2160)) Chip(shortSideLabel(side), tick >= 0 && Prefs.resolution == side) { set { Prefs.resolution = side } } }

@@ -338,6 +338,19 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             val clips = importClips(uris)
             if (clips.size < uris.size) message = tr("Không mở được một số tệp", "Some files could not be opened")
             if (clips.isNotEmpty()) edit { it.copy(clips = it.clips + clips) }
+            if (project.ratio == Ratio.ORIGINAL && project.originalShape == 0f) setRatio(Ratio.ORIGINAL)
+        }
+    }
+
+    /** True while the shape of the frame is being chosen. */
+    var sizing by mutableStateOf(false)
+
+    fun setRatio(ratio: Ratio) {
+        val first = project.clips.firstOrNull()
+        if (ratio != Ratio.ORIGINAL || first == null) return edit { it.copy(ratio = ratio) }
+        viewModelScope.launch {
+            val shape = withContext(Dispatchers.IO) { Media.shapeOf(context, first) }
+            edit { it.copy(ratio = ratio, originalShape = shape) }
         }
     }
 
@@ -419,6 +432,35 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 edit { it.copy(layers = it.layers + layer) }
                 selectedId = layer.id
             }
+        }
+    }
+
+    /** The picture on screen becomes the cover: the exported video starts with it. */
+    fun coverFromFrame() {
+        if (project.clips.isEmpty()) return
+        pause()
+        val snapshot = project.copy(cover = "")
+        val at = positionMs.coerceAtMost((snapshot.durationMs - 1).coerceAtLeast(0))
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                runCatching {
+                    stillFrame(context, snapshot, at)?.let { bitmap ->
+                        val file = File(File(context.filesDir, "media").apply { mkdirs() }, "cover-${nextId()}.jpg")
+                        file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, it) }
+                        Uri.fromFile(file).toString()
+                    }
+                }.getOrNull()
+            }
+            if (path == null) message = tr("Không lấy được khung hình", "Could not read the frame")
+            else edit { it.copy(cover = path) }
+        }
+    }
+
+    fun coverFromPicture(uri: Uri) {
+        viewModelScope.launch {
+            val path = withContext(Dispatchers.IO) { Media.importImage(context, uri) }
+            if (path == null) message = tr("Không mở được ảnh", "Could not open the picture")
+            else edit { it.copy(cover = path) }
         }
     }
 
@@ -868,7 +910,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             layers = p.layers.filter { it.kind == LayerKind.BLUR }.map { Layer(LayerKind.BLUR, 0, 1, id = it.id) },
             captionStyle = CaptionStyle(), name = "", resolution = 0, canvas = if (pictured.isEmpty()) Canvas.FIT else p.canvas,
             clips = p.clips.mapIndexed { i, c ->
-                val plain = c.copy(captions = emptyList(), fx = Fx.NONE, fxStrength = 0f, fxSpeed = 1f, motion = Motion.NONE, motionStrength = 1f, motionSpeed = 1f, transitionMs = 0)
+                val plain = c.copy(captions = emptyList(), fx = Fx.NONE, fxStrength = 0f, fxSpeed = 1f, motion = Motion.NONE, motionStrength = 1f, motionSpeed = 1f, transitionMs = 0, animIn = ClipAnim.NONE, animInMs = 0, animOut = ClipAnim.NONE, animOutMs = 0)
                 if (i in pictured) plain else plain.copy(filter = Filter.NONE, filterStrength = 1f, adjust = Adjust(), zoom = 1f, panX = 0f, panY = 0f, tilt = 0f)
             },
         )

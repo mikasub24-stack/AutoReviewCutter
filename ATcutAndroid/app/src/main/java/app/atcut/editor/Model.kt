@@ -61,6 +61,35 @@ enum class Anim(val vi: String, val en: String) {
     ZOOM("Phóng to", "Zoom"), BOUNCE("Nảy", "Bounce"), TYPE("Đánh máy", "Typewriter"), SHAKE("Rung", "Shake"), SWING("Lắc lư", "Swing"),
 }
 
+/** The ways a whole clip can come in or leave. The order is the shader's numbering. */
+enum class ClipAnim(val vi: String, val en: String, val family: Int = 0) {
+    NONE("Không có", "None"),
+    FADE("Mờ dần", "Fade"), ZOOM_IN("Phóng to", "Zoom in"), ZOOM_OUT("Thu nhỏ", "Zoom out"),
+    LEFT("Trượt trái", "Slide left"), RIGHT("Trượt phải", "Slide right"), UP("Trượt lên", "Slide up"), DOWN("Trượt xuống", "Slide down"),
+    SPIN("Xoay tròn", "Spin"), ROLL("Lăn", "Roll"), FLIP("Lật ngang", "Flip"), SQUASH("Ép dẹt", "Squash"),
+    SHAKE("Rung mạnh", "Shake"), BOUNCE("Nảy", "Bounce"), SWING("Đung đưa", "Swing"),
+    CIRCLE("Mở tròn", "Circle", 1), DIAMOND("Hình thoi", "Diamond", 1), CLOCK("Kim đồng hồ", "Clock", 1), WIPE("Kéo màn", "Wipe", 1),
+    DOOR("Mở cửa", "Door", 1), BLINDS("Rèm sọc", "Blinds", 1), STRIPES("Sọc so le", "Stripes", 1), GRAINS("Tan hạt", "Dissolve", 1),
+    BLUR("Mờ nhoè", "Blur", 2), FLASH("Chớp sáng", "Flash", 2), LIGHT("Vệt sáng", "Light leak", 2), TV("Tắt tivi", "TV off", 2),
+    GLITCH("Giật hình", "Glitch", 2), RGB("Tách màu", "Colour split", 2), SWIRL("Xoáy", "Swirl", 2), PIXEL("Vỡ ô", "Pixelate", 2),
+}
+
+/** What a clip is doing [t] milliseconds after it starts: which animation, how far from its place, and whether it is leaving. */
+data class AnimState(val anim: ClipAnim, val away: Float, val leaving: Boolean)
+
+fun Clip.animAt(t: Long): AnimState {
+    val total = durationMs
+    if (animIn != ClipAnim.NONE) {
+        val span = minOf(animInMs, total / 2).coerceAtLeast(1)
+        if (t < span) return AnimState(animIn, (1f - t.toFloat() / span).coerceIn(0f, 1f), false)
+    }
+    if (animOut != ClipAnim.NONE) {
+        val span = minOf(animOutMs, total / 2).coerceAtLeast(1)
+        if (t > total - span) return AnimState(animOut, (1f - (total - t).toFloat() / span).coerceIn(0f, 1f), true)
+    }
+    return AnimState(ClipAnim.NONE, 0f, false)
+}
+
 /** What can be done to a voice. [semitones] is how far the effect moves the pitch by itself. */
 enum class VoiceFx(val vi: String, val en: String, val semitones: Int = 0) {
     NONE("Giọng gốc", "Original"), CHIPMUNK("Giọng chuột", "Chipmunk", 7), DEEP("Giọng trầm", "Deep", -6),
@@ -77,9 +106,14 @@ enum class Canvas(val vi: String, val en: String) {
     FIT("Nền đen", "Black bars"), BLUR("Nền mờ", "Blurred"), WHITE("Nền trắng", "White"), FILL("Lấp đầy", "Fill"),
 }
 
+/** The shapes of the frame, in the order they are offered. ORIGINAL takes the shape of the first video. */
 enum class Ratio(val w: Int, val h: Int, val label: String) {
-    PORTRAIT(9, 16, "9:16"), LANDSCAPE(16, 9, "16:9"), SQUARE(1, 1, "1:1"), FEED(4, 5, "4:5"), CLASSIC(3, 4, "3:4"), WIDE(21, 9, "21:9"),
+    ORIGINAL(0, 0, ""), PORTRAIT(9, 16, "9:16"), LANDSCAPE(16, 9, "16:9"), SQUARE(1, 1, "1:1"), TV(4, 3, "4:3"), CLASSIC(3, 4, "3:4"),
+    FEED(4, 5, "4:5"), PHONE(375, 812, "5.8\""), DOUBLE(2, 1, "2:1"), SCOPE(47, 20, "2.35:1"), FLAT(37, 20, "1.85:1"), WIDE(21, 9, "21:9"), CINERAMA(128, 27, "128:27"),
 }
+
+/** No side of an exported picture is longer than this: phone encoders stop around here. */
+const val MAX_SIDE = 3840
 
 const val MIN_CLIP_MS = 100L
 const val TRANSITION_MS = 500L
@@ -162,6 +196,10 @@ data class Clip(
     /** Its own sound: higher or lower in semitones, through a voice effect, with steady noise taken away. */
     val pitch: Float = 0f,
     val voiceFx: VoiceFx = VoiceFx.NONE,
+    val animIn: ClipAnim = ClipAnim.NONE,
+    val animInMs: Long = ANIM_MS,
+    val animOut: ClipAnim = ClipAnim.NONE,
+    val animOutMs: Long = ANIM_MS,
     val denoise: Boolean = false,
     val id: Long = nextId(),
 ) {
@@ -329,7 +367,12 @@ data class Project(
     val muted: Boolean = false,
     /** A picture shown as the very first frame of the exported video, so that it is the one seen in galleries. */
     val cover: String = "",
+    /** Width over height of the first video when [ratio] is ORIGINAL. */
+    val originalShape: Float = 0f,
 ) {
+    /** Width over height of the frame. */
+    val shape: Float get() = if (ratio != Ratio.ORIGINAL) ratio.w.toFloat() / ratio.h else if (originalShape > 0f) originalShape.coerceIn(0.2f, 5f) else 9f / 16f
+
     val durationMs: Long get() = clips.sumOf { it.durationMs }
 
     fun startOf(index: Int): Long = clips.take(index).sumOf { it.durationMs }
@@ -362,9 +405,9 @@ data class Project(
         if (at - c.startMs < MIN_CLIP_MS || c.endMs - at < MIN_CLIP_MS) return this
         val first = c.lines(c.startMs, at)
         val taken = first.mapTo(HashSet()) { it.id }
-        val left = c.copy(endMs = at, captions = first)
+        val left = c.copy(endMs = at, captions = first, animOut = ClipAnim.NONE)
         val right = c.copy(
-            startMs = at, transition = Transition.NONE, id = nextId(),
+            startMs = at, transition = Transition.NONE, id = nextId(), animIn = ClipAnim.NONE,
             captions = c.lines(at, c.endMs).map { if (it.id in taken) it.copy(id = nextId()) else it },
         )
         return copy(clips = clips.take(i) + left + right + clips.drop(i + 1))
@@ -376,6 +419,7 @@ data class Project(
         val taken = HashSet<Long>()
         val list = parts.mapIndexed { n, part ->
             val lines = c.lines(part.startMs, part.endMs).map { if (taken.add(it.id)) it else it.copy(id = nextId()) }
+            val part = part.copy(animIn = if (n == 0) part.animIn else ClipAnim.NONE, animOut = if (n == parts.lastIndex) part.animOut else ClipAnim.NONE)
             if (n == 0) part.copy(id = c.id, transition = c.transition, captions = lines) else part.copy(id = nextId(), transition = Transition.NONE, captions = lines)
         }
         return copy(clips = clips.take(i) + list + clips.drop(i + 1))
@@ -454,8 +498,14 @@ data class Project(
     /** Output frame size for a given short side; both values are even, as encoders require. */
     fun outputSize(shortSide: Int): Pair<Int, Int> {
         fun even(v: Int) = v - v % 2
-        return if (ratio.w <= ratio.h) even(shortSide) to even(shortSide * ratio.h / ratio.w)
-        else even(shortSide * ratio.w / ratio.h) to even(shortSide)
+        val (rw, rh) = if (ratio == Ratio.ORIGINAL) (shape * 10_000).toInt() to 10_000 else ratio.w to ratio.h
+        var short = shortSide
+        var long = (shortSide.toLong() * maxOf(rw, rh) / minOf(rw, rh)).toInt()
+        if (long > MAX_SIDE) {
+            short = (short.toLong() * MAX_SIDE / long).toInt()
+            long = MAX_SIDE
+        }
+        return if (rw <= rh) even(short) to even(long) else even(long) to even(short)
     }
 
     fun timedCaptions(): List<TimedCap> {

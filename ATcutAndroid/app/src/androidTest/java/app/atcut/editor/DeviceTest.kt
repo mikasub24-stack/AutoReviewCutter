@@ -743,6 +743,26 @@ class TouchTest {
         assertTrue("zoom did nothing: ${whole.differs(close)}", whole.differs(close) > 30)
         back()
 
+        // An animation: a card picks it, and the video shows it at the end it belongs to.
+        tool("Animation")
+        rule.onNodeWithText("Fade").performClick()
+        rule.waitForIdle()
+        assertEquals(ClipAnim.FADE, vm.project.clips[0].animIn)
+        rule.onNodeWithTag("slider-Duration").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        assertTrue("duration slider: ${vm.project.clips[0].animInMs}", vm.project.clips[0].animInMs > 1000)
+        ui {
+            pause()
+            seek(0)
+        }
+        shot("9-animation")
+        val gone = sample()
+        ui { seek(2500) }
+        val there = sample()
+        assertTrue("the animation did not show: ${gone.light()} then ${there.light()}", gone.light() < there.light() - 30)
+        back()
+        ui { setClip { it.copy(animIn = ClipAnim.NONE) } }
+
         // A title: its own sliders move it on the picture.
         ui {
             selectedId = null
