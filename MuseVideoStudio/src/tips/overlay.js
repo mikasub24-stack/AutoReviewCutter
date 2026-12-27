@@ -66,7 +66,7 @@ export function drawOverlay(ctx, W, H, o) {
   // tên mẹo: một thẻ nhỏ góc trên trái
   if (o.number) {
     const k = o.kind === 'card' ? back(t / 0.45) : 1;
-    const size = (vertical ? 40 : 36) * s, badge = size * 1.62, pad = 10 * s, small = size * 0.46, head = o.of > 1 ? `TRICK ${o.number} OF ${o.of}` : '';
+    const size = (vertical ? 44 : 42) * s, badge = size * 1.62, pad = 10 * s, small = size * 0.46, head = o.of > 1 ? `TRICK ${o.number} OF ${o.of}` : '';
     ctx.font = `800 ${size}px ${FONT}`;
     const rows = lines(ctx, o.tipTitle, (vertical ? 800 : 620) * s), lh = size * 1.18;
     const tw = Math.max(...rows.map(r => ctx.measureText(r).width));
@@ -86,7 +86,7 @@ export function drawOverlay(ctx, W, H, o) {
 
   // nhãn bước: một dòng ngắn ở đáy (đoạn giải thích chỉ đọc lời, không in chữ)
   if (o.kind === 'step') {
-    const k = ease((t - 0.1) / 0.35), size = (vertical ? 40 : 37) * s;
+    const k = ease((t - 0.1) / 0.35), size = (vertical ? 44 : 44) * s;
     const tag = o.op === 'check' ? (o.ok ? 'RESULT' : 'AVOID') : `STEP ${o.step}`;
     ctx.font = `800 ${size * 0.72}px ${FONT}`;
     const tagW = ctx.measureText(tag).width + 18 * s;
@@ -107,7 +107,7 @@ export function drawOverlay(ctx, W, H, o) {
 
   // số đo / thẻ gắn vào vật
   for (const pill of o.pills || []) {
-    const k = back(pill.k / 0.4), size = (vertical ? 36 : 33) * s;
+    const k = back(pill.k / 0.4), size = (vertical ? 40 : 38) * s;
     if (pill.k <= 0) continue;
     ctx.save(); ctx.translate(pill.x, pill.y); ctx.scale(k, k);
     ctx.font = `800 ${size}px ${FONT}`;

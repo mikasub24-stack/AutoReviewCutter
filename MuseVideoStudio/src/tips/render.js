@@ -193,6 +193,10 @@ function pieceView(piece, seed) {
           const len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) || 1, n = [-(d.b[1] - d.a[1]) / len * 8, (d.b[0] - d.a[0]) / len * 8];
           stroke([d.a[0] - n[0], d.a[1] - n[1]], [d.a[0] + n[0], d.a[1] + n[1]], sat(k * 6), 1.3, lead);
           if (k >= 0.99) stroke([d.b[0] - n[0], d.b[1] - n[1]], [d.b[0] + n[0], d.b[1] + n[1]], 1, 1.3, lead);
+          if (k >= 0.99) {   // mũi tên kích thước ở hai đầu
+            const t = [(d.b[0] - d.a[0]) / len * 9, (d.b[1] - d.a[1]) / len * 9], h = [n[0] * 0.55, n[1] * 0.55];
+            for (const [p, s] of [[d.a, 1], [d.b, -1]]) { stroke(p, [p[0] + t[0] * s + h[0], p[1] + t[1] * s + h[1]], 1, 1.3, lead); stroke(p, [p[0] + t[0] * s - h[0], p[1] + t[1] * s - h[1]], 1, 1.3, lead); }
+          }
         } else if (d.k === 'x') {
           const [u1, v1, u2, v2] = d.area, iu = (u2 - u1) * 0.12, iv = (v2 - v1) * 0.12;
           stroke([u1 + iu, v1 + iv], [u2 - iu, v2 - iv], sat(k / 0.45), 2.8, lead);
@@ -345,14 +349,17 @@ function cameraKeys() {
     let k;
     const flatSet = tip.set && ['wall', 'mat', 'floor'].includes(tip.set.kind);
     if (flatSet && seg.kind !== 'intro' && seg.kind !== 'outro') {   // nhìn gần như thẳng xuống như clip mẫu
-      const wall = tip.set.kind === 'wall', top = (wall ? 64 : tip.set.kind === 'floor' ? 68 : 66) * rad, ang = v ? 0 : 0;
+      const wall = tip.set.kind === 'wall', top = (wall ? 72 : tip.set.kind === 'floor' ? 68 : 66) * rad, ang = v ? 0 : 0;
       let pts = all(seg.kind === 'step' ? st[seg.step] : seg.kind === 'card' ? st[0] : st[st.length - 1]);
       if (seg.kind === 'step') {
         const step = tip.steps[seg.step], focus = P.focusPoints(st[seg.step], step).map(p => V(p[0] / 1000, p[1] / 1000, p[2] / 1000));
         pts = ['arrange', 'check', 'measure'].includes(step.do) ? pts.concat(all(st[seg.step + 1])) : focus;
         const near = false;
-        if (!['arrange', 'check', 'measure'].includes(step.do)) pts = pts.concat(P.outline(P.pieceOf(st[seg.step], step.on)).map(p => V(p[0] / 1000, p[1] / 1000, p[2] / 1000)));
-        k = frameFor(pts, { ...lim, elev: step.do === 'split' || step.do === 'nail' || step.do === 'drill' ? top - 16 * rad : top, azim: ang + (seg.step % 2 ? 2 : -2) * rad, min: near ? lim.min * 0.9 : lim.min, max: lim.max * (near ? 0.85 : 1.25) });
+        const close = wall && ['mark', 'line', 'write', 'measure', 'split', 'nail'].includes(step.do);
+        if (close) { const c = focus.reduce((m, p) => m.add(p), V()).multiplyScalar(1 / focus.length); pts = focus.concat([c.clone().add(V(-0.17, 0, -0.08)), c.clone().add(V(0.17, 0, 0.08))]); }
+        else if (!['arrange', 'check', 'measure'].includes(step.do)) pts = pts.concat(P.outline(P.pieceOf(st[seg.step], step.on)).map(p => V(p[0] / 1000, p[1] / 1000, p[2] / 1000)));
+        if (close) k = frameFor(pts, { ...lim, elev: top - (step.do === 'split' || step.do === 'nail' ? 14 : 4) * rad, azim: ang + (seg.step % 2 ? 2 : -2) * rad, min: 0.2, max: 0.36 });
+        else k = frameFor(pts, { ...lim, elev: step.do === 'split' || step.do === 'nail' || step.do === 'drill' ? top - 16 * rad : top, azim: ang + (seg.step % 2 ? 2 : -2) * rad, min: near ? lim.min * 0.9 : lim.min, max: lim.max * (near ? 0.85 : 1.25) });
       } else k = frameFor(pts, { ...lim, elev: top - (seg.kind === 'why' ? 14 : 0) * rad, azim: ang + (seg.kind === 'why' ? 8 : 0) * rad, pad: 0.08, max: lim.max * 1.35 });
       if (tip.set.kind === 'floor' && seg.kind === 'step' && ['arrange', 'check'].includes(tip.steps[seg.step].do)) {   // thấy cả chân tường khi gạch vào chỗ
         const z = tip.set.wallZ / 1000; k = frameFor(pts.concat([V(-0.25, 0.3, z - 0.02), V(0.25, 0.3, z - 0.02)]), { ...lim, elev: top, azim: ang, max: lim.max * 1.35 });
@@ -470,8 +477,12 @@ function setProps(set) {
       for (let i = 0; i < 26000; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '160,150,140'},${Math.random() * 0.09})`; x.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2); }
       const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(3, 3);
       setCache.set('wall', new THREE.MeshStandardMaterial({ map, roughness: 0.92 }));
-      const floor = benchTop(8); floor.map.repeat.set(1.4, 0.7); floor.normalMap.repeat.set(1.4, 0.7); floor.color = new THREE.Color(0xf3e0c4);
-      setCache.set('floor', floor);
+      const fc = document.createElement('canvas'); fc.width = 2048; fc.height = 1024; const fx = fc.getContext('2d');
+      fx.fillStyle = '#e9e4da'; fx.fillRect(0, 0, 2048, 1024);
+      for (let y = 0; y < 1024; y += 128) { fx.fillStyle = 'rgba(120,110,95,.28)'; fx.fillRect(0, y, 2048, 3); for (let x = (y / 128 % 2) * 300; x < 2048; x += 600) fx.fillRect(x, y, 3, 128); }
+      for (let i = 0; i < 20000; i++) { fx.fillStyle = `rgba(${Math.random() < 0.5 ? '150,138,120' : '255,255,255'},${Math.random() * 0.12})`; fx.fillRect(Math.random() * 2048, Math.random() * 1024, 2, 2); }
+      const fm = new THREE.CanvasTexture(fc); fm.colorSpace = THREE.SRGBColorSpace; fm.anisotropy = 8;
+      setCache.set('floor', new THREE.MeshStandardMaterial({ map: fm, roughness: 0.7 }));
     }
     const fz = (set.floorZ || 0) / 1000;
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.4), setCache.get('wall'));
@@ -701,7 +712,7 @@ function setupStep(st, seg, tip, list) {
       const side = V(-dir.z, 0, dir.x);
       const useSquare = step.do === 'line' && len <= 0.2;
       if (side.x > 0.3 || (Math.abs(side.x) <= 0.3 && side.z > 0)) { start = pb.clone(); dir.negate(); }
-      const flat = hold(useSquare ? Tools.setSquare(Math.max(0.16, len + 0.05)) : Tools.ruler(Math.max(0.3, Math.round((len + 0.07) * 100) / 100)));
+      const flat = hold(useSquare ? Tools.setSquare(Math.max(0.16, len + 0.05)) : Tools.ruler(Math.max(0.3, Math.round((len + 0.07) * 100) / 100), step.do === 'measure'));
       const perp = V(-dir.z, 0, dir.x);
       const home = start.clone().addScaledVector(dir, -0.025).addScaledVector(perp, 0.0022);
       flat.rotation.y = Math.atan2(-dir.z, dir.x);
@@ -841,7 +852,7 @@ function setupStep(st, seg, tip, list) {
           let da = p.to.angle - p.from.angle;
           while (da > Math.PI) da -= Math.PI * 2;
           while (da < -Math.PI) da += Math.PI * 2;
-          const pose = { ...p.from, cx: lerp(p.from.cx, p.to.cx, k), cz: lerp(p.from.cz, p.to.cz, k), y: lerp(p.from.y, p.to.y, k) + arc * 38, angle: p.from.angle + da * k };
+          const pose = { ...p.from, cx: lerp(p.from.cx, p.to.cx, k), cz: lerp(p.from.cz, p.to.cz, k), y: lerp(p.from.y, p.to.y, k) + arc * (step.lift || 38), angle: p.from.angle + da * k };
           p.view.pose(pose);
           if (q >= i - 0.15 && q < i + 1.05) {
             const c = P.centroid(p.from.blocks[0].poly);

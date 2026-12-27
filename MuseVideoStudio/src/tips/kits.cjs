@@ -78,15 +78,15 @@ const trimBox = {
     const poses = ids.map((id, i) => ({ piece: id, ...poseFor(L, W, slot[i], place[i]) }));
     const f = (u, v) => [u / L, v / W];
     const steps = [
-      [0, { do: 'arrange', on: 'A', moves: [{ piece: 'A', cx: 0, cz: Zf - W / 2, angle: 0, y: BH }] }, { do: 'check', on: 'BOX', ok: false, note: 'Boxed-in pipe', noteAt: [0.5, 0.75] }],
-      [1, { do: 'arrange', on: 'A', moves: [{ piece: 'A', ...work, y: 0 }] }, { do: 'measure', on: 'BOX', from: [0, 0.86], to: [1, 0.86], text: cm(B) }, { do: 'measure', on: 'BOX', from: [0.12, W / Hb], to: [0.12, 1], text: cm(R) }],
+      [0, { do: 'arrange', on: 'A', lift: 110, moves: [{ piece: 'A', cx: 0, cz: Zf - W / 2, angle: 0, y: BH }] }, { do: 'check', on: 'BOX', ok: false, note: 'Boxed-in pipe', noteAt: [0.5, 0.75] }],
+      [1, { do: 'arrange', on: 'A', lift: 110, moves: [{ piece: 'A', ...work, y: 0 }] }, { do: 'measure', on: 'BOX', from: [0, 0.86], to: [1, 0.86], text: cm(B) }, { do: 'measure', on: 'BOX', from: [0.12, W / Hb], to: [0.12, 1], text: cm(R) }],
       [2, { do: 'mark', on: 'A', at: f(t1, W * 0.3) }, { do: 'measure', on: 'A', from: f(t1, W * 0.14), to: f(t2, W * 0.14), text: cm(Hb) }, { do: 'mark', on: 'A', at: f(t2, W * 0.3) },
         { do: 'measure', on: 'A', from: f(t2, W * 0.14), to: f(t3, W * 0.14), text: cm(B) }, { do: 'mark', on: 'A', at: f(t3, W * 0.3) },
         { do: 'measure', on: 'A', from: f(t3, W * 0.14), to: f(t4, W * 0.14), text: cm(Hb) }, { do: 'mark', on: 'A', at: f(t4, W * 0.3) }],
       [3, { do: 'line', on: 'A', from: f(t1, 0), to: f(t1 - W, W) }, { do: 'line', on: 'A', from: f(t2, 0), to: f(t2 - W, W) }, { do: 'line', on: 'A', from: f(t3, 0), to: f(t3 + W, W) }, { do: 'line', on: 'A', from: f(t4, 0), to: f(t4 + W, W) },
         ...[[t1 / 2, '1'], [(t1 + t2) / 2 - W / 2, '2'], [(t2 + t3) / 2, '3'], [(t3 + t4) / 2 + W / 2, '4'], [(t4 + L) / 2, '5']].map(([u, n]) => ({ do: 'write', on: 'A', at: f(u, W * 0.55), text: n }))],
       [4, { do: 'split', on: 'A', into: 'B', from: f(t1, 0), to: f(t1 - W, W) }, { do: 'split', on: 'B', into: 'C', from: f(t2, 0), to: f(t2 - W, W) }, { do: 'split', on: 'C', into: 'D', from: f(t3, 0), to: f(t3 + W, W) }, { do: 'split', on: 'D', into: 'E', from: f(t4, 0), to: f(t4 + W, W) }],
-      [5, { do: 'arrange', on: 'A', moves: [poses[0], poses[3], poses[2], poses[1], poses[4]] }],
+      [5, { do: 'arrange', on: 'A', lift: 110, moves: [poses[0], poses[3], poses[2], poses[1], poses[4]] }],
       [6, { do: 'nail', on: 'C', at: f(t2 + B / 2, W / 2) }],
       [7, { do: 'check', on: 'C', ok: true }]
     ];
