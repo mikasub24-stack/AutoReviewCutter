@@ -28,14 +28,14 @@ test('Video mẹo: đọc tiến độ của farm.py', () => {
   assert.ok(T.defaultWorkers() >= 1);
 });
 
-test('nối dây: tab Video mẹo kiểu hôm qua có nút ở cột trái, bảng riêng, gọi đủ các việc, đóng gói bộ vẽ trong bản cài Windows', () => {
+test('nối dây: tab «Mẹo mộc 3D» một nút, Mộc dùng bộ vẽ hôm qua (vmeo*), Lát gạch dùng cảnh 3D, đóng gói bộ vẽ trong bản cài Windows', () => {
   const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-  const html = src('src/index.html'), ui = src('src/vmeo-ui.js'), main = src('src/main.cjs'), pre = src('src/preload.cjs'), r = src('src/renderer.js');
-  assert.match(html, /id="navVmeo"/); assert.match(html, /id="vmeoPanel"/); assert.match(html, /<script src="vmeo-ui\.js"><\/script>/);
-  for (const id of ['vmeoPack', 'vmeoWorkers', 'vmeoLong', 'vmeoList', 'vmeoStart', 'vmeoStop', 'vmeoOpen', 'vmeoStatus', 'vmeoProgress', 'vmeoThumbs', 'vmeoThumbKind', 'vmeoThumbStatus', 'vmeoOutput', 'vmeoAll', 'vmeoNone', 'vmeoMode', 'vmeoGenre', 'vmeoCount', 'vmeoUnits', 'vmeoTopic', 'vmeoMuseShorts', 'vmeoVoiceSetup', 'vmeoVoiceState', 'vmeoAgain', 'vmeoMuseBox', 'vmeoPackBox'])
-    { assert.match(html, new RegExp(`id="${id}"`), id); assert.match(ui, new RegExp(`'${id}'`), id); }
-  for (const h of ['vmeoPacks', 'vmeoMake', 'vmeoCancel', 'vmeoReveal', 'vmeoThumbs', 'vmeoMuse', 'vmeoSetupVoice']) { assert.match(main, new RegExp(`${h}: async`), h); assert.match(pre, new RegExp(`'${h}'`), h); }
-  assert.match(r, /\['vmeo','vmeoUi'\]/); assert.match(r, /\$\('navVmeo'\)\.onclick=\(\)=>setMode\('vmeo'\)/);
+  const html = src('src/index.html'), ui = src('src/tips-ui.js'), main = src('src/main.cjs'), pre = src('src/preload.cjs'), r = src('src/renderer.js');
+  assert.match(html, /id="navTips"/); assert.doesNotMatch(html, /navVmeo|vmeoPanel|vmeo-ui\.js/); assert.match(html, /<script src="tips-ui\.js"><\/script>/);
+  assert.match(html, /<option value="wood" selected>/); assert.match(html, /<option value="tile">/);
+  for (const h of ['vmeoMuse', 'vmeoCancel', 'vmeoReveal', 'vmeoThumbs']) { assert.match(main, new RegExp(`${h}: async`), h); assert.match(pre, new RegExp(`'${h}'`), h); assert.match(ui, new RegExp(`'${h}'`), h); }
+  assert.match(ui, /call\('tipsMake'/);
+  assert.match(r, /saved==='vmeo'\)mode='tips'/);
   assert.match(src('tools/build-installer.cjs'), /from:'tips',to:'tips'/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'muse-unreal-thu.yml'), 'utf8'), /render\.dll/);
 });
