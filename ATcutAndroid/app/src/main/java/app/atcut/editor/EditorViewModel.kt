@@ -114,6 +114,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         (0 until a.length()).map { a.getJSONObject(it) }.map { Voice(it.getString("n"), it.getString("v"), it.getString("r"), it.getString("l")) }
     }
 
+    val studio = VoiceStudio(application)
+
     val clip: Clip? get() = project.clip(selectedId)
     val layer: Layer? get() = project.layer(selectedId)
     val sound: Sound? get() = project.sound(selectedId)
@@ -709,11 +711,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val file = withContext(Dispatchers.IO) {
                     val dir = File(context.cacheDir, "voices").apply { mkdirs() }
-                    val cached = File(dir, voice.type.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".mp3")
-                    if (cached.length() < 300) {
-                        val bytes = runInterruptible { CapCut().speak(voiceSample(voice.language), voice) }
-                        cached.writeBytes(bytes)
-                    }
+                    // Names with accents would otherwise fall together into one file name.
+                    val cached = File(dir, voice.type.replace(Regex("[^A-Za-z0-9_-]"), "_") + "_" + Integer.toHexString(voice.type.hashCode()) + soundEnding(voice))
+                    if (cached.length() < 300) cached.writeBytes(read(voiceSample(voice.language), voice))
                     cached
                 }
                 pause()
@@ -727,7 +727,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 throw e
             } catch (e: Exception) {
                 Log.w("ATCUT", "voice sample", e)
-                message = tr("Không nghe thử được giọng này. Kiểm tra mạng.", "This voice could not be played. Check your connection.")
+                message = if (LocalVoices.isLocal(voice.type)) tr("Không nghe thử được giọng này.", "This voice could not be played.")
+                    else tr("Không nghe thử được giọng này. Kiểm tra mạng.", "This voice could not be played. Check your connection.")
             } finally {
                 previewing = ""
             }
@@ -741,14 +742,65 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         previewing = ""
     }
 
-    /** Reads [text] with a CapCut voice and puts the sound at [atMs]. */
+    // ----- voices that run on the phone
+
+    private fun soundEnding(voice: Voice) = if (LocalVoices.isLocal(voice.type)) ".wav" else ".mp3"
+
+    /** The sound of [text] read by [voice], by the phone itself or by the online service. */
+    private suspend fun read(text: String, voice: Voice): ByteArray = withContext(Dispatchers.IO) {
+        val running = coroutineContext
+        runInterruptible {
+            if (LocalVoices.isLocal(voice.type)) studio.engine.speak(text, voice.type, cancelled = { !running.isActive })
+            else CapCut().speak(text, voice)
+        }
+    }
+
+    fun installPhoneVoices() {
+        val title = tr("Đang tải bộ giọng…", "Downloading the voices…")
+        job(title) {
+            try {
+                withContext(Dispatchers.IO) {
+                    val running = coroutineContext
+                    studio.engine.install({ busy = Busy(title, it) }) { !running.isActive }
+                }
+            } catch (e: java.io.IOException) {
+                Log.w("ATCUT", "voices download", e)
+                error(tr("Tải bộ giọng chưa xong. Kiểm tra mạng và chỗ trống rồi bấm lại, máy sẽ tải tiếp.",
+                    "The download did not finish. Check your connection and free space, then tap again to carry on."))
+            }
+            studio.refresh()
+        }
+    }
+
+    fun cloneVoice(name: String, sample: VoiceSample, done: (Voice) -> Unit) {
+        job(tr("Đang tạo giọng của bạn…", "Making your voice…")) {
+            val made = try {
+                withContext(Dispatchers.IO) { studio.engine.clone(name, sample.wav, sample.rate) }
+            } catch (e: IllegalArgumentException) {
+                Log.w("ATCUT", "copy voice", e)
+                error(tr("Đoạn ghi âm ngắn quá hoặc không nghe thấy tiếng. Hãy ghi ít nhất 3 giây.", "The recording is too short or silent. Record at least 3 seconds."))
+            }
+            studio.refresh()
+            studio.sample = null
+            done(made)
+        }
+    }
+
+    fun removeVoice(voice: Voice) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { studio.engine.remove(voice.type) }
+            studio.refresh()
+        }
+    }
+
+    /** Reads [text] with a voice and puts the sound at [atMs]. */
     fun speak(text: String, voice: Voice, atMs: Long) {
         if (text.isBlank()) return
         job(tr("Đang tạo giọng đọc…", "Making the voice…")) {
             val file = withContext(Dispatchers.IO) {
-                val bytes = runInterruptible { CapCut().speak(text, voice) }
+                val bytes = read(text, voice)
                 val dir = File(context.filesDir, "media").apply { mkdirs() }
-                File(dir, "tts-${nextId()}.mp3").apply { writeBytes(bytes) }
+                File(dir, "tts-${nextId()}${soundEnding(voice)}").apply { writeBytes(bytes) }
             }
             val info = withContext(Dispatchers.IO) { Media.probe(context, Uri.fromFile(file)) } ?: error(tr("Tệp giọng đọc bị lỗi", "The voice file is broken"))
             val sound = Sound(Uri.fromFile(file).toString(), voice.name, info.durationMs, atMs)
@@ -926,9 +978,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             lines.forEachIndexed { i, line ->
                 busy = Busy(title, i * 100 / lines.size)
                 val file = withContext(Dispatchers.IO) {
-                    val bytes = runInterruptible { CapCut().speak(line.text.replace('\n', ' '), voice) }
+                    val bytes = read(line.text.replace('\n', ' '), voice)
                     val dir = File(context.filesDir, "media").apply { mkdirs() }
-                    File(dir, "tts-${nextId()}.mp3").apply { writeBytes(bytes) }
+                    File(dir, "tts-${nextId()}${soundEnding(voice)}").apply { writeBytes(bytes) }
                 }
                 val info = withContext(Dispatchers.IO) { Media.probe(context, Uri.fromFile(file)) } ?: return@forEachIndexed
                 // A line that reads longer than its slot is read a little faster.
@@ -1238,6 +1290,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
+        studio.rest()
+        // Waits for a reading that is still running, so it is not done on this thread.
+        kotlin.concurrent.thread { studio.engine.close() }
         recorder?.release()
         stopVoicePreview()
         releasePlayer()

@@ -981,10 +981,20 @@ private fun voicePicker(vm: EditorViewModel): Voice? {
     }
     var language by remember { mutableStateOf(languageCode().takeIf { code -> languages.any { it.first == code } } ?: "en") }
     var picked by remember { mutableStateOf<Voice?>(null) }
+    var pickedHere by remember { mutableStateOf<Voice?>(null) }
+    val phone = language == ON_PHONE
     val voices = vm.voices.filter { it.language.startsWith(language) }
-    val voice = picked?.takeIf { it in voices } ?: voices.firstOrNull()
+    val own = vm.studio.voices.orEmpty()
+    val voice = if (phone) pickedHere?.takeIf { it in own } ?: own.firstOrNull() else picked?.takeIf { it in voices } ?: voices.firstOrNull()
     DisposableEffect(Unit) { onDispose { vm.stopVoicePreview() } }
-    ChipRow { languages.forEach { (code, title) -> Chip(title, language == code) { language = code } } }
+    ChipRow {
+        Chip(tr("Trên máy · Nhân bản giọng", "On this phone · Copy a voice"), phone) { language = ON_PHONE }
+        languages.forEach { (code, title) -> Chip(title, language == code) { language = code } }
+    }
+    if (phone) {
+        PhoneVoices(vm, voice) { pickedHere = it }
+        return voice
+    }
     LazyVerticalGrid(
         GridCells.Adaptive(132.dp), Modifier.height(132.dp).padding(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1030,6 +1040,8 @@ private fun VoiceAllPanel(vm: EditorViewModel, actions: PanelActions) {
         enabled = count > 0 && voice != null,
     )
 }
+
+private const val ON_PHONE = "phone"
 
 private val TRANSLATIONS = listOf(
     "vi" to "Tiếng Việt", "en" to "English", "zh-CN" to "中文", "ja" to "日本語", "ko" to "한국어",

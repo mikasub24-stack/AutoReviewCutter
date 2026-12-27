@@ -114,6 +114,7 @@ class LocalVoices(private val dir: File, private val presets: () -> String) : Au
         return Voice(name, PREFIX + id, "", "vi")
     }
 
+    @Synchronized
     fun remove(type: String) {
         val id = type.removePrefix(PREFIX)
         val list = mine()
@@ -154,6 +155,8 @@ class LocalVoices(private val dir: File, private val presets: () -> String) : Au
         return VoiceAudio.wav(whole, NanoVoice.RATE)
     }
 
+    /** Also gives back the memory the models take; the next reading loads them again. */
+    @Synchronized
     override fun close() {
         engine?.close()
         engine = null
