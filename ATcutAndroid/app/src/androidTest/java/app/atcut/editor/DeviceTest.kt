@@ -1027,8 +1027,15 @@ class TouchTest {
             seek(1500)
         }
         Thread.sleep(2000)
-        val dimmed = sample()
-        assertTrue("the body effect did not show: ${plain.light()} then ${dimmed.light()}", dimmed.light() < plain.light() - 20)
+        // The preview is built again for this effect, which takes a slow emulator a while.
+        var dimmed = sample()
+        repeat(10) {
+            if (dimmed.light() >= plain.light() - 20) {
+                Thread.sleep(1000)
+                dimmed = sample()
+            }
+        }
+        assertTrue("the body effect did not show: ${plain.light()} then ${dimmed.light()}; ${vm.message}", dimmed.light() < plain.light() - 20)
         shot("11-body")
         ui { edit { it.copy(effects = emptyList()) } }
         finderForTest = null

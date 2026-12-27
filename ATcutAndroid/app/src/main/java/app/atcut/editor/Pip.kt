@@ -200,6 +200,17 @@ void main() {
 }
 """
 
+private const val PIP_PLAIN_FRAGMENT = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTex;
+varying vec2 vUv;
+void main() { gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }
+"""
+
 /**
  * Draws the overlay video that is on screen in row [row] of the overlay track; rows are those of
  * [videoRows], so a decoder stays with its video while others come and go.
@@ -218,7 +229,15 @@ class PipEffect(private val layers: () -> List<Layer>, private val startUs: Long
         private var height = 1
         private var frames: VideoFrames? = null
         private var opened = ""
-        private var empty = 0
+
+        /** Passes the picture on while no overlay is on screen: some drivers draw black with an empty video sampler. */
+        private val plain = try {
+            GlProgram(PIP_VERTEX, PIP_PLAIN_FRAGMENT).apply {
+                setBufferAttribute("aFramePosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
+            }
+        } catch (e: GlUtil.GlException) {
+            throw VideoFrameProcessingException(e)
+        }
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
             width = inputWidth
@@ -249,11 +268,15 @@ class PipEffect(private val layers: () -> List<Layer>, private val startUs: Long
                     framesOf(l.uri)?.takeIf { video -> runCatching { video.show(source) }.onFailure { Log.w("ATCUT", "overlay frame", it) }.getOrDefault(false) }
                 }
                 // Decoding used the texture units; the program is chosen and bound after it.
-                program.use()
-                program.setSamplerTexIdUniform("uTex", inputTexId, 0)
-                program.setSamplerTexIdUniform("uOver", shown?.texture ?: placeholder(), 1)
-                program.setFloatsUniform("uSize", floatArrayOf(width.toFloat(), height.toFloat()))
-                if (shown != null && layer != null) {
+                if (shown == null || layer == null) {
+                    plain.use()
+                    plain.setSamplerTexIdUniform("uTex", inputTexId, 0)
+                    plain.bindAttributesAndUniforms()
+                } else {
+                    program.use()
+                    program.setSamplerTexIdUniform("uTex", inputTexId, 0)
+                    program.setSamplerTexIdUniform("uOver", shown.texture, 1)
+                    program.setFloatsUniform("uSize", floatArrayOf(width.toFloat(), height.toFloat()))
                     val now = layer.at(ms)
                     val pose = now.pose(ms)
                     val (w, h) = videoSize(now, width.toFloat(), height.toFloat())
@@ -267,19 +290,8 @@ class PipEffect(private val layers: () -> List<Layer>, private val startUs: Long
                     program.setIntUniform("uKeyed", if (now.chroma != 0) 1 else 0)
                     program.setFloatsUniform("uKey", rgbOf(now.chroma))
                     program.setFloatUniform("uThreshold", keyThreshold(now.chroma, now.chromaLevel))
-                } else {
-                    program.setFloatsUniform("uMatrix", IDENTITY)
-                    program.setFloatsUniform("uCenter", floatArrayOf(0f, 0f))
-                    program.setFloatsUniform("uHalf", floatArrayOf(0f, 0f))
-                    program.setFloatUniform("uTurn", 0f)
-                    program.setIntUniform("uQuarter", 0)
-                    program.setFloatUniform("uAlpha", 0f)
-                    program.setIntUniform("uBlend", 0)
-                    program.setIntUniform("uKeyed", 0)
-                    program.setFloatsUniform("uKey", floatArrayOf(0f, 0f, 0f))
-                    program.setFloatUniform("uThreshold", 0f)
+                    program.bindAttributesAndUniforms()
                 }
-                program.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GlUtil.checkGlError()
             } catch (e: GlUtil.GlException) {
@@ -287,18 +299,12 @@ class PipEffect(private val layers: () -> List<Layer>, private val startUs: Long
             }
         }
 
-        /** The second sampler needs some texture even while there is nothing to draw. */
-        private fun placeholder(): Int {
-            if (empty == 0) empty = GlUtil.createExternalTexture()
-            return empty
-        }
-
         override fun release() {
             super.release()
             frames?.release()
             frames = null
             try {
-                if (empty != 0) GlUtil.deleteTexture(empty)
+                plain.delete()
                 program.delete()
             } catch (e: GlUtil.GlException) {
                 throw VideoFrameProcessingException(e)
@@ -307,8 +313,7 @@ class PipEffect(private val layers: () -> List<Layer>, private val startUs: Long
     }
 }
 
-private val IDENTITY = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
-
 private fun rgbOf(color: Int) = floatArrayOf((color shr 16 and 255) / 255f, (color shr 8 and 255) / 255f, (color and 255) / 255f)
 
 internal val PIP_PROGRAM: Triple<String, String, String> get() = Triple("overlay", PIP_VERTEX, PIP_FRAGMENT)
+internal val PIP_PLAIN_PROGRAM: Triple<String, String, String> get() = Triple("overlay-off", PIP_VERTEX, PIP_PLAIN_FRAGMENT)

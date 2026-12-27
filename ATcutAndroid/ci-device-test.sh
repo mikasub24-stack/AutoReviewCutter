@@ -30,8 +30,11 @@ for f in glob.glob('app/build/outputs/androidTest-results/**/*.xml', recursive=T
             keep = text[:3] + [l for l in text[3:] if 'app.atcut' in l][:4]
             print('::error title=%s::%s' % (case.get('name'), ' | '.join(l.strip() for l in keep)[:900]))
 PY
-  trace=$(timeout 60 adb logcat -d -s ATCUT:* | grep -o "preview.*" | cut -c1-160 | tail -30 | tr '\n' ';')
+  # which test each line came from, then what lay under a failed preview
+  trace=$(timeout 60 adb logcat -d -s ATCUT:* TestRunner:* | grep -oE "preview.*|started: [a-zA-Z]+" | cut -c1-90 | tail -50 | tr '\n' ';')
   echo "::warning title=preview::${trace:-nothing}"
+  why=$(timeout 60 adb logcat -d -s ATCUT:* | grep -A80 "preview failed" | sed -E 's/^.* ATCUT *: ?//' | grep -E "Caused by|Exception: " | sort -u | head -8 | cut -c1-300 | tr '\n' ' ' | cut -c1-1700)
+  [ -n "$why" ] && echo "::warning title=preview-causes::$why"
   broke=$(timeout 60 adb logcat -d -s ATCUT:* | grep -A40 "preview failed" | sed -E 's/^.* ATCUT *: ?//' | grep -E "Exception|Error|Caused by|at androidx.media3|at app.atcut" | head -24 | tr '\n' ' ' | cut -c1-1700)
   [ -n "$broke" ] && echo "::warning title=preview-error::$broke"
   # what the graphics driver said about a picture program (its own lines, not Java's)

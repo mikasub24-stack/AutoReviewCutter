@@ -663,5 +663,5 @@ class BoxEffect(private val box: () -> Layer, private val startUs: Long) : GlEff
 internal val SHADER_PROGRAMS: List<Triple<String, String, String>>
     get() = listOf(
         Triple("effects", VERTEX, FX_FRAGMENT), Triple("canvas", VERTEX, CANVAS_FRAGMENT), Triple("retouch", VERTEX, RETOUCH_FRAGMENT),
-        Triple("animation", VERTEX, ANIM_FRAGMENT), Triple("box", VERTEX, BOX_FRAGMENT), PIP_PROGRAM,
+        Triple("animation", VERTEX, ANIM_FRAGMENT), Triple("box", VERTEX, BOX_FRAGMENT), PIP_PROGRAM, PIP_PLAIN_PROGRAM,
     )
