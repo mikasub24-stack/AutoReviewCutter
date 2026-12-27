@@ -48,7 +48,7 @@ CHANGELOG = [
         "Edit: «Dò nhịp nhạc» tự đánh mốc theo nhịp (mỗi nhịp, mỗi 2 hoặc 4 nhịp).",
         "Edit: xuất thêm ảnh GIF.",
         "Edit: chống rung thấy ngay ở khung xem (app tự tạo bản xem đã ổn định).",
-        "Giọng mới «Chatterbox» (tiếng Anh, chạy trên máy): giọng gốc và bắt chước giọng ★ của bạn; lần đầu dùng tự tải mô hình khoảng 1 GB.",
+        "Giọng mới «Chatterbox» (tiếng Anh, chạy trên máy): giọng gốc và bắt chước giọng ★ của bạn; lần đầu dùng tự tải mô hình khoảng 730 MB.",
     ]),
     ("2.6.43", [
         "Edit: «Phụ đề tự động» có ô «Ngôn ngữ người nói»: để «Tự nhận diện» hoặc chọn hẳn tiếng Việt, Anh, Trung, Nhật, Hàn… (nhớ lần chọn trước); làm xong báo đã nhận ra tiếng gì.",

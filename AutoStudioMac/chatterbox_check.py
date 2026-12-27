@@ -59,11 +59,9 @@ def main():
     print("loaded in %.1f s" % (time.time() - started))
     for name, session in zip(C.PARTS, (engine.encoder, engine.embed, engine.model, engine.decoder)):
         print(name, "in:", [(i.name, i.shape, i.type) for i in session.get_inputs()][:6], "out:", [o.name for o in session.get_outputs()][:4])
-    with wave.open(os.path.join(folder, "default_voice.wav"), "rb") as w:
-        print("default voice", w.getframerate(), "Hz", w.getnchannels(), "ch", w.getnframes() / w.getframerate(), "s")
-
     import audio
-    reference = audio.decode(os.path.join(folder, "default_voice.wav"), False).astype(np.float32) / 32768.0
+    reference = audio.decode(os.path.join(folder, "default_voice.wav"), False).astype(np.float32) / 32768.0      # tep nay la WAV so thuc: doc bang ffmpeg nhu app
+    print("default voice %.1f s" % (len(reference) / C.SR))
     voice = engine.voice(reference)
     started = time.time()
     first = engine.speak(TEXT, voice)

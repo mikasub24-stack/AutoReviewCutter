@@ -55,4 +55,4 @@ MỚI Ở 2.6.44
 - Dò nhịp: tab «Âm thanh» → «Dò nhịp nhạc», hoặc chuột phải nút đánh mốc trên dòng thời gian.
 - GIF: bật «Xuất thêm ảnh GIF» trong hộp Xuất (tối đa 60 giây đầu).
 - Chống rung: bật «Ổn định hình» ở clip; đợi vài giây là khung xem hiện bản đã ổn định.
-- Giọng Chatterbox: nhóm «Chatterbox» trong lưới giọng. Chỉ đọc tiếng Anh. Lần đầu tự tải mô hình (khoảng 1 GB, cần mạng một lần), sau đó chạy không cần mạng.
+- Giọng Chatterbox: nhóm «Chatterbox» trong lưới giọng. Chỉ đọc tiếng Anh. Lần đầu tự tải mô hình (khoảng 730 MB, cần mạng một lần), sau đó chạy không cần mạng.

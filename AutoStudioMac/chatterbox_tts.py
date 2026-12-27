@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Giong Chatterbox Turbo (Resemble AI, giay phep MIT) chay TREN MAY bang ONNX Runtime: khong can Python / PyTorch cai them, khong can tai khoan.
 
-CHI doc TIENG ANH (mo hinh khong co tieng Viet). Lan dau dung se tai mo hinh tu Hugging Face (~1 GB, mot lan), luu o ~/AutoStudioData/chatterbox.
+CHI doc TIENG ANH (mo hinh khong co tieng Viet). Lan dau dung se tai mo hinh tu Hugging Face (~730 MB, mot lan), luu o ~/AutoStudioData/chatterbox.
 Doc bang giong goc di kem, hoac bat chuoc giong tu file mau (giong ★ da them trong app). Dung chung giao dien voi giong ★ (check / synth_many / close)
 nen jobs.run_edit_tts dung duoc ngay."""
 import os

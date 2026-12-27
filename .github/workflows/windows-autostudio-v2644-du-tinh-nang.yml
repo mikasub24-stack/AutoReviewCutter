@@ -34,6 +34,15 @@ jobs:
           python -m pip uninstall -y onnxruntime onnxruntime-directml onnxruntime-gpu
           python -m pip install onnxruntime-directml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chatterbox thật - tải mô hình, đọc thử và nhận dạng lại
+        timeout-minutes: 15
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y | Out-Host
+            $env:Path += ";C:\ProgramData\chocolatey\bin"
+          }
+          python chatterbox_check.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check source and start the Edit page
         run: |
           python -m py_compile app.py edit_keyframes.py edit_mask.py edit_bgremove.py edit_record.py edit_catalog.py vieneu_voices.py ninhdon/cloneproxy.py appinfo.py edit_keys.py edit_tabs.py edit_projects.py lowmem.py hidewin.py edit_tab.py edit_render.py edit_parallel.py edit_ocr.py edit_smoke.py edit_align.py edit_autosub.py edit_timeline.py edit_adjust.py edit_shapes.py edit_attrs.py edit_fx.py edit_vfx.py edit_stickers.py edit_sfx.py edit_separate.py edit_tilesamples.py edit_slider.py edit_icons.py edit_blend.py edit_dragscroll.py edit_track.py edit_textdraw.py edit_silence.py edit_premix.py edit_color.py edit_color_ui.py edit_beats.py edit_templates.py edit_templates_ui.py edit_stab.py edit_names.py chatterbox_tts.py chatterbox_check.py jobs.py notifysound.py autoplay/tab.py
@@ -74,11 +83,6 @@ jobs:
           ffmpeg -y -v error -f lavfi -i testsrc2=s=320x180:r=25 -t 4 -c:v libx264 -pix_fmt yuv420p $localVideo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python edit_smoke.py "$env:RUNNER_TEMP\Edit-studio.png"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Chatterbox thật - tải mô hình, đọc thử và nhận dạng lại
-        timeout-minutes: 15
-        run: |
-          python chatterbox_check.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify original installer identity and install an older test fixture
         if: github.ref == 'refs/heads/autostudio-v2644-du-tinh-nang-build'
