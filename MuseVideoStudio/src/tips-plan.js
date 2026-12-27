@@ -10,20 +10,23 @@
   'use strict';
   const BATCH = 2;
   const MIN_TIPS = 6, MAX_TIPS = 10, DEF_TIPS = 8;
-  const OPS = ['measure', 'line', 'x', 'cut', 'dot', 'drill', 'screw', 'nail', 'glue', 'join', 'clamp', 'sand', 'note', 'check', 'fitting'];
+  const OPS = ['measure', 'line', 'x', 'cut', 'dot', 'drill', 'screw', 'nail', 'glue', 'join', 'clamp', 'sand', 'note', 'check', 'fitting', 'strip'];
   const WOODS = ['pine', 'oak', 'walnut', 'maple', 'teak', 'cherry'];
   const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   const CAP = s => s.charAt(0).toUpperCase() + s.slice(1);
   const CREDIT = 'Hand model: "Male Hand" by Lassi Kaukonen, CC BY 4.0.';
   const PIPES = ['pvc', 'pvc_grey', 'pvc_blue'];
+  const WIRES = ['wire_red', 'wire_blue', 'wire_black', 'wire_brown', 'wire_green', 'wire_grey'];
   // Mỗi thể loại: chữ trong lời dặn Muse, loại phôi (board = tấm gỗ, pipe = ống tròn) và các thao tác bộ vẽ dựng được.
   const GENRES = {
     woodworking: { label: 'Mộc (woodworking)', en: 'woodworking', noun: 'WOODWORKING', piece: 'board', tag: '#woodworking', ops: null },
     plumbing: { label: 'Ống nước (plumbing)', en: 'plumbing (PVC pipe)', noun: 'PLUMBING', piece: 'pipe', tag: '#plumbing',
-      ops: ['measure', 'line', 'x', 'cut', 'sand', 'glue', 'fitting', 'join', 'dot', 'note', 'check'] }
+      ops: ['measure', 'line', 'x', 'cut', 'sand', 'glue', 'fitting', 'join', 'dot', 'note', 'check'] },
+    electrical: { label: 'Điện (nối dây)', en: 'electrical wiring', noun: 'WIRING', piece: 'cable', tag: '#electrical',
+      ops: ['measure', 'line', 'x', 'cut', 'strip', 'fitting', 'dot', 'note', 'check'] }
   };
   const genreOf = g => (GENRES[g] ? g : 'woodworking');
-  const opsOf = g => GENRES[genreOf(g)].ops || OPS.filter(o => o !== 'fitting');
+  const opsOf = g => GENRES[genreOf(g)].ops || OPS.filter(o => o !== 'fitting' && o !== 'strip');
 
   const flat = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
@@ -60,7 +63,10 @@
   function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
     const g = GENRES[config.genre], n = config.count, u = config.units === 'in' ? 'inches' : 'centimeters';
     return finish([
-      ...(g.piece === 'pipe' ? [
+      ...(g.piece === 'cable' ? [
+        `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút đo và đánh dấu trên dây điện, cắt dây, tuốt vỏ thấy lõi đồng, lắp cút nối, có check xanh khi xong).`,
+        `Hãy nghĩ ${n} mẹo nối dây điện THẬT SỰ HỮU ÍCH và AN TOÀN, làm trên bàn với dây đã rút khỏi nguồn (đo đúng độ dài tuốt vỏ, không để lộ đồng ngoài cút, cắt dây gọn, chọn cút bấm / chụp xoắn / ống co nhiệt, đánh dấu dây…). Lời đọc luôn nhắc ngắt điện trước khi làm. Không mẹo làm điện đang có điện, không tủ điện, không bịa số liệu. Chỉ một thể loại: nối dây điện.`,
+        `Mỗi mẹo phải làm được CHỈ với 1–3 đoạn dây điện bọc nhựa nằm trên thảm cắt và các thao tác: đo dọc dây, đánh dấu vòng quanh dây, đánh X phần bỏ, cắt dây, tuốt vỏ ở đầu dây, lắp cút bấm / chụp xoắn / ống co nhiệt vào đầu dây, chấm điểm, ghi chú. Đơn vị đo: ${u}.`] : g.piece === 'pipe' ? [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút đo và vạch quanh ống nhựa, đánh X phần bỏ, cưa ống, chà bavia, quét keo, lắp cút nối, có check xanh khi xong).`,
         `Hãy nghĩ ${n} mẹo ống nước nhựa PVC THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay (cắt ống vuông, đo độ sâu lồng vào cút, vạch dấu thẳng hàng trước khi dán keo, lót keo đúng cách, chà bavia, nối thẳng, co 90°, tê…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: ống nước PVC.`,
         `Mỗi mẹo phải làm được CHỈ với 1–3 đoạn ống nhựa PVC tròn nằm trên thảm cắt và các thao tác: đo dọc ống bằng thước dây, vạch quanh ống, đánh X phần bỏ, cưa ống vuông, chà bavia, quét lót/keo quanh đầu ống, lắp cút nối thẳng / co 90° / tê vào đầu ống, nối hai ống, chấm điểm, ghi chú. Đơn vị đo: ${u}.`] : [
@@ -74,7 +80,7 @@
       `"hookText":{"words":["<2–3 chữ IN HOA, dụng cụ 1>","<dụng cụ 2>","<dụng cụ 3 hoặc SMART IDEAS>"],"teaserText":"<mẹo cuối, IN HOA, ≤ 24 ký tự>"},` +
       '"outro":["<câu kết 1>","<câu kết 2: lưu video, bình luận sẽ thử mẹo nào>"],' +
       '"upload":{"title":"<tiêu đề YouTube hút nhấp, 55–90 ký tự>","description":"<mô tả 3–6 câu, có danh sách mẹo>","hashtags":["' + g.tag + '","…5–8 cái"],"tags":["…12–20 tag"],"shortsHashtags":["#shorts","…3–5 cái"]},' +
-      '"thumbs":{"long":["<lệnh vẽ ảnh bìa 16:9 bằng tiếng Anh: bàn tay, ' + (g.piece === 'pipe' ? 'ống nhựa PVC và cút nối' : 'tấm gỗ') + ', mẹo nổi bật, chữ to 2–4 từ trên ảnh, nền xanh thảm cắt>","<biến thể 2>"],"shorts":["<lệnh vẽ ảnh bìa 9:16 cho từng mẹo, cùng thứ tự>"]}}',
+      '"thumbs":{"long":["<lệnh vẽ ảnh bìa 16:9 bằng tiếng Anh: bàn tay, ' + (g.piece === 'pipe' ? 'ống nhựa PVC và cút nối' : g.piece === 'cable' ? 'dây điện đã tuốt vỏ và cút nối' : 'tấm gỗ') + ', mẹo nổi bật, chữ to 2–4 từ trên ảnh, nền xanh thảm cắt>","<biến thể 2>"],"shorts":["<lệnh vẽ ảnh bìa 9:16 cho từng mẹo, cùng thứ tự>"]}}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
       '',
@@ -114,7 +120,29 @@
     const g = GENRES[genreOf(config.genre)];
     const pipe = g.piece === 'pipe';
     const psizes = config.units === 'in' ? 'dài 8–28, đường kính 0.75–2.5' : 'dài 20–70, đường kính 2–6';
-    const body = pipe ? [
+    const csizes = config.units === 'in' ? 'dài 6–20' : 'dài 15–50';
+    const cable = g.piece === 'cable' ? [
+      `Viết CHI TIẾT các mẹo số ${range[0]}–${range[1]} của video «${outline.title}» (kênh mẹo nối dây điện 3D, tiếng Anh). Video dài 8–15 phút nên mỗi mẹo đi CHẬM, từng bước rõ ràng để người xem làm theo được.`,
+      'Bộ vẽ 3D CHỈ dựng được các thao tác dưới đây trên đoạn dây điện bọc nhựa nằm ngang trên thảm cắt (dây đã rút khỏi nguồn). Tọa độ trên một dây: u đo dọc dây từ ĐẦU TRÁI (0 → dài), v ngang qua dây (giữa là v = đường kính/2). Mọi số đo cùng đơn vị ' + u + ' (độ dài tuốt vỏ thường 0.8–1.5 cm).',
+      'THAO TÁC (trường "do" là danh sách, mỗi bước 1–3 thao tác):',
+      '- {"op":"measure","board":"A","from":28.9,"to":30,"label":"11 mm"} – kéo thước dây dọc dây và chấm dấu',
+      '- {"op":"line","board":"A","at":28.9} – đánh dấu một vòng quanh dây tại u',
+      '- {"op":"x","board":"A","at":[u,v]} – đánh X lên phần BỎ · {"op":"cut","board":"A","at":20,"waste":"right"} – cắt dây tại u',
+      '- {"op":"strip","board":"A","end":"right|left","length":1.1} – khía vỏ và tuốt vỏ ở đầu dây (length: độ dài tuốt), lộ lõi đồng',
+      '- {"op":"fitting","board":"A","end":"right|left","type":"wago|cap|sleeve"} – lắp cút bấm có cần gạt / chụp xoắn / ống co nhiệt vào đầu dây đã tuốt',
+      '- {"op":"dot","board":"A","at":[u,v]} · {"op":"note","text":"<chữ ngắn ≤ 30 ký tự>","board":"A","at":[u,v]} · {"op":"check","text":"<≤ 22 ký tự>"} – check xanh + tiếng ting',
+      'LUẬT:',
+      `- "boards" là các đoạn dây: 1–3 đoạn, id "A","B","C", mỗi đoạn {"id":"A","kind":"cable","length":30,"diameter":1.6,"color":"wire_red|wire_blue|wire_black|wire_brown|wire_green|wire_grey"}; dài hợp lý (${csizes} ${unit}); diameter để 1.6 (bộ vẽ phóng to cho dễ nhìn).`,
+      '- "steps" theo thứ tự: bước đầu "key":"intro" (không "label", "do": []), rồi 4–7 bước làm, cuối cùng "key":"result" (không "label", "do" có một "check").',
+      '- Bước làm: "label" ngắn ≤ 26 ký tự, "say" 1–3 câu tiếng Anh, câu đầu bắt đầu đúng «Step one, …», «Step two, …» theo thứ tự; tùy chọn "extra": một câu mẹo nhỏ.',
+      '- "intro" "say": 2 câu: câu 1 nêu vấn đề hay gặp (đồng lộ ra, mối nối lỏng, dây lẫn màu…), câu 2 hứa cách giải; một trong hai câu nhắc ngắt điện trước khi làm. KHÔNG viết «Trick number…».',
+      '- "result" "say": 2 câu: câu 1 khoe kết quả, câu 2 giải thích VÌ SAO cách này an toàn / chắc.',
+      '- Lời đọc phải KHỚP thao tác và số đo. Mỗi mẹo tổng 90–190 từ. Số đo nằm trong dây. Phần bỏ đánh X trước khi cắt. Không hướng dẫn làm khi đang có điện.',
+      '- "tools": 3–5 dụng cụ tiếng Anh ngắn (Cable, Tape, Marker, Wire stripper, Lever connector, Wire nut, Heat shrink…).',
+      'Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:',
+      '{"tips":[{"n":' + range[0] + ',"tools":["Cable","Tape","Marker","Wire stripper"],"boards":[{"id":"A","kind":"cable","length":30,"diameter":1.6,"color":"wire_red"}],"steps":[{"key":"intro","say":["…","…"],"do":[]},{"label":"Measure 11 mm","say":["Step one, …"],"do":[{"op":"measure","board":"A","from":28.9,"to":30,"label":"11 mm"}]},…,{"key":"result","say":["…","…"],"do":[{"op":"check","text":"…"}]}]}]}'
+    ] : null;
+    const body = cable || (pipe ? [
       `Viết CHI TIẾT các mẹo số ${range[0]}–${range[1]} của video «${outline.title}» (kênh mẹo ống nước PVC 3D, tiếng Anh). Video dài 8–15 phút nên mỗi mẹo đi CHẬM, từng bước rõ ràng để người xem làm theo được.`,
       'Bộ vẽ 3D CHỈ dựng được các thao tác dưới đây trên đoạn ống nhựa PVC tròn nằm ngang trên thảm cắt. Tọa độ trên một ống: u đo dọc ống từ ĐẦU TRÁI (0 → dài), v đo ngang qua ống từ mép trước (0 → đường kính; giữa đỉnh ống là v = đường kính/2). Mọi số đo cùng đơn vị ' + u + '.',
       'THAO TÁC (trường "do" là danh sách, mỗi bước 1–3 thao tác):',
@@ -137,7 +165,7 @@
       '- "tools": 3–5 dụng cụ tiếng Anh ngắn (PVC pipe, Tape, Marker, Hacksaw, Primer, Cement, Elbow…).',
       'Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:',
       '{"tips":[{"n":' + range[0] + ',"tools":["PVC pipe","Tape","Marker","Hacksaw"],"boards":[{"id":"A","kind":"pipe","length":46,"diameter":3.2,"color":"pvc"}],"steps":[{"key":"intro","say":["…","…"],"do":[]},{"label":"Measure 30","say":["Step one, …"],"do":[{"op":"measure","board":"A","from":0,"to":30,"label":"30 ' + unit + '"}]},…,{"key":"result","say":["…","…"],"do":[{"op":"check","text":"…"}]}]}]}'
-    ] : null;
+    ] : null);
     return finish([
       ...(body || [
       `Viết CHI TIẾT các mẹo số ${range[0]}–${range[1]} của video «${outline.title}» (kênh mẹo ${GENRES[config.genre].en} 3D, tiếng Anh). Video dài 8–15 phút nên mỗi mẹo đi CHẬM, từng bước rõ ràng để người xem làm theo được.`,
@@ -184,9 +212,13 @@
   // Chuẩn hóa một mẹo: trả về { tip, issues } – issues là lỗi cần Muse viết lại.
   function normalizeTip(raw, outlineTip, genre = 'woodworking') {
     const issues = [], n = outlineTip.n, tag = `Mẹo ${n}`;
-    const pipe = GENRES[genreOf(genre)].piece === 'pipe', allowed = opsOf(genre);
+    const piece = GENRES[genreOf(genre)].piece, pipe = piece === 'pipe' || piece === 'cable', allowed = opsOf(genre);
     const boards = (Array.isArray(raw && raw.boards) ? raw.boards : []).slice(0, 3).map((b, i) => {
       const id = flat(b && b.id).toUpperCase().slice(0, 2) || 'ABC'[i];
+      if (piece === 'cable') {
+        const d = clampN(num(b && b.diameter, 1.6), 1.0, 2.6), c = flat(b && (b.color || b.wood)).toLowerCase();
+        return { id, kind: 'cable', length: clampN(num(b && b.length, 30), 4, 120), width: d, thick: d, diameter: d, wood: WIRES.includes(c) ? c : 'wire_red' };
+      }
       if (pipe) {
         const d = clampN(num(b && (b.diameter != null ? b.diameter : b.width), 3.2), 1.2, 11), c = flat(b && (b.color || b.wood)).toLowerCase();
         return { id, kind: 'pipe', length: clampN(num(b && b.length, 40), 4, 200), width: d, thick: d, diameter: d, wood: PIPES.includes(c) ? c : 'pvc' };
@@ -225,9 +257,14 @@
       } else if (op === 'glue') {
         r.edge = ['right', 'left', 'back', 'top'].includes(flat(o.edge)) ? flat(o.edge) : 'right';
         if (pipe) { if (!['right', 'left'].includes(r.edge)) r.edge = 'right'; if (o.at != null) r.at = clampN(num(o.at, b.length), 0, b.length); }
+      } else if (op === 'strip') {
+        r.end = flat(o.end) === 'left' ? 'left' : 'right';
+        r.length = clampN(num(o.length, 1.1), 0.4, b.length * 0.4);
+        if (o.at != null) r.at = clampN(num(o.at, b.length), 0, b.length);
       } else if (op === 'fitting') {
         r.end = flat(o.end) === 'left' ? 'left' : 'right';
-        r.type = ['coupling', 'elbow', 'tee'].includes(flat(o.type).toLowerCase()) ? flat(o.type).toLowerCase() : 'coupling';
+        const types = piece === 'cable' ? ['wago', 'cap', 'sleeve'] : ['coupling', 'elbow', 'tee'];
+        r.type = types.includes(flat(o.type).toLowerCase()) ? flat(o.type).toLowerCase() : types[0];
         if (o.at != null) r.at = clampN(num(o.at, b.length), 0, b.length);
       } else if (op === 'join') {
         const to = byId.get(flat(o.to).toUpperCase());
@@ -267,7 +304,7 @@
     const ops = steps.flatMap(s => s.do);
     if (ops.some(o => o.op === 'cut') && !ops.some(o => o.op === 'x')) issues.push(`${tag}: có cưa nhưng chưa đánh X phần bỏ trước khi cưa.`);
     const tools = (Array.isArray(raw && raw.tools) ? raw.tools : []).map(flat).filter(Boolean).slice(0, 5).map(t => t.slice(0, 16));
-    return { tip: { title: outlineTip.title, short: outlineTip.short || outlineTip.title.toUpperCase(), tools: tools.length ? tools : (pipe ? ['PVC pipe', 'Tape', 'Marker', 'Hacksaw'] : ['Tape', 'Pen', 'Saw']), boards, steps }, issues };
+    return { tip: { title: outlineTip.title, short: outlineTip.short || outlineTip.title.toUpperCase(), tools: tools.length ? tools : (piece === 'cable' ? ['Cable', 'Tape', 'Marker', 'Wire stripper'] : pipe ? ['PVC pipe', 'Tape', 'Marker', 'Hacksaw'] : ['Tape', 'Pen', 'Saw']), boards, steps }, issues };
   }
 
   function assemble(outline, tips) {
@@ -301,7 +338,9 @@
   }
 
   function thumbPrompts(outline) {
-    const pipe = GENRES[genreOf(outline.genre)].piece === 'pipe', thing = pipe ? 'a white PVC pipe and a grey elbow fitting' : 'a pine board', kind = pipe ? 'plumbing' : 'woodworking';
+    const pc = GENRES[genreOf(outline.genre)].piece;
+    const thing = pc === 'pipe' ? 'a white PVC pipe and a grey elbow fitting' : pc === 'cable' ? 'a stripped red wire with bare copper and a lever connector' : 'a pine board';
+    const kind = pc === 'pipe' ? 'plumbing' : pc === 'cable' ? 'electrical wiring' : 'woodworking';
     const long = outline.thumbs.long.length ? outline.thumbs.long : [`YouTube thumbnail, 3D render, a hand holding a pencil over ${thing} on a green cutting mat, big bold text "${outline.tips.length} TRICKS"`];
     const shorts = outline.tips.map((t, i) => outline.thumbs.shorts[i] || `Vertical 9:16 thumbnail, 3D render of a ${kind} trick: ${t.title}, a hand holding a pencil, green cutting mat, big bold text "${t.short.replace(/\n/g, ' ')}"`);
     const fmt = list => list.map((p, i) => `PROMPT ${String(i + 1).padStart(2, '0')}\n${p}`).join('\n\n') + '\n';

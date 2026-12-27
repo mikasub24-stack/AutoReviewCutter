@@ -69,6 +69,16 @@ def setup():
     material("pvc_grey", PAINT, srgb(150, 158, 166), rough=0.42, f0=0.045)
     material("pvc_blue", PAINT, srgb(70, 120, 190), rough=0.36, f0=0.045)
     material("pvc_primer", PAINT, srgb(128, 52, 168), rough=0.25, f0=0.06)     # lớp lót tím trước khi bôi keo
+    # dây điện: vỏ nhựa các màu, lõi đồng, cút nối
+    material("copper", METAL, srgb(214, 128, 80), rough=0.22)
+    material("wire_red", PAINT, srgb(196, 36, 32), rough=0.32, f0=0.05)
+    material("wire_blue", PAINT, srgb(36, 84, 176), rough=0.32, f0=0.05)
+    material("wire_black", PAINT, srgb(30, 30, 32), rough=0.36, f0=0.05)
+    material("wire_brown", PAINT, srgb(110, 66, 38), rough=0.34, f0=0.05)
+    material("wire_green", PAINT, srgb(70, 150, 60), rough=0.32, f0=0.05)
+    material("wire_grey", PAINT, srgb(170, 172, 176), rough=0.36, f0=0.05)
+    material("connector_orange", PAINT, srgb(238, 122, 30), rough=0.3, f0=0.05)
+    material("connector_clear", PAINT, srgb(226, 230, 232), rough=0.2, f0=0.06)
 
 
 def ground(matname="wall", z=0.0):
@@ -124,6 +134,27 @@ class PipePiece(Piece):
         prof = [(0, ri), (0, r), (L, r), (L, ri), (0, ri)]
         mats = [mat(matname), mat(matname), mat(matname), mat("pvc_in")]
         self.mesh = lathe(prof, (x0, (y0 + y1) / 2.0, z0 + r), (1.0, 0.0, 0.0), mats, seg=36, obj=obj)
+        if centre is None:
+            centre = (x0 + x1) / 2, (y0 + y1) / 2
+        self.c = np.array([centre[0], centre[1], (z0 + z1) / 2.0])
+        self.obj = obj
+        self.extra = []
+
+
+class CablePiece(Piece):
+    """A length of insulated wire lying along x: solid, the copper core shows at a cut end."""
+
+    def __init__(self, poly, z0, z1, matname, obj, bevel=0.0, centre=None, core=0.42):
+        self.poly = np.array(poly, float)
+        self.z0, self.z1 = z0, z1
+        x0, x1 = float(self.poly[:, 0].min()), float(self.poly[:, 0].max())
+        y0, y1 = float(self.poly[:, 1].min()), float(self.poly[:, 1].max())
+        r = (z1 - z0) / 2.0
+        rc = r * core
+        L = max(0.05, x1 - x0)
+        prof = [(0, 0.001), (0, rc), (0, r), (L, r), (L, rc), (L, 0.001)]
+        mats = [mat("copper"), mat(matname), mat(matname), mat(matname), mat("copper")]
+        self.mesh = lathe(prof, (x0, (y0 + y1) / 2.0, z0 + r), (1.0, 0.0, 0.0), mats, seg=28, obj=obj)
         if centre is None:
             centre = (x0 + x1) / 2, (y0 + y1) / 2
         self.c = np.array([centre[0], centre[1], (z0 + z1) / 2.0])

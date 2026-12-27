@@ -11,8 +11,8 @@
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const FIELDS = ['Genre', 'Workers', 'Count', 'Units', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
   let awaiting = false, current = {}, wood = {}, voice = {}, liveAt = 0, shown = '', woodWasBusy = false, thumbQueue = [], thumbPending = false;
-  // Mộc và Ống nước dựng bằng bộ vẽ hôm qua (vmeo*); Lát gạch bằng cảnh 3D (tips*).
-  const OLD = { wood: 'woodworking', plumbing: 'plumbing' };
+  // Mộc, Ống nước, Điện dựng bằng bộ vẽ hôm qua (vmeo*); Lát gạch bằng cảnh 3D (tips*).
+  const OLD = { wood: 'woodworking', plumbing: 'plumbing', electrical: 'electrical' };
   const isWood = () => Boolean(OLD[$('meoGenre').value]);
   const options = () => ({
     genre: $('meoGenre').value, count: Number($('meoCount').value), note: $('meoNote').value, musicVolume: Number($('meoMusic').value), workers: Number($('meoWorkers').value) || 0,

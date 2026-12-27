@@ -117,3 +117,24 @@ test('Ống nước: Muse viết trên ống PVC tròn, cưa luôn vuông, có t
   assert.ok(r.issues.some(x => /screw/.test(x)), 'bắt vít không có ở ống nước');
   assert.ok(P.normalizeTip({ ...raw, steps: raw.steps.map(s => s.label === 'Elbow' ? { ...s, do: [{ op: 'fitting', board: 'A' }] } : s) }, { n: 1, title: 't' }).issues.some(x => /fitting/.test(x)), 'mộc không có lắp cút');
 });
+
+test('Điện: dây bọc nhựa, tuốt vỏ, cút nối dây; lời dặn nhắc ngắt điện', () => {
+  const c = P.options({ genre: 'electrical' });
+  assert.equal(c.genre, 'electrical');
+  assert.match(P.buildOutlineInstruction(c), /ngắt điện/);
+  const ins = P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(ins, /"op":"strip"/); assert.match(ins, /wago\|cap\|sleeve/);
+  const raw = { boards: [{ id: 'A', length: 30, diameter: 9, color: 'wire_blue' }], steps: [
+    { key: 'intro', say: ['Bare copper outside a connector is a short waiting to happen.', 'Switch the power off, then try this.'], do: [] },
+    { label: 'Measure', say: ['Step one, measure eleven millimeters from the end of the wire and mark it.'], do: [{ op: 'measure', board: 'A', from: 28.9, to: 30 }] },
+    { label: 'Mark', say: ['Step two, draw a ring around the jacket at the mark.'], do: [{ op: 'line', board: 'A', at: 28.9 }] },
+    { label: 'Strip', say: ['Step three, score the jacket and slide it off the end.'], do: [{ op: 'strip', board: 'A', end: 'right', length: 1.1 }] },
+    { label: 'Connect', say: ['Step four, push the copper all the way into the connector.'], do: [{ op: 'fitting', board: 'A', end: 'right', type: 'elbow' }] },
+    { key: 'result', say: ['No copper shows outside the connector, so nothing can touch it.', 'The right strip length is what makes the joint tight.'], do: [{ op: 'check', text: 'Safe' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'electrical');
+  assert.deepEqual(r.tip.boards[0], { id: 'A', kind: 'cable', length: 30, width: 2.6, thick: 2.6, diameter: 2.6, wood: 'wire_blue' });
+  const ops = r.tip.steps.flatMap(s => s.do);
+  assert.deepEqual(ops.find(o => o.op === 'strip'), { op: 'strip', board: 'A', end: 'right', length: 1.1 });
+  assert.equal(ops.find(o => o.op === 'fitting').type, 'wago', 'loại cút lạ thành cút bấm');
+  assert.deepEqual(r.issues, []);
+});

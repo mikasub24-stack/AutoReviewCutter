@@ -12,16 +12,17 @@ import math
 
 import numpy as np
 
-from scene import Camera, Light, mat, ribbon, disc, lathe, merge, rot_z
+from scene import Camera, Light, mat, ribbon, disc, lathe, merge, rot_z, rod
 import props
 from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, clamp01
-from film import Piece, PipePiece, Scene, chrome, ground, setup
+from film import Piece, PipePiece, CablePiece, Scene, chrome, ground, setup
 import script
 
 WOODS = ("pine", "oak", "walnut", "maple", "teak", "cherry")
 PIPES = ("pvc", "pvc_grey", "pvc_blue")       # ống nước: «board» kind "pipe", tròn, dài theo u
+WIRES = ("wire_red", "wire_blue", "wire_black", "wire_brown", "wire_green", "wire_grey")   # dây điện: kind "cable"
 GAP = 7.0                                  # between boards laid side by side
-DUR = {"fitting": 4.6, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
+DUR = {"fitting": 4.6, "strip": 5.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
        "glue": 3.8, "join": 4.4, "clamp": 3.2, "sand": 4.2, "note": 3.0, "check": 2.8}
 FACTOR = 1.15                              # working steps play a little slower (warp.py)
 
@@ -79,19 +80,22 @@ def centroid(poly):
     return (P[:, 0].min() + P[:, 0].max()) / 2, (P[:, 1].min() + P[:, 1].max()) / 2
 
 
-def make_piece(board, poly, thick, matname, obj, centre):
-    if getattr(board, "kind", "board") == "pipe":
-        return PipePiece(poly, 0.0, thick, matname, obj, centre=centre)
+def make_piece(board, poly, thick, matname, obj, centre, jacket=False):
+    kind = getattr(board, "kind", "board")
+    if kind == "pipe" or jacket:                 # jacket: đoạn vỏ dây vừa tuốt ra (ống rỗng)
+        return PipePiece(poly, 0.0, thick, matname, obj, centre=centre, wall=0.5 if jacket else 0.12)
+    if kind == "cable":
+        return CablePiece(poly, 0.0, thick, matname, obj, centre=centre)
     return Piece(poly, 0.0, thick, matname, obj, bevel=0.09, centre=centre)
 
 
 class Part:
     """One piece of a board between two events (a cut makes new parts)."""
 
-    def __init__(self, board, poly, t0, track, obj, matname, thick):
+    def __init__(self, board, poly, t0, track, obj, matname, thick, jacket=False):
         self.board, self.poly, self.t0, self.t1 = board, [tuple(map(float, p)) for p in poly], t0, 1e9
         self.c = centroid(self.poly)
-        self.piece = make_piece(board, self.poly, thick, matname, obj, self.c)
+        self.piece = make_piece(board, self.poly, thick, matname, obj, self.c, jacket=jacket)
         self.track = track
 
     def pose(self, t):
@@ -112,11 +116,16 @@ class Board:
         self.T = min(8.0, max(0.6, _num(spec.get("thick"), 2.0)))
         w = str(spec.get("wood") or "pine").lower()
         self.mat = w if w in WOODS else "pine"
-        self.kind = "pipe" if str(spec.get("kind") or "") == "pipe" else "board"
+        k = str(spec.get("kind") or "")
+        self.kind = k if k in ("pipe", "cable") else "board"
         if self.kind == "pipe":                      # đường kính ngoài = bề rộng = bề dày
             d = min(11.0, max(1.2, _num(spec.get("diameter"), _num(spec.get("width"), 3.2))))
             self.W = self.T = d
             self.mat = w if w in PIPES else "pvc"
+        elif self.kind == "cable":                   # dây điện: vẽ to hơn thật cho dễ nhìn (1.0–2.6)
+            d = min(2.6, max(1.0, _num(spec.get("diameter"), _num(spec.get("width"), 1.6))))
+            self.W = self.T = d
+            self.mat = w if w in WIRES else "wire_red"
         self.x0, self.y0 = x0, y0
         self.obj = obj
         poly = [(x0, y0), (x0 + self.L, y0), (x0 + self.L, y0 + self.W), (x0, y0 + self.W)]
@@ -200,8 +209,8 @@ def build_n(n):
         return b.T + 0.016
 
     def surface(b):
-        """Ống tròn: độ cao mặt ống tại (x, y) của khung gốc, để nét bút ôm theo ống. Tấm gỗ: None."""
-        if b.kind != "pipe":
+        """Ống / dây tròn: độ cao mặt ống tại (x, y) của khung gốc, để nét bút ôm theo ống. Tấm gỗ: None."""
+        if b.kind not in ("pipe", "cable"):
             return None
         r, cy = b.T / 2.0, b.y0 + b.W / 2.0
         return lambda x, y: r + math.sqrt(max(0.0, r * r - (y - cy) ** 2)) + 0.03
@@ -424,6 +433,56 @@ def build_n(n):
                 events.append((g0 - 0.5, g1 + 0.5, gl_ev))
                 sfx.append((g0, "squeeze", g1 - g0))
                 focus.append((t0, t1, world_of(b, mid, t0), 0.45, 40))
+            elif kind == "strip" and b.kind == "cable":
+                end = str(o.get("end") or "right")
+                sgn = -1.0 if end == "left" else 1.0
+                lnum = min(b.L * 0.4, max(0.4, _num(o.get("length"), 1.2)))
+                ue = _num(o.get("at"), 0.0 if end == "left" else b.L)
+                uc = ue - sgn * lnum                      # chỗ dao khía vòng
+                a, c = b.p(uc, 0.0), b.p(uc, b.W)
+                part = b.part_at(b.p(uc - sgn * 0.3, b.W / 2), t0)
+                t_cut = t0 + dur * 0.55
+                kp = b.p(uc, b.W / 2)
+
+                def knife_ev(tt, objs, ov, b=b, kp=kp, t0=t0, t_cut=t_cut, part=part):
+                    if not (t0 + 0.3 <= tt < t_cut + 0.4):
+                        return
+                    w = part.world(kp, tt, b.T + 0.05)
+                    rock = math.sin((tt - t0) * 9.0) * 0.25
+                    objs.append(props.chisel(tuple(w), (0.35 + rock, -0.75, 0.55), width=0.9, arm=(0.6, -0.7, 0.6)))
+
+                events.append((t0 + 0.3, t_cut + 0.4, knife_ev))
+                sfx.append((t0 + 0.5, "scratch", t_cut - t0 - 0.5, 0.6))
+                plus, minus = split(part.poly, a, (0.0, 1.0))
+                if len(plus) >= 3 and len(minus) >= 3:
+                    part.t1 = t_cut
+                    keep, jacket = (minus, plus) if sgn > 0 else (plus, minus)
+                    st0 = part.pose(t_cut)
+                    R = np.array([[math.cos(st0[3]), -math.sin(st0[3])], [math.sin(st0[3]), math.cos(st0[3])]])
+
+                    def track_for(poly, st0=st0, R=R, part=part):
+                        cc = np.array(centroid(poly))
+                        pos = np.array(st0[:2]) + R @ (cc - np.array(part.c))
+                        return Track(pos[0], pos[1], st0[2], st0[3])
+
+                    kt = track_for(keep)
+                    kp_ = Part(b, keep, t_cut, kt, b.nobj, b.mat, b.T)
+                    jt = track_for(jacket)
+                    stj = jt.at(t_cut)
+                    off = R @ np.array([sgn * (lnum + 4.0), -3.0])
+                    jt.to(t_cut + 0.3, t_cut + 1.6, x=stj[0] + off[0], y=stj[1] + off[1], lift=0.8)
+                    jp = Part(b, jacket, t_cut, jt, b.nobj + 1, b.mat, b.T, jacket=True)
+                    b.nobj += 2
+                    b.parts += [kp_, jp]
+                    r = b.T / 2.0
+
+                    def core(tt, uc=uc, ue=ue, r=r):         # lõi đồng lộ ra, nằm trong khung của phần giữ lại
+                        p0 = b.p(uc, b.W / 2)
+                        return rod((p0[0], p0[1], r), (p0[0] + (ue - uc), p0[1], r), r * 0.4, mat("copper"), seg=14, obj=966)
+
+                    stickers.append((t_cut, 1e9, b, b.p(uc - sgn * 0.5, b.W / 2), core))
+                    sfx.append((t_cut + 0.3, "slide", 0.6))
+                focus.append((t0, t1, world_of(b, b.p(uc, b.W / 2), t0), 0.3, 40))
             elif kind == "fitting":
                 # ống nước: cút nối / co / tê lồng vào đầu ống rồi đi theo ống
                 end = str(o.get("end") or "right")
@@ -444,13 +503,26 @@ def build_n(n):
                     cz = r
                     prof = [(0, R_ * 0.8), (0, R_), (depth * 2.0, R_), (depth * 2.0, R_ * 0.8)]
                     m = [lathe(prof, (x0, p_end[1], cz), (sgn, 0.0, 0.0), [mat(colr)] * 3, seg=36, obj=965)]
+                    if shape in ("wago", "cap", "sleeve"):   # cút nối dây điện
+                        xe = p_end[0] + slide
+                        if shape == "wago":               # cút bấm: hộp trong, cần gạt cam
+                            box_ = props.box(xe - sgn * r * 3.0, p_end[1] - r * 2.2, xe + sgn * r * 2.6, p_end[1] + r * 2.2, 0.0, r * 3.0,
+                                             mat=mat("connector_clear"), bevel=0.25)
+                            lever = props.box(xe - sgn * r * 2.6, p_end[1] - r * 1.6, xe - sgn * r * 0.6, p_end[1] + r * 1.6, r * 3.0, r * 3.6,
+                                              mat=mat("connector_orange"), bevel=0.15)
+                            return merge([box_, lever])
+                        if shape == "cap":                # chụp xoắn hình nón
+                            return lathe([(0, r * 1.9), (r * 2.6, r * 1.7), (r * 4.2, r * 0.9), (r * 4.4, 0.001)],
+                                         (xe - sgn * r * 1.2, p_end[1], r), (sgn, 0.0, 0.0), [mat("connector_orange")] * 3, seg=24, obj=965)
+                        return lathe([(0, r * 1.15), (r * 5.0, r * 1.15)], (xe - sgn * r * 4.0, p_end[1], r), (sgn, 0.0, 0.0),
+                                     [mat("wire_black")], seg=24, obj=965)   # ống co nhiệt
                     if shape in ("elbow", "tee"):         # nhánh quay sang sau (+y)
                         m.append(lathe([(0, R_ * 0.8), (0, R_), (depth * 1.6, R_), (depth * 1.6, R_ * 0.8)],
                                        (x0 + sgn * (depth + R_ * 0.9), p_end[1] + R_ * 0.2, cz), (0.0, 1.0, 0.0),
                                        [mat(colr)] * 3, seg=36, obj=965))
                     return merge(m)
 
-                stickers.append((f0 - 0.01, 1e9, b, b.p(ue - sgn * 1.0, b.W / 2), fit_mesh))
+                stickers.append((f0 - 0.01, 1e9, b, tuple(b.main(f0).c), fit_mesh))   # đi theo phần ống / dây chính
                 sfx.append((f1 - 0.1, "tap", 1.0))
                 sfx.append((f0, "slide", 0.7))
                 focus.append((t0, t1, world_of(b, p_end, t0), 0.42, 38))
