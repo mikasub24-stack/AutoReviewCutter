@@ -611,6 +611,14 @@ class TouchTest {
         try {
             test()
         } catch (e: Throwable) {
+            // What the app was doing: a screen that never comes to rest looks the same in every failure message.
+            runCatching {
+                repeat(4) {
+                    android.util.Log.w("ATCUT", "main thread: " + android.os.Looper.getMainLooper().thread.stackTrace.take(16).joinToString(" < "))
+                    Thread.sleep(400)
+                }
+                android.util.Log.w("ATCUT", "at failure: playing=${vm.playing} at=${vm.positionMs} preview busy=${vm.previewBusy} message=${vm.message} line=" + e.stackTrace.firstOrNull { it.fileName == "DeviceTest.kt" })
+            }
             runCatching { shot(name) }
             throw e
         }
