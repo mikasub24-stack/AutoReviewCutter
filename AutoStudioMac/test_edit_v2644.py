@@ -192,53 +192,35 @@ class Names(unittest.TestCase):
 
 
 class SaveFrame(unittest.TestCase):
+    """Nut chup khung, goi thang ham cua trang (khong mo cua so: cua so o day lam bai kiem phim cua mo-dun sau mat tieu diem tren Windows)."""
+
+    @unittest.skipUnless(FF, "can ffmpeg")
     def test_camera_button_suggests_numbered_names_and_remembers_the_folder(self):
-        import os
+        import queue
+        from types import SimpleNamespace
         from unittest import mock
-        try:
-            import tkinter as tk
-            root = tk.Tk()
-        except Exception:
-            self.skipTest("no display")
-        if not FF:
-            root.destroy()
-            self.skipTest("no ffmpeg")
-        import edit_export_ui, edit_tab, tools
-        found = dict(tools._FOUND)
-        tools._FOUND["path"] = FF
-        self.addCleanup(lambda: (tools._FOUND.clear(), tools._FOUND.update(found)))
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:      # Windows: ffmpeg xem truoc co the con giu tep
-            video = Path(folder, "chai nhựa.mp4")
-            subprocess.run([FF, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=duration=2:size=320x180:rate=25",
-                            "-pix_fmt", "yuv420p", str(video)], check=True)
+        import edit_export_ui, edit_tab
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            video = make_video(folder, "chai nhựa.mp4", seconds=2)
             shots = Path(folder, "shots")
             shots.mkdir()
-            asked = []
+            asked, errors = [], []
 
             def ask(**options):
                 asked.append(options)
                 return str(shots / options["initialfile"])
 
-            page = None
+            page = SimpleNamespace(p=project(clip(video, out=2.0)), t=1.0, q=queue.Queue(), ff=lambda: FF,
+                                   err=errors.append, message=SimpleNamespace(set=lambda text: None),
+                                   projects=SimpleNamespace(cur="1", name_of=lambda pid: "Dự án 1"))
+            page.piece_name = lambda: edit_tab.Page.piece_name(page)
             with mock.patch.object(edit_export_ui, "SETTINGS", Path(folder, "settings.json")), \
                     mock.patch.object(edit_tab.filedialog, "asksaveasfilename", ask):
-                try:
-                    from types import SimpleNamespace
-                    page = edit_tab.Page(root, SimpleNamespace())
-                    page.p["clips"] = [clip(video, out=2.0)]
-                    page.t = 1.0
-                    name = page.piece_name()
-                    for number in (1, 2):
-                        page.save_frame_dialog()
-                        target = shots / ("%s_%02d.png" % (name, number))
-                        end = time.monotonic() + 30
-                        while time.monotonic() < end and not target.exists():
-                            root.update()
-                            time.sleep(.05)
-                        self.assertTrue(target.exists(), target)
-                    self.assertEqual(asked[1]["initialdir"], str(shots))
-                finally:
-                    root.destroy()
+                for number in (1, 2):
+                    edit_tab.Page.save_frame_dialog(page)
+                    page.q.get(timeout=30)
+                    self.assertTrue((shots / ("chai nhựa_%02d.png" % number)).exists(), errors)
+            self.assertEqual(asked[1]["initialdir"], str(shots))
 
 
 class _Info:
