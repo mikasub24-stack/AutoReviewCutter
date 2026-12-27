@@ -20,6 +20,10 @@ echo "::notice::device tests run: ${names:-none}"
 report=$(find app/build/outputs -name report.txt | head -1)
 [ -n "$report" ] && echo "::notice title=parts::$(cat "$report")"
 if [ $status -ne 0 ]; then
+  # for reading in the job log: what the app, the players and the codecs said
+  echo "---- logcat ----"
+  timeout 60 adb logcat -d -s ATCUT:* TestRunner:* ExoPlayerImpl:* ExoPlayerImplInternal:* MediaCodecVideoRenderer:* MediaCodecAudioRenderer:* CCodec:W Codec2Client:W MediaCodec:W | cut -c1-260 | tail -700
+  echo "codecs: $(timeout 30 adb logcat -d | grep -oE "c2\.[a-z0-9.]+\.(decoder|encoder)|OMX\.[A-Za-z0-9.]+\.(decoder|encoder)" | sort | uniq -c | tr '\n' ' ')"
   grep -E "FAILED|What went wrong|^   > " device.log | head -6 | while IFS= read -r line; do echo "::error::$line"; done
   python3 - <<'PY'
 import glob, xml.etree.ElementTree as ET

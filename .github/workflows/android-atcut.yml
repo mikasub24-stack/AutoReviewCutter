@@ -122,7 +122,11 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          cores: 4
+          ram-size: 4096M
+          # Phones decode video themselves. The emulator's pass-through decoder mixes up two videos read at once
+          # (the overlay showed the clip and the clip showed the overlay), so the system's own decoders are used.
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -feature -HardwareDecoder
           working-directory: ATcutAndroid
           script: bash ci-device-test.sh
       - name: Screenshots

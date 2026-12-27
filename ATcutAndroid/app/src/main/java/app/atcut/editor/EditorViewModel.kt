@@ -44,7 +44,7 @@ import kotlin.math.roundToLong
 data class Busy(val title: String, val progress: Int = -1)
 
 /** How long a paused player may take over one picture before it counts as stuck. */
-private const val STUCK_MS = 6_000L
+private const val STUCK_MS = 10_000L
 
 @OptIn(UnstableApi::class, ExperimentalApi::class)
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
