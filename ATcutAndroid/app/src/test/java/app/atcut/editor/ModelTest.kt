@@ -42,6 +42,19 @@ class ModelTest {
     }
 
     @Test
+    fun bilingualCaptionsKeepOrDropOneLanguage() {
+        val p = Project(clips = listOf(clip(5000))).withCaptions(listOf(Cap(500, 1500, "xin chao", second = "hello")))
+        val line = p.timedCaptions().single()
+        assertEquals("xin chao\nhello", line.shown)
+        assertEquals("hello", p.placeCaption(line.id, 1000, 2000).timedCaptions().single().second)
+        assertEquals("xin chao\nhello\n", toTxt(p.timedCaptions()))
+        assertTrue(toSrt(p.timedCaptions()).contains("xin chao\nhello"))
+        assertEquals("xin chao", p.dropCaptionLanguage(first = false).timedCaptions().single().shown)
+        assertEquals("hello", p.dropCaptionLanguage(first = true).timedCaptions().single().shown)
+        assertEquals("", p.dropCaptionLanguage(first = true).timedCaptions().single().second)
+    }
+
+    @Test
     fun editingAndRemovingCaptions() {
         val p = Project(clips = listOf(clip(5000))).addCaption(1000, "a")
         val line = p.timedCaptions().single()

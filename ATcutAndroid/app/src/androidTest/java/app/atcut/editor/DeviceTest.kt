@@ -853,6 +853,21 @@ class TouchTest {
         assertEquals("Xin chao ban", vm.project.timedCaptions()[0].text)
         shot("6-caption")
         back()
+        // Two languages: each row can be taken off on its own.
+        ui {
+            selectedId = null
+            edit { p -> p.copy(clips = p.clips.map { c -> c.copy(captions = c.captions.map { it.copy(second = "Hello there") }) }) }
+        }
+        tool("Captions")
+        shot("6-bilingual")
+        rule.onNodeWithText("Delete translation").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals("Xin chao ban", vm.project.timedCaptions()[0].shown)
+        ui { undo() }
+        rule.onNodeWithText("Delete original").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals("Hello there", vm.project.timedCaptions()[0].shown)
+        back()
         ui {
             assertEquals(null, message)
             close()

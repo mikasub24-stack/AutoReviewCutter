@@ -185,7 +185,8 @@ data class Word(val startMs: Long, val endMs: Long, val text: String)
  * A caption line, in the time of the source file, so it follows its clip through trims, splits and moves.
  * A [free] one was stretched or moved by hand: it keeps its length even past the end of its clip.
  */
-data class Cap(val startMs: Long, val endMs: Long, val text: String, val words: List<Word> = emptyList(), val free: Boolean = false, val id: Long = nextId())
+/** One caption. [second] is its line in another language, shown under it, when the captions are bilingual. */
+data class Cap(val startMs: Long, val endMs: Long, val text: String, val words: List<Word> = emptyList(), val free: Boolean = false, val id: Long = nextId(), val second: String = "")
 
 /** How much of each side of the source picture is cut away, as fractions. */
 data class Edges(val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f) {
@@ -453,7 +454,10 @@ data class CaptionStyle(
 }
 
 /** A caption placed on the timeline. */
-data class TimedCap(val clipId: Long, val index: Int, val startMs: Long, val endMs: Long, val text: String, val words: List<Word>, val id: Long = 0)
+data class TimedCap(val clipId: Long, val index: Int, val startMs: Long, val endMs: Long, val text: String, val words: List<Word>, val id: Long = 0, val second: String = "") {
+    /** Everything this caption writes on the video. The spoken words come first, so highlighting them still counts right. */
+    val shown: String get() = if (second.isEmpty()) text else "$text\n$second"
+}
 
 data class Project(
     val clips: List<Clip> = emptyList(),
@@ -646,7 +650,7 @@ data class Project(
                     val to = if (cap.free) min(total, at + ((cap.endMs - c.startMs) / c.speed.toDouble()).roundToLong()) else place(cap.endMs)
                     if (to - from >= 50) {
                         val words = cap.words.filter { it.endMs > c.startMs && it.startMs < c.endMs }.map { Word(place(it.startMs), place(it.endMs), it.text) }
-                        out += TimedCap(c.id, n, from, to, cap.text, words, cap.id)
+                        out += TimedCap(c.id, n, from, to, cap.text, words, cap.id, cap.second)
                     }
                 }
             }
@@ -663,6 +667,17 @@ data class Project(
     fun removeCaption(id: Long): Project =
         copy(clips = clips.map { c -> if (c.captions.none { it.id == id }) c else c.copy(captions = c.captions.filterNot { it.id == id }) })
 
+    /** Takes one of the two languages off every bilingual caption: the added one, or with [first] the original. */
+    fun dropCaptionLanguage(first: Boolean): Project = copy(clips = clips.map { c ->
+        c.copy(captions = c.captions.map { cap ->
+            when {
+                cap.second.isEmpty() -> cap
+                first -> cap.copy(text = cap.second, second = "", words = emptyList())
+                else -> cap.copy(second = "")
+            }
+        })
+    })
+
     /** Puts a caption where the finger left it, at timeline times [from] to [to]; from then on it keeps that length. */
     fun placeCaption(id: Long, from: Long, to: Long): Project {
         val line = timedCaption(id) ?: return this
@@ -677,7 +692,7 @@ data class Project(
         // Word times only survive a move; a new length spreads the words evenly again.
         val moved = abs((end - start) - (line.endMs - line.startMs)) <= 2
         val words = if (moved) line.words.map { Word(source(it.startMs - line.startMs + start), source(it.endMs - line.startMs + start), it.text) } else emptyList()
-        val next = Cap(source(start), source(end), cap.text, words, free = true, id = id)
+        val next = cap.copy(startMs = source(start), endMs = source(end), words = words, free = true)
         return removeCaption(id).update(c.id) { it.copy(captions = (it.captions + next).sortedBy { l -> l.startMs }) }
     }
 
@@ -691,7 +706,7 @@ data class Project(
             fun source(t: Long) = c.startMs + ((t.coerceIn(from, to) - from) * c.speed.toDouble()).roundToLong()
             c.copy(
                 captions = lines.filter { (it.startMs + it.endMs) / 2 in from until to }
-                    .map { l -> Cap(source(l.startMs), source(l.endMs), l.text, l.words.map { Word(source(it.startMs), source(it.endMs), it.text) }) },
+                    .map { l -> Cap(source(l.startMs), source(l.endMs), l.text, l.words.map { Word(source(it.startMs), source(it.endMs), it.text) }, second = l.second) },
             )
         }
         return copy(clips = next)
@@ -1163,11 +1178,13 @@ fun soundRows(sounds: List<Sound>): List<List<Sound>> {
 
 fun toSrt(lines: List<TimedCap>): String {
     fun stamp(ms: Long) = "%02d:%02d:%02d,%03d".format(java.util.Locale.ROOT, ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
-    return lines.sortedBy { it.startMs }.mapIndexed { i, l -> "${i + 1}\n${stamp(l.startMs)} --> ${stamp(l.endMs)}\n${l.text}\n" }.joinToString("\n")
+    return lines.sortedBy { it.startMs }.mapIndexed { i, l -> "${i + 1}\n${stamp(l.startMs)} --> ${stamp(l.endMs)}\n${l.shown}\n" }.joinToString("\n")
 }
 
 /** The words alone, one caption to a line, in the order they are spoken. */
-fun toTxt(lines: List<TimedCap>): String = lines.sortedBy { it.startMs }.joinToString("") { it.text.replace('\n', ' ').trim() + "\n" }
+fun toTxt(lines: List<TimedCap>): String = lines.sortedBy { it.startMs }.joinToString("") { cap ->
+    listOf(cap.text, cap.second).filter { it.isNotEmpty() }.joinToString("") { it.replace('\n', ' ').trim() + "\n" }
+}
 
 /** Pixels per millisecond on the timeline. Long projects are squeezed: layouts have a size limit. */
 fun timelineScale(base: Float, zoom: Float, totalMs: Long): Float = minOf(base * zoom, MAX_TIMELINE_PX / totalMs.coerceAtLeast(1))

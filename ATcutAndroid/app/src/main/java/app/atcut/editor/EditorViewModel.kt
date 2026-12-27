@@ -341,6 +341,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         selectedId = null
     }
 
+    fun liveSecondCaption(text: String) {
+        val id = caption?.id ?: return
+        live { p -> p.updateCaption(id) { it.copy(second = text) } }
+    }
+
     fun liveCaption(text: String) {
         val id = caption?.id ?: return
         live { p -> p.updateCaption(id) { it.copy(text = text, words = emptyList()) } }
@@ -975,8 +980,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     // ----- captions: reading them aloud, translating them
 
     /** Reads every caption line with one voice and puts each at its line. */
-    fun speakAll(voice: Voice, muteVideo: Boolean) {
-        val lines = project.timedCaptions()
+    fun speakAll(voice: Voice, muteVideo: Boolean, translation: Boolean = false) {
+        // Bilingual captions are read in one of their languages, never both in one breath.
+        val lines = project.timedCaptions().map { if (translation && it.second.isNotEmpty()) it.copy(text = it.second) else it }
         if (lines.isEmpty()) return
         val title = tr("Đang đọc phụ đề…", "Reading the captions…")
         job(title) {
@@ -1009,7 +1015,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 p.copy(clips = p.clips.map { c ->
                     c.copy(captions = c.captions.map { cap ->
                         val line = done[n++]
-                        cap.copy(text = if (both) cap.text + "\n" + line else line, words = emptyList())
+                        if (both) cap.copy(second = line) else cap.copy(text = line, second = "", words = emptyList())
                     })
                 })
             }

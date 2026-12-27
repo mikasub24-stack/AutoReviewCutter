@@ -358,7 +358,10 @@ private fun FxPanel(vm: EditorViewModel, actions: PanelActions) {
     var family by remember(item?.id) { mutableIntStateOf(item?.fx?.family ?: vm.fxFamily) }
     val families = listOf(name("Hiệu ứng video", "Video effects"), name("Hiệu ứng cơ thể", "Body effects"), name("Phong cách", "Looks"))
     PanelHeader(families[family], actions.close) {
-        if (item != null) TextAction(name("▶ Xem thử", "▶ Watch"), { vm.watchEffect() })
+        if (item != null) {
+            TextAction(name("Phủ cả video", "Whole video"), { vm.setEffect { it.copy(startMs = 0, durationMs = vm.project.durationMs) } })
+            TextAction(name("▶ Xem thử", "▶ Watch"), { vm.watchEffect() })
+        }
     }
     ChipRow { families.forEachIndexed { i, t -> Chip(t, family == i) { family = i } } }
     LazyVerticalGrid(
@@ -803,13 +806,20 @@ private fun CaptionsPanel(vm: EditorViewModel, actions: PanelActions) {
             items(lines, key = { it.id }) { cap ->
                 Row(Modifier.fillMaxWidth().clickable { vm.seek(cap.startMs); actions.editCaption(cap) }.padding(horizontal = 16.dp, vertical = 9.dp)) {
                     Text(timeLabel(cap.startMs), color = Mint, fontSize = 12.sp, modifier = Modifier.width(62.dp))
-                    Text(cap.text, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Column {
+                        Text(cap.text, color = Color.White, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (cap.second.isNotEmpty()) Text(cap.second, color = Muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             TextAction(name("Đọc tất cả", "Read all"), { actions.open(Tool.VOICE_ALL) })
             TextAction(name("Dịch", "Translate"), { actions.open(Tool.TRANSLATE) })
+            if (lines.any { it.second.isNotEmpty() }) {
+                TextAction(name("Xoá hàng gốc", "Delete original"), { vm.edit { it.dropCaptionLanguage(first = true) } }, Danger)
+                TextAction(name("Xoá hàng dịch", "Delete translation"), { vm.edit { it.dropCaptionLanguage(first = false) } }, Danger)
+            }
             TextAction(name("+ Thêm dòng", "+ Add line"), { vm.edit { it.addCaption(vm.positionMs, name("Phụ đề mới", "New caption")) } })
             TextAction(name("Nhận lại", "Recognize again"), { again = true })
             TextAction(name("Xoá hết", "Delete all"), { vm.edit { p -> p.updateAll { it.copy(captions = emptyList()) } } }, Danger)
@@ -826,6 +836,7 @@ private fun CaptionTextPanel(vm: EditorViewModel, actions: PanelActions) {
         TextAction(name("Xoá dòng", "Delete line"), { vm.removeSelected() }, Danger)
     }
     InputField(cap.text, name("Nhập phụ đề", "Caption text"), { vm.liveCaption(it) }, Modifier.focusRequester(focus).testTag("caption-text"))
+    if (cap.second.isNotEmpty()) InputField(cap.second, name("Dòng dịch", "Translation"), { vm.liveSecondCaption(it) }, Modifier.testTag("caption-second"))
     LaunchedEffect(cap.id) { focus.requestFocus() }
 }
 
@@ -887,12 +898,20 @@ private fun VoicePanel(vm: EditorViewModel, actions: PanelActions) {
 private fun VoiceAllPanel(vm: EditorViewModel, actions: PanelActions) {
     val count = remember(vm.project.clips) { vm.project.timedCaptions().size }
     var mute by remember { mutableStateOf(false) }
+    var translation by remember { mutableStateOf(false) }
+    val bilingual = remember(vm.project.clips) { vm.project.clips.any { c -> c.captions.any { it.second.isNotEmpty() } } }
     PanelHeader(name("Đọc tất cả phụ đề", "Read all captions"), { actions.open(Tool.CAPTIONS) })
     val voice = voicePicker(vm)
-    ChipRow { Chip(name("Tắt tiếng video gốc", "Mute the video"), mute) { mute = !mute } }
+    ChipRow {
+        if (bilingual) {
+            Chip(name("Đọc hàng gốc", "Read original"), !translation) { translation = false }
+            Chip(name("Đọc hàng dịch", "Read translation"), translation) { translation = true }
+        }
+        Chip(name("Tắt tiếng video gốc", "Mute the video"), mute) { mute = !mute }
+    }
     BigButton(
         name("Đọc các dòng phụ đề", "Read the lines") + " ($count)",
-        { voice?.let { vm.speakAll(it, mute); actions.open(Tool.CAPTIONS) } },
+        { voice?.let { vm.speakAll(it, mute, translation); actions.open(Tool.CAPTIONS) } },
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
         enabled = count > 0 && voice != null,
     )

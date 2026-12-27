@@ -190,7 +190,7 @@ object TextArt {
     }
 
     fun caption(context: Context, cap: TimedCap, style: CaptionStyle, frameWidth: Int, frameHeight: Int, ms: Long, reveal: Float = 1f): Bitmap = render(
-        context, cap.text, style.style, min(frameWidth, frameHeight) * 0.062f * style.size, (frameWidth * 0.86f).toInt(),
+        context, cap.shown, style.style, min(frameWidth, frameHeight) * 0.062f * style.size, (frameWidth * 0.86f).toInt(),
         if (style.karaoke) activeWord(cap, ms) else -1, style.highlight, reveal,
     )
 }

@@ -103,12 +103,12 @@ object Store {
 
     private fun JSONObject.float(key: String, fallback: Float = 0f) = optDouble(key, fallback.toDouble()).toFloat()
 
-    private fun cap(c: Cap) = JSONObject().put("s", c.startMs).put("e", c.endMs).put("t", c.text).put("f", c.free).put("id", c.id)
+    private fun cap(c: Cap) = JSONObject().put("s", c.startMs).put("e", c.endMs).put("t", c.text).put("f", c.free).put("id", c.id).put("t2", c.second)
         .put("w", array(c.words) { JSONObject().put("s", it.startMs).put("e", it.endMs).put("t", it.text) })
 
     private fun cap(o: JSONObject) = Cap(
         o.getLong("s"), o.getLong("e"), o.getString("t"), list(o.optJSONArray("w")) { Word(it.getLong("s"), it.getLong("e"), it.getString("t")) },
-        o.optBoolean("f"), o.optLong("id").takeIf { it > 0 }?.also { reserveId(it) } ?: nextId(),
+        o.optBoolean("f"), o.optLong("id").takeIf { it > 0 }?.also { reserveId(it) } ?: nextId(), o.optString("t2"),
     )
 
     fun toJson(p: Project): JSONObject {
