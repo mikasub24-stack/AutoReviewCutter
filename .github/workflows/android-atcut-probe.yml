@@ -12,13 +12,8 @@ jobs:
         include:
           - name: units
             gpu: swiftshader_indirect
-          - name: old-preview
-            gpu: swiftshader_indirect
     steps:
       - uses: actions/checkout@v4
-      - name: The preview code as it was, with only the effects redraw
-        if: matrix.name == 'old-preview'
-        run: cp ATcutAndroid/probe/EditorViewModel.kt.old ATcutAndroid/app/src/main/java/app/atcut/editor/EditorViewModel.kt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
