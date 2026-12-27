@@ -267,21 +267,27 @@ class ExportTest {
         val without = made("overlay-none", plain)
         val normal = made("overlay-normal", plain.copy(layers = listOf(overlay)))
         // Nothing before it starts and after it ends; while it runs it covers the middle and leaves the sides.
-        val early = apart(without[0], normal[0], 0.35f, 0.65f, 0.3f, 0.7f)
-        if (early >= 12) {
+        /** Both pictures side by side, among the screenshots, when a comparison is about to fail. */
+        fun seen(name: String, i: Int) {
             val both = Bitmap.createBitmap(540, 270, Bitmap.Config.ARGB_8888)
             android.graphics.Canvas(both).apply {
-                drawBitmap(Bitmap.createScaledBitmap(without[0], 270, 270, true), 0f, 0f, null)
-                drawBitmap(Bitmap.createScaledBitmap(normal[0], 270, 270, true), 270f, 0f, null)
+                drawBitmap(Bitmap.createScaledBitmap(without[i], 270, 270, true), 0f, 0f, null)
+                drawBitmap(Bitmap.createScaledBitmap(normal[i], 270, 270, true), 270f, 0f, null)
             }
             val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File) ?: File(app.filesDir, "shots")
             dir.mkdirs()
-            File(dir, "0-overlay-early.jpg").outputStream().use { both.compress(Bitmap.CompressFormat.JPEG, 40, it) }
+            File(dir, "$name.jpg").outputStream().use { both.compress(Bitmap.CompressFormat.JPEG, 40, it) }
         }
+        val early = apart(without[0], normal[0], 0.35f, 0.65f, 0.3f, 0.7f)
+        if (early >= 12) seen("0-overlay-early", 0)
         assertTrue("there too early: $early", early < 12)
         assertTrue("not drawn ${apart(without[1], normal[1], 0.4f, 0.6f, 0.3f, 0.7f)}", apart(without[1], normal[1], 0.4f, 0.6f, 0.3f, 0.7f) > 20)
-        assertTrue("spills to the side", apart(without[1], normal[1], 0f, 0.12f, 0f, 1f) < 12)
-        assertTrue("there too long", apart(without[2], normal[2], 0.35f, 0.65f, 0.3f, 0.7f) < 12)
+        val spill = apart(without[1], normal[1], 0f, 0.12f, 0f, 1f)
+        if (spill >= 12) seen("0-overlay-spill", 1)
+        assertTrue("spills to the side: $spill", spill < 12)
+        val late = apart(without[2], normal[2], 0.35f, 0.65f, 0.3f, 0.7f)
+        if (late >= 12) seen("0-overlay-late", 2)
+        assertTrue("there too long: $late", late < 12)
 
         val multiplied = made("overlay-multiply", plain.copy(layers = listOf(overlay.copy(blend = Blend.MULTIPLY))))
         assertTrue("blend changes nothing", apart(normal[1], multiplied[1], 0.4f, 0.6f, 0.3f, 0.7f) > 6)
@@ -548,6 +554,8 @@ class TouchTest {
 
     /** A grid of points of the video as it is on the screen right now. */
     private fun sample(): IntArray {
+        rule.waitForIdle()
+        rule.waitUntil(60_000) { !vm.previewBusy }
         val full = screen()
         val node = rule.onNodeWithTag("preview").fetchSemanticsNode()
         val window = IntArray(2)

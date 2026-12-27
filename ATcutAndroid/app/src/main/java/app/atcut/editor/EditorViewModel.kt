@@ -43,6 +43,9 @@ import kotlin.math.roundToLong
 /** A long job shown in a dialog that can be cancelled. */
 data class Busy(val title: String, val progress: Int = -1)
 
+/** How long a paused player may take over one picture before it counts as stuck. */
+private const val STUCK_MS = 6_000L
+
 @OptIn(UnstableApi::class, ExperimentalApi::class)
 class EditorViewModel(application: Application) : AndroidViewModel(application) {
     private val context get() = getApplication<Application>()
@@ -94,6 +97,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     /** Where the player was last told to go. */
     private var shownAt = -1L
     private var drawing: Job? = null
+    private var watching: Job? = null
     private var stale = false
     private var drawWhenReady = false
     /** Where a "watch this part" stops; -1 when playing normally. */
@@ -1122,6 +1126,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 stale = false
                 val p = player ?: break
                 if (!p.playWhenReady || p.playbackState == Player.STATE_ENDED) {
+                    // One picture at a time: a seek sent while the last one is still being drawn can leave the
+                    // player waiting for good.
+                    if (!drawn(p)) return@launch unstick()
                     val end = (project.durationMs - 1).coerceAtLeast(0)
                     val at = positionMs.coerceIn(0, end)
                     // Players ignore a seek to where they already are, so step a millisecond aside and back.
@@ -1131,9 +1138,36 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 // A slider moves faster than pictures can be drawn: one draw at a time.
                 delay(90)
+                if (!stale && !p.playWhenReady && !drawn(p)) return@launch unstick()
             }
         }
     }
+
+    /** Waits for [p] to finish what it was last told to do; false when it never does. */
+    private suspend fun drawn(p: CompositionPlayer): Boolean {
+        val from = SystemClock.elapsedRealtime()
+        while (player === p && p.playbackState == Player.STATE_BUFFERING) {
+            if (SystemClock.elapsedRealtime() - from > STUCK_MS) return false
+            delay(30)
+        }
+        return true
+    }
+
+    /** A player that never comes back with a picture is replaced, a few times at most. */
+    private fun unstick() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - failedAt > 60_000) failures = 0
+        failedAt = now
+        if (++failures > 3) return
+        Log.w("ATCUT", "preview stuck at $positionMs, building another")
+        viewModelScope.launch {
+            releasePlayer()
+            reload()
+        }
+    }
+
+    /** True while the preview still owes a picture; the tests wait for it. */
+    internal val previewBusy get() = loadJob?.isActive == true || drawing?.isActive == true || watching?.isActive == true
 
     /** Shows the picture at [ms] without moving the playhead: the edge of a clip while it is being trimmed. */
     fun peek(ms: Long) {
@@ -1253,6 +1287,17 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         positionMs = target
         shownAt = target.coerceAtMost((project.durationMs - 1).coerceAtLeast(0))
         player?.seekTo(shownAt)
+        watch()
+    }
+
+    /** Scrubbing sends seek after seek; once it rests, see that the picture really came. */
+    private fun watch() {
+        watching?.cancel()
+        watching = viewModelScope.launch {
+            delay(90)
+            val p = player ?: return@launch
+            if (!p.playWhenReady && !drawn(p)) unstick()
+        }
     }
 
     private fun releasePlayer() {
