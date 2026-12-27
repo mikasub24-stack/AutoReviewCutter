@@ -9,11 +9,11 @@
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
-  const FIELDS = ['Genre', 'Count', 'Units', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
+  const FIELDS = ['Genre', 'Workers', 'Count', 'Units', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
   let awaiting = false, current = {}, wood = {}, voice = {}, liveAt = 0, shown = '', woodWasBusy = false, thumbQueue = [], thumbPending = false;
   const isWood = () => $('meoGenre').value === 'wood';
   const options = () => ({
-    genre: $('meoGenre').value, count: Number($('meoCount').value), note: $('meoNote').value, musicVolume: Number($('meoMusic').value),
+    genre: $('meoGenre').value, count: Number($('meoCount').value), note: $('meoNote').value, musicVolume: Number($('meoMusic').value), workers: Number($('meoWorkers').value) || 0,
     long: $('meoLong').checked, shorts: $('meoShorts').checked, thumbs: $('meoThumbs').checked, shortThumbs: $('meoShortThumbs').checked
   });
   const remember = () => {
@@ -29,6 +29,7 @@
     woodWasBusy = Boolean(wood.busy);
     if (thumbQueue.length && !thumbPending && !(wood.thumbs && wood.thumbs.busy) && !wood.busy) { const kind = thumbQueue.shift(); thumbPending = true; Promise.resolve(call('vmeoThumbs', { pack: 'muse', kind })).finally(() => { thumbPending = false; }); }
     if (isWood()) return renderWood(engineBusy);
+    $('meoStart').className = 'primary'; $('meoStart').textContent = 'Muse tự viết mẹo và dựng video';
     const t = current, active = awaiting || engineBusy;
     const ready = Boolean(voice.ready && voice.ready.chatterbox);
     for (const k of [...FIELDS, ...CHECKS]) $('meo' + k).disabled = active;
@@ -69,9 +70,14 @@
     $('meoStart').disabled = active || Boolean(voice.setupBusy);
     $('meoStop').hidden = !t.busy;
     const last = t.last || null;
-    $('meoResume').hidden = active || !t.museDir || Boolean(last && last.dir === t.museDir);
+    // Muse đã viết xong mà chưa ra video (lỗi giữa chừng): «Làm tiếp» là nút chính, dựng tiếp không viết lại.
+    const unfinished = !active && Boolean(t.unfinished);
+    $('meoResume').hidden = !unfinished;
+    $('meoResume').className = unfinished ? 'primary' : 'secondary';
+    $('meoStart').className = unfinished ? 'secondary' : 'primary';
+    $('meoStart').textContent = unfinished ? 'Muse viết bộ mẹo mới' : 'Muse tự viết mẹo và dựng video';
     const drawing = Boolean(t.thumbs && t.thumbs.busy);
-    $('meoThumb').hidden = active || !(last && last.dir);
+    $('meoThumb').hidden = active || !t.hasVideo;
     $('meoThumb').disabled = drawing;
     $('meoVoiceSetup').hidden = ready || !voice.ready;
     $('meoVoiceSetup').disabled = Boolean(voice.setupBusy);
@@ -104,7 +110,7 @@
     try {
       const o = options();
       const snap = isWood()
-        ? await call('vmeoMuse', { options: { genre: 'woodworking', count: o.count, units: $('meoUnits').value === 'in' ? 'in' : 'cm', topic: o.note.slice(0, 200) }, long: o.long, shorts: o.shorts, workers: 0, again: Boolean(resume) })
+        ? await call('vmeoMuse', { options: { genre: 'woodworking', count: o.count, units: $('meoUnits').value === 'in' ? 'in' : 'cm', topic: o.note.slice(0, 200) }, long: o.long, shorts: o.shorts, workers: Number($('meoWorkers').value) || 0, again: Boolean(resume) })
         : await call('tipsMake', { options: o, resume });
       if (snap) { current = snap.tips || current; if (snap.settings && Array.isArray(snap.jobs) && typeof window.render === 'function') window.render(snap); }
     } finally { awaiting = false; render(); }

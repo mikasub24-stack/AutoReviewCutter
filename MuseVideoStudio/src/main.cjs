@@ -111,8 +111,11 @@ const AUTO_SWITCH_MINUTES = 10;   // cảnh chờ Muse quá chừng này mà ch�
 const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel', cooldownSeconds:3, messageSelector:'', stopSelector:'', attachmentReadySelector:'', browserChoice: 'builtin', browserPath: '', output: '', autoMerge: false, autoPackage: false, ffmpeg: 'ffmpeg', restoreStories: {}, accountCount: 2, composer: 'textarea, [contenteditable="true"][role="textbox"], [contenteditable="true"][data-placeholder]', fileInput: 'input[type="file"]', submit: '', video: 'video', image: 'img', timeoutMinutes: 15, flowProjectUrl: '', flowParallel: 3, flowModel: 'lite' };
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
+// Mẹo Mộc: thư mục Muse đã viết có script.json mà chưa có video dài .mp4 thì còn dở, bấm «Làm tiếp» là dựng tiếp không viết lại.
+function vmeoHasVideo(dir){try{return Boolean(dir)&&require('fs').readdirSync(dir).some(f=>/\.mp4$/i.test(f)&&!/\.part\.mp4$/i.test(f));}catch{return false;}}
+function vmeoUnfinished(dir){try{return Boolean(dir)&&require('fs').existsSync(path.join(dir,'script.json'))&&!vmeoHasVideo(dir);}catch{return false;}}
 function snapshot() {
-  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,noVideo:queue.active?[...queue.noVideo]:[],resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},zoom:{...(zoomService?.status()||{}),last:settings.zoomLast||null},tips:{...(tipsService?.status()||{}),last:settings.tipsLast||null},vmeo:{...(vmeoService?.status()||{}),last:vmeoService?.status()?.last||settings.vmeoLast||null,thumbs:vmeoThumbState,writer:vmeoWriter?.status()||{},museDir:settings.tipsMuseDir||'',chatterbox:Boolean(voiceService?.status()?.ready?.chatterbox),voiceSetup:voiceService?.status()?.setupBusy?String(voiceService.status().setupMessage||'Đang cài Chatterbox…'):''},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
+  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,noVideo:queue.active?[...queue.noVideo]:[],resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},zoom:{...(zoomService?.status()||{}),last:settings.zoomLast||null},tips:{...(tipsService?.status()||{}),last:settings.tipsLast||null},vmeo:{...(vmeoService?.status()||{}),last:vmeoService?.status()?.last||settings.vmeoLast||null,thumbs:vmeoThumbState,writer:vmeoWriter?.status()||{},museDir:settings.tipsMuseDir||'',unfinished:vmeoUnfinished(settings.tipsMuseDir),hasVideo:vmeoHasVideo(settings.tipsMuseDir),chatterbox:Boolean(voiceService?.status()?.ready?.chatterbox),voiceSetup:voiceService?.status()?.setupBusy?String(voiceService.status().setupMessage||'Đang cài Chatterbox…'):''},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
     crewProgram:crewProgramStatus(),flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
     accounts:Array.from({length:Math.max(settings.accountCount,MAX_ACCOUNTS)},(_,index)=>{
       const browser=browsers.get(index),external=settings.browserChoice !== 'builtin';
@@ -381,6 +384,19 @@ function leaseMuseAccount(owner) {
   let released = false;
   const release = () => { if (released) return; released = true; if (museLeases.get(pick) === owner) museLeases.delete(pick); notify(); };
   // fail(): tài khoản này không dùng được (thiếu ô chat / chưa đăng nhập) → nhả tài khoản và bỏ qua nó một lúc.
+  return { index: pick, release, good() { goodMuseAccounts.delete(pick); goodMuseAccounts.add(pick); badMuseAccounts.delete(pick); rememberMuseAccount(pick, true); }, fail() { goodMuseAccounts.delete(pick); badMuseAccounts.set(pick, Date.now() + BAD_ACCOUNT_MS); rememberMuseAccount(pick, false); release(); } };
+}
+// Ảnh bìa: dùng cửa sổ Muse đang mở và đã vào được (anh tự mở hay tool đã mở), không mở thêm tài khoản khác.
+function leaseOpenMuseAccount(owner) {
+  if (testing || starting || stopping || externalLaunches.size || resettingAccounts.size || opening.size) return null;
+  const taken = new Set(takenAccounts({ leases: [...museLeases.keys()], queueActive: queue.active, jobs: queue.jobs, accountCount: settings.accountCount }));
+  const isOpen = i => { const b = browsers.get(i); return Boolean(b && !b.isDestroyed() && b.museStarted); };
+  const order = [...(userMuseAccount != null ? [userMuseAccount] : []), ...goodMuseAccounts, ...Array.from({ length: MAX_ACCOUNTS }, (_, i) => i)];
+  const pick = order.find(i => isOpen(i) && !taken.has(i) && !(badMuseAccounts.get(i) > Date.now()));
+  if (pick == null) return null;
+  museLeases.set(pick, owner); notify();
+  let released = false;
+  const release = () => { if (released) return; released = true; if (museLeases.get(pick) === owner) museLeases.delete(pick); notify(); };
   return { index: pick, release, good() { goodMuseAccounts.delete(pick); goodMuseAccounts.add(pick); badMuseAccounts.delete(pick); rememberMuseAccount(pick, true); }, fail() { goodMuseAccounts.delete(pick); badMuseAccounts.set(pick, Date.now() + BAD_ACCOUNT_MS); rememberMuseAccount(pick, false); release(); } };
 }
 function logoutAccount(index) {
@@ -1677,10 +1693,11 @@ app.whenReady().then(async () => {
     signal?.addEventListener('abort',halt);
     let problem='';
     try{
-      for(let attempt=0;attempt<3;attempt++){
+      // Ưu tiên cửa sổ Muse đang mở và vào được; chỉ khi không có mới mở một tài khoản. Tối đa 2 tài khoản, không mở lần lượt cả 10.
+      for(let attempt=0;attempt<2;attempt++){
         stopped();
         if(busy())throw Error('Hàng đợi Muse đang chạy nên chưa vẽ được ảnh bìa AI. Chờ hàng đợi xong rồi bấm lại.');
-        const lease=leaseMuseAccount('cover-image');
+        const lease=leaseOpenMuseAccount('cover-image')||leaseMuseAccount('cover-image');
         if(!lease){problem=problem||'không có tài khoản Muse nào đang rảnh và đăng nhập được';break;}
         const limit=setTimeout(halt,8*60*1000);
         try{
@@ -2279,7 +2296,8 @@ app.whenReady().then(async () => {
       if(vmeoThumbState?.busy)throw Error('Muse đang vẽ ảnh bìa, chờ xong rồi bấm lại.');
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
       const kind=data?.kind==='9x16'?'9x16':'16x9',muse=data?.pack==='muse';
-      if(muse&&!settings.tipsMuseDir)throw Error('Chưa có video Muse tự nghĩ. Bấm «Muse nghĩ mẹo và dựng» trước.');
+      if(muse&&!settings.tipsMuseDir)throw Error('Chưa có video Muse tự nghĩ. Bấm «Muse tự viết mẹo và dựng video» trước.');
+      if(muse&&!vmeoHasVideo(settings.tipsMuseDir))throw Error('Dựng xong video rồi mới vẽ ảnh bìa. Bấm «Làm tiếp video dang dở» để dựng video trước.');
       const packs=muse?[]:await vmeoService.packs(),pack=muse?{id:'',dir:settings.tipsMuseDir}:packs.find(p=>p.id===String(data?.pack||''))||packs[0];
       if(!pack)throw Error('Bản này chưa kèm bộ mẹo nào.');
       const src=muse?path.join(pack.dir,'anh-bia-lenh-ve',kind):path.join(pack.dir,'thumbs',kind);
@@ -2290,7 +2308,7 @@ app.whenReady().then(async () => {
       vmeoThumbState={busy:true,message:`Muse đang vẽ ảnh bìa 1/${items.length}…`};notify();
       void (async()=>{let ok=0,fail='';for(const [i,it] of items.entries()){vmeoThumbState={busy:true,message:`Muse đang vẽ ảnh bìa ${i+1}/${items.length} (mỗi ảnh khoảng 1–3 phút)…`};notify();
         const ref=path.join(src,`${it.n}.jpg`);
-        try{await museImageFile({prompt:it.prompt,references:await fs.stat(ref).then(()=>[ref],()=>[]),dir,name:`anh-bia-${it.n}`});ok++;}catch(e){fail=e.message;if(/Hàng đợi Muse đang chạy/.test(fail))break;}}
+        try{await museImageFile({prompt:it.prompt,references:await fs.stat(ref).then(()=>[ref],()=>[]),dir,name:`anh-bia-${it.n}`});ok++;}catch(e){fail=e.message;if(/Hàng đợi Muse đang chạy|chưa vẽ được ảnh bìa/.test(fail))break;}}
         vmeoThumbState={busy:false,message:ok===items.length?`Muse đã vẽ xong ${ok} ảnh bìa, lưu trong thư mục «anh-bia/${kind}» cạnh video.`:`Muse vẽ được ${ok}/${items.length} ảnh bìa. Lỗi: ${fail}`};notify();})();
       return {message:vmeoThumbState.message};
     },
