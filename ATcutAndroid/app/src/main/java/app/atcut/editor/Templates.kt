@@ -78,7 +78,8 @@ fun asTemplate(project: Project, name: String): Project {
 private fun slot(ms: Long) = Clip(uri = "", sourceMs = ms, endMs = ms)
 
 private fun title(text: String, startMs: Long, ms: Long, style: TextStyle, y: Float = 0.2f, anim: Anim = Anim.FADE) =
-    Layer(LayerKind.TEXT, startMs, ms, text, y = y, style = style, anim = anim)
+    // Fades and slides also leave the way they came.
+    Layer(LayerKind.TEXT, startMs, ms, text, y = y, style = style, anim = anim, animOut = if (anim == Anim.FADE || anim == Anim.SLIDE_UP) anim else Anim.NONE)
 
 private fun sticker(emoji: String, startMs: Long, ms: Long, x: Float = 0.5f, y: Float = 0.3f) =
     Layer(LayerKind.STICKER, startMs, ms, emoji, x = x, y = y, anim = Anim.POP)

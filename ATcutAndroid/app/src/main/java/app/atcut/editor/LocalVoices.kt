@@ -166,7 +166,7 @@ class LocalVoices(private val dir: File, private val presets: () -> String) : Au
 
     companion object {
         const val PREFIX = "nano:"
-        private const val MODEL = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano/resolve/main"
+        private const val MODEL = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Nano/resolve/58743fbdfbc6675cfdbe7b6f6d75489660cb16d9"
         private const val DICTIONARY = "sea_g2p.bin"
         private const val DICTIONARY_URL = "https://raw.githubusercontent.com/pnnbao97/sea-g2p/5d805f484a5c4ec1c91b72a3ebcb65f76f64777b/python/sea_g2p/sea_g2p.bin"
 

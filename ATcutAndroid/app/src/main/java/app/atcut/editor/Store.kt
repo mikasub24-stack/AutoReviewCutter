@@ -75,10 +75,26 @@ object Store {
 
     private fun style(s: TextStyle) = JSONObject().put("font", s.font).put("color", s.color).put("stroke", s.stroke)
         .put("strokeWidth", s.strokeWidth.toDouble()).put("box", s.box).put("shadow", s.shadow)
+        .put("align", s.align).put("spacing", s.spacing.toDouble()).put("leading", s.leading.toDouble())
+        .put("bold", s.bold).put("italic", s.italic).put("underline", s.underline)
+        .put("effect", s.effect.name).put("bubble", s.bubble.name).put("bubbleColor", s.bubbleColor)
 
     private fun style(o: JSONObject) = TextStyle(
         o.getString("font"), o.getInt("color"), o.getInt("stroke"), o.getDouble("strokeWidth").toFloat(), o.getInt("box"), o.getBoolean("shadow"),
+        o.optInt("align", 1), o.float("spacing"), o.float("leading", 1f), o.optBoolean("bold"), o.optBoolean("italic"), o.optBoolean("underline"),
+        enum(o, "effect", TextFx.NONE), enum(o, "bubble", Bubble.NONE), o.optInt("bubbleColor", -1),
     )
+
+    /** The way in, the way out and the repeat of a title or of the captions, also as older versions saved them. */
+    private fun motion(o: JSONObject): Triple<Anim, Anim, Loop> {
+        val saved = o.optString("anim")
+        val way = enum(o, "anim", Anim.NONE)
+        // Older versions had one choice: these three also faded out, and shaking and swinging were among the ways in.
+        val old = !o.has("animOut")
+        val out = if (old && (way == Anim.FADE || way == Anim.SLIDE_UP || way == Anim.ZOOM)) way else enum(o, "animOut", Anim.NONE)
+        val loop = if (old && saved == "SHAKE") Loop.SHAKE else if (old && saved == "SWING") Loop.SWING else enum(o, "loop", Loop.NONE)
+        return Triple(way, out, loop)
+    }
 
     private fun <T> array(list: List<T>, one: (T) -> JSONObject) = JSONArray().also { a -> list.forEach { a.put(one(it)) } }
     private fun <T> list(a: JSONArray?, one: (JSONObject) -> T): List<T> = if (a == null) emptyList() else (0 until a.length()).map { one(a.getJSONObject(it)) }
@@ -119,7 +135,7 @@ object Store {
         val layers = array(p.layers) { l ->
             JSONObject().put("id", l.id).put("kind", l.kind.name).put("start", l.startMs).put("duration", l.durationMs).put("text", l.text).put("uri", l.uri)
                 .put("x", l.x.toDouble()).put("y", l.y.toDouble()).put("scale", l.scale.toDouble()).put("rotation", l.rotation.toDouble())
-                .put("style", style(l.style)).put("anim", l.anim.name)
+                .put("style", style(l.style)).put("anim", l.anim.name).put("animOut", l.animOut.name).put("animOutMs", l.animOutMs).put("loop", l.loop.name)
                 .put("w", l.w.toDouble()).put("h", l.h.toDouble()).put("cover", l.cover.name).put("alpha", l.alpha.toDouble()).put("animMs", l.animMs)
                 .put("in", l.inMs).put("source", l.sourceMs).put("volume", l.volume.toDouble()).put("hasAudio", l.hasAudio).put("aspect", l.aspect.toDouble())
                 .put("blend", l.blend.name).put("chroma", l.chroma).put("chromaLevel", l.chromaLevel.toDouble())
@@ -132,7 +148,7 @@ object Store {
         }
         val cs = p.captionStyle
         val captionStyle = JSONObject().put("style", style(cs.style)).put("y", cs.y.toDouble()).put("size", cs.size.toDouble())
-            .put("karaoke", cs.karaoke).put("highlight", cs.highlight).put("anim", cs.anim.name).put("x", cs.x.toDouble())
+            .put("karaoke", cs.karaoke).put("highlight", cs.highlight).put("anim", cs.anim.name).put("animOut", cs.animOut.name).put("loop", cs.loop.name).put("x", cs.x.toDouble())
         return JSONObject().put("id", p.id).put("name", p.name).put("clips", clips).put("layers", layers).put("sounds", sounds)
             .put("captionStyle", captionStyle).put("ratio", p.ratio.name).put("originalShape", p.originalShape.toDouble()).put("canvas", p.canvas.name).put("resolution", p.resolution)
             .put("muted", p.muted).put("cover", p.cover)
@@ -175,7 +191,10 @@ object Store {
                 o.float("alpha", 1f), o.optLong("animMs", ANIM_MS),
                 o.optLong("in"), o.optLong("source"), o.float("volume", 1f), o.optBoolean("hasAudio"), o.float("aspect", 1f),
                 enum(o, "blend", Blend.NORMAL), o.optInt("chroma"), o.float("chromaLevel", 0.5f),
-            )
+            ).let { layer ->
+                val (way, out, loop) = motion(o)
+                layer.copy(anim = way, animOut = out, animOutMs = o.optLong("animOutMs", layer.animMs), loop = loop)
+            }
         }
         val sounds = list(root.optJSONArray("sounds")) { o ->
             Sound(
@@ -197,7 +216,9 @@ object Store {
         val cs = root.getJSONObject("captionStyle")
         return Project(
             clips, layers, sounds,
-            CaptionStyle(style(cs.getJSONObject("style")), cs.float("y", 0.76f), cs.float("size", 1f), cs.getBoolean("karaoke"), cs.getInt("highlight"), enum(cs, "anim", Anim.NONE), cs.float("x", 0.5f)),
+            motion(cs).let { (way, out, loop) ->
+                CaptionStyle(style(cs.getJSONObject("style")), cs.float("y", 0.76f), cs.float("size", 1f), cs.getBoolean("karaoke"), cs.getInt("highlight"), way, cs.float("x", 0.5f), out, loop)
+            },
             enum(root, "ratio", Ratio.PORTRAIT), enum(root, "canvas", Canvas.FIT), root.optInt("resolution", 1080), root.getString("id"), root.optString("name"),
             muted = root.optBoolean("muted"), cover = root.optString("cover"), originalShape = root.optDouble("originalShape", 0.0).toFloat(),
             effects = effects,

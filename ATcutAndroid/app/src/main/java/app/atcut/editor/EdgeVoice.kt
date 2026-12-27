@@ -35,10 +35,10 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val co
         return out.toByteArray()
     }
 
-    /** The service now and then drops a connection, so a piece is asked for up to three times. */
+    /** The service now and then drops a connection, so a piece is asked for several times before giving up. */
     private fun one(text: String, voice: String, rate: Float): ByteArray {
         var last: IOException? = null
-        repeat(3) { attempt ->
+        repeat(ATTEMPTS) { attempt ->
             if (cancelled()) throw CapCutException("cancelled")
             try {
                 return talk(text, voice, rate)
@@ -58,6 +58,8 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val co
 
     private fun talk(text: String, voice: String, rate: Float): ByteArray {
         var stage = "connecting"
+        val audio = ByteArrayOutputStream()
+        val seen = StringBuilder()
         val socket = connect?.invoke() ?: open()
         try {
             val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
@@ -69,11 +71,10 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val co
             send(
                 output, 1,
                 ("X-Timestamp:$time\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n" +
-                    "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"false\",\"wordBoundaryEnabled\":\"false\"}," +
+                    "{\"context\":{\"synthesis\":{\"audio\":{\"metadataoptions\":{\"sentenceBoundaryEnabled\":\"true\",\"wordBoundaryEnabled\":\"false\"}," +
                     "\"outputFormat\":\"audio-24khz-48kbitrate-mono-mp3\"}}}}\r\n").toByteArray(),
             )
             send(output, 1, "X-RequestId:${id()}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${time}Z\r\nPath:ssml\r\n\r\n${ssml(text, voice, rate)}".toByteArray())
-            val audio = ByteArrayOutputStream()
             val message = ByteArrayOutputStream()
             var kind = 0
             stage = "receiving the sound"
@@ -99,7 +100,9 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val co
                 if (first and 128 == 0) continue
                 val whole = message.toByteArray()
                 if (kind == 1) {
-                    if (whole.decodeToString().contains("Path:turn.end")) return audio.toByteArray()
+                    val words = whole.decodeToString()
+                    seen.append(words.substringAfter("Path:", "?").substringBefore('\r')).append(' ')
+                    if (words.contains("Path:turn.end")) return audio.toByteArray()
                 } else if (whole.size > 2) {
                     // Two bytes give the length of the text header in front of the sound.
                     val header = ((whole[0].toInt() and 255) shl 8) or (whole[1].toInt() and 255)
@@ -113,7 +116,7 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val co
         } catch (e: ClockWrong) {
             throw e
         } catch (e: IOException) {
-            throw IOException("${e.message ?: e.javaClass.simpleName} while $stage", e)
+            throw IOException("${e.message ?: e.javaClass.simpleName} while $stage (got ${audio.size()} bytes, $seen)", e)
         } finally {
             runCatching { socket.close() }
         }
@@ -196,6 +199,7 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val co
         private const val HOST = "speech.platform.bing.com"
         private const val TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
         private const val CHROMIUM = "143.0.3650.75"
+        private const val ATTEMPTS = 5
         private val random = SecureRandom()
 
         /** How far this device's clock is from Microsoft's, in seconds. */

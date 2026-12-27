@@ -106,7 +106,7 @@ class ExportTest {
             resolution = 720,
             layers = listOf(
                 Layer(LayerKind.TEXT, 0, 3000, "Xin chào ATCut", y = 0.2f, anim = Anim.POP, style = TextStyle(font = "lobster", box = 0xCC000000.toInt())),
-                Layer(LayerKind.STICKER, 500, 2000, "🔥", x = 0.75f, anim = Anim.SWING),
+                Layer(LayerKind.STICKER, 500, 2000, "🔥", x = 0.75f, loop = Loop.SWING),
                 Layer(LayerKind.IMAGE, 1000, 2000, uri = Uri.fromFile(picture()).toString(), x = 0.3f, y = 0.35f, scale = 0.8f, rotation = 10f),
             ),
             sounds = listOf(

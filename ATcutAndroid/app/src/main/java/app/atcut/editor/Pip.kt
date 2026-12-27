@@ -255,11 +255,11 @@ class PipEffect(private val layers: () -> List<Layer>, private val startUs: Long
                 program.setFloatsUniform("uSize", floatArrayOf(width.toFloat(), height.toFloat()))
                 if (shown != null && layer != null) {
                     val now = layer.at(ms)
-                    val pose = poseAt(now.anim, ms - now.startMs, now.durationMs, now.animMs)
+                    val pose = now.pose(ms)
                     val (w, h) = videoSize(now, width.toFloat(), height.toFloat())
                     program.setFloatsUniform("uMatrix", shown.matrix)
                     program.setFloatsUniform("uCenter", floatArrayOf(now.x + pose.dx, 1f - (now.y + pose.dy)))
-                    program.setFloatsUniform("uHalf", floatArrayOf(maxOf(0.5f, w * pose.scale / 2), maxOf(0.5f, h * pose.scale / 2)))
+                    program.setFloatsUniform("uHalf", floatArrayOf(maxOf(0.5f, w * pose.scale * pose.sx / 2), maxOf(0.5f, h * pose.scale * pose.sy / 2)))
                     program.setFloatUniform("uTurn", Math.toRadians((now.rotation + pose.rotation).toDouble()).toFloat())
                     program.setIntUniform("uQuarter", shown.quarter)
                     program.setFloatUniform("uAlpha", (pose.alpha * now.alpha).coerceIn(0f, 1f))

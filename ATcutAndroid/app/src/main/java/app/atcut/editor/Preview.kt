@@ -57,7 +57,11 @@ import kotlin.math.min
 /* The video with titles, stickers and captions on top. Layers can be dragged, pinched and turned with two fingers. */
 
 /** [bitmap] is null for a cover box and an overlay video: only their frames are drawn here, the pictures are made by the player. */
-private class Placed(val id: Long, val bitmap: Bitmap?, val cx: Float, val cy: Float, val w: Float, val h: Float, val scale: Float, val rotation: Float, val alpha: Float)
+private class Placed(
+    val id: Long, val bitmap: Bitmap?, val cx: Float, val cy: Float, val w: Float, val h: Float, val scale: Float, val rotation: Float, val alpha: Float,
+    /** A stretch from an animation, on top of [scale]. */
+    val sx: Float = 1f, val sy: Float = 1f,
+)
 
 /** Where every visible layer goes, in the pixels of a [width] x [height] box. */
 private fun place(context: android.content.Context, project: Project, ms: Long, width: Int, height: Int): List<Placed> =
@@ -66,17 +70,17 @@ private fun place(context: android.content.Context, project: Project, ms: Long, 
         if (layer.kind == LayerKind.BLUR) {
             Placed(layer.id, null, now.x * width, now.y * height, layer.w * width, layer.h * height, now.scale, 0f, 1f)
         } else if (layer.kind == LayerKind.VIDEO) {
-            val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs, layer.animMs)
+            val pose = layer.pose(ms)
             val (w, h) = videoSize(now.copy(scale = 1f), width.toFloat(), height.toFloat())
             Placed(layer.id, null, (now.x + pose.dx) * width, (now.y + pose.dy) * height, w, h, pose.scale * now.scale, now.rotation + pose.rotation, 1f)
         } else {
-            val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs, layer.animMs)
+            val pose = layer.pose(ms)
             // Keyframed layers are drawn once at their largest size and shrunk from there.
             val drawn = if (layer.keys.isEmpty()) layer else layer.copy(scale = layer.keys.maxOf { it.scale })
             val bitmap = TextArt.layer(context, drawn, width, height, pose.reveal, ms - layer.startMs)
             Placed(
                 layer.id, bitmap, (now.x + pose.dx) * width, (now.y + pose.dy) * height, bitmap.width.toFloat(), bitmap.height.toFloat(),
-                pose.scale * now.scale / drawn.scale, now.rotation + pose.rotation, pose.alpha * layer.alpha,
+                pose.scale * now.scale / drawn.scale, now.rotation + pose.rotation, pose.alpha * layer.alpha, pose.sx, pose.sy,
             )
         }
     }
@@ -85,11 +89,11 @@ private fun place(context: android.content.Context, project: Project, ms: Long, 
 private fun placeCaptions(context: android.content.Context, style: CaptionStyle, lanes: List<List<TimedCap>>, ms: Long, width: Int, height: Int): List<Placed> =
     lanes.mapIndexedNotNull { lane, lines ->
         lines.firstOrNull { ms >= it.startMs && ms < it.endMs }?.takeIf { it.text.isNotBlank() }?.let { cap ->
-            val pose = poseAt(style.anim, ms - cap.startMs, cap.endMs - cap.startMs)
+            val pose = style.pose(cap, ms)
             val bitmap = TextArt.caption(context, cap, style, width, height, ms, pose.reveal)
             Placed(
                 cap.id, bitmap, (style.x + pose.dx) * width, (style.laneY(lane) + pose.dy) * height,
-                bitmap.width.toFloat(), bitmap.height.toFloat(), pose.scale, pose.rotation, pose.alpha,
+                bitmap.width.toFloat(), bitmap.height.toFloat(), pose.scale, pose.rotation, pose.alpha, pose.sx, pose.sy,
             )
         }
     }
@@ -101,7 +105,7 @@ private fun DrawScope.stamp(paint: Paint, p: Placed) {
         native.save()
         native.translate(p.cx, p.cy)
         native.rotate(p.rotation)
-        native.scale(p.scale, p.scale)
+        native.scale(p.scale * p.sx, p.scale * p.sy)
         paint.alpha = (p.alpha.coerceIn(0f, 1f) * 255).toInt()
         native.drawBitmap(bitmap, -bitmap.width / 2f, -bitmap.height / 2f, paint)
         native.restore()

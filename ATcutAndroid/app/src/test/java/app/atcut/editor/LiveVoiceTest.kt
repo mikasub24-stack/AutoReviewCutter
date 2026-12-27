@@ -24,7 +24,8 @@ class LiveVoiceTest {
         assumeTrue(System.getenv("ATCUT_VOICES") == "1")
         val log = log("edge.txt")
         val failed = mutableListOf<String>()
-        for (name in listOf("vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural", "en-US-JennyMultilingualNeural")) {
+        // Hoài My comes twice and after another voice, to tell a voice the service stumbles on from a first call that fails.
+        for (name in listOf("vi-VN-NamMinhNeural", "vi-VN-HoaiMyNeural", "en-US-AvaMultilingualNeural", "vi-VN-HoaiMyNeural")) {
             val vietnamese = name.startsWith("vi")
             val text = if (vietnamese) "Xin chào các bạn, hôm nay chúng ta cùng làm video bằng điện thoại." else "Hello, this is how my voice sounds."
             try {

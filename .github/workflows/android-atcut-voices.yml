@@ -44,7 +44,7 @@ jobs:
           ATCUT_VOICES: '1'
         run: |
           status=0
-          gradle --no-daemon :app:testDebugUnitTest --tests app.atcut.editor.LiveVoiceTest > voices.log 2>&1 || status=$?
+          gradle --no-daemon :app:testDebugUnitTest --tests app.atcut.editor.LiveVoiceTest --tests app.atcut.editor.VoiceWorkTest --tests app.atcut.editor.ModelTest > voices.log 2>&1 || status=$?
           tail -20 voices.log
           for f in edge clone; do if [ -f app/build/$f.txt ]; then while IFS= read -r line; do echo "::notice::$f ${line:0:900}"; done < app/build/$f.txt; fi; done
           if [ $status -ne 0 ]; then grep -E "^e: |What went wrong|^   > " voices.log | head -20 | while IFS= read -r line; do echo "::error::${line:0:600}"; done; fi

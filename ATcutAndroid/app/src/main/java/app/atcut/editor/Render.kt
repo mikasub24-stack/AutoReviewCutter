@@ -171,11 +171,11 @@ private class MotionEffect(
 private val EMPTY: Bitmap by lazy { Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888) }
 
 @OptIn(UnstableApi::class)
-private fun settings(x: Float, y: Float, scale: Float = 1f, rotation: Float = 0f, alpha: Float = 1f, ox: Float = 0f, oy: Float = 0f): StaticOverlaySettings =
+private fun settings(x: Float, y: Float, scale: Float = 1f, rotation: Float = 0f, alpha: Float = 1f, ox: Float = 0f, oy: Float = 0f, sx: Float = 1f, sy: Float = 1f): StaticOverlaySettings =
     StaticOverlaySettings.Builder()
         .setBackgroundFrameAnchor(x.coerceIn(-1f, 1f), y.coerceIn(-1f, 1f))
         .setOverlayFrameAnchor(ox.coerceIn(-1f, 1f), oy.coerceIn(-1f, 1f))
-        .setScale(scale, scale)
+        .setScale(scale * sx, scale * sy)
         .setRotationDegrees(rotation)
         .setAlphaScale(alpha.coerceIn(0f, 1f))
         .build()
@@ -217,14 +217,14 @@ private class LayerOverlay(
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val age = age(presentationTimeUs) ?: return EMPTY
-        return TextArt.layer(context, drawn, width, height, poseAt(layer.anim, age, layer.durationMs, layer.animMs).reveal, age)
+        return TextArt.layer(context, drawn, width, height, layer.pose(layer.startMs + age).reveal, age)
     }
 
     override fun getOverlaySettings(presentationTimeUs: Long): StaticOverlaySettings {
         val age = age(presentationTimeUs) ?: return settings(0f, 0f, alpha = 0f)
-        val pose = poseAt(layer.anim, age, layer.durationMs, layer.animMs)
+        val pose = layer.pose(layer.startMs + age)
         val now = layer.at(layer.startMs + age)
-        return settings((now.x + pose.dx) * 2 - 1, 1 - (now.y + pose.dy) * 2, pose.scale * now.scale / drawn.scale, -(now.rotation + pose.rotation), pose.alpha * layer.alpha)
+        return settings((now.x + pose.dx) * 2 - 1, 1 - (now.y + pose.dy) * 2, pose.scale * now.scale / drawn.scale, -(now.rotation + pose.rotation), pose.alpha * layer.alpha, sx = pose.sx, sy = pose.sy)
     }
 }
 
@@ -244,14 +244,14 @@ private class CaptionOverlay(
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         val ms = ms(presentationTimeUs)
         val cap = at(ms) ?: return EMPTY
-        return TextArt.caption(context, cap, style, width, height, ms, poseAt(style.anim, ms - cap.startMs, cap.endMs - cap.startMs).reveal)
+        return TextArt.caption(context, cap, style, width, height, ms, style.pose(cap, ms).reveal)
     }
 
     override fun getOverlaySettings(presentationTimeUs: Long): StaticOverlaySettings {
         val ms = ms(presentationTimeUs)
         val cap = at(ms) ?: return settings(0f, 0f, alpha = 0f)
-        val pose = poseAt(style.anim, ms - cap.startMs, cap.endMs - cap.startMs)
-        return settings((style.x + pose.dx) * 2 - 1, 1 - (style.laneY(lane) + pose.dy) * 2, pose.scale, -pose.rotation, pose.alpha)
+        val pose = style.pose(cap, ms)
+        return settings((style.x + pose.dx) * 2 - 1, 1 - (style.laneY(lane) + pose.dy) * 2, pose.scale, -pose.rotation, pose.alpha, sx = pose.sx, sy = pose.sy)
     }
 }
 
@@ -456,7 +456,7 @@ fun stillFrame(context: Context, project: Project, ms: Long): Bitmap? {
     }
     visible.filter { it.kind != LayerKind.BLUR && it.kind != LayerKind.VIDEO }.forEach { layer ->
         val now = layer.at(ms)
-        val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs, layer.animMs)
+        val pose = layer.pose(ms)
         stamp(TextArt.layer(context, now, width, height, pose.reveal, ms - layer.startMs), (now.x + pose.dx) * width, (now.y + pose.dy) * height, pose.scale, now.rotation + pose.rotation, pose.alpha * layer.alpha)
     }
     captionLanes(project.timedCaptions()).forEachIndexed { lane, lines ->

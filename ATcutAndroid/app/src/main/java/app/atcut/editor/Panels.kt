@@ -94,39 +94,8 @@ private val VOICE_LANGUAGES = listOf(
 
 val CAPTION_LANGUAGES = listOf("auto" to ("Tự nhận diện" to "Auto detect"), "vi-VN" to ("Tiếng Việt" to "Vietnamese"), "en-US" to ("Tiếng Anh" to "English"), "zh-CN" to ("Tiếng Trung" to "Chinese"), "ja-JP" to ("Tiếng Nhật" to "Japanese"), "ko-KR" to ("Tiếng Hàn" to "Korean"))
 
-private val TEXT_COLORS = intArrayOf(-1, 0xFF000000.toInt(), 0xFFFFE14D.toInt(), 0xFFFF8A34.toInt(), 0xFFFF4D5E.toInt(), 0xFFFF6FB5.toInt(), 0xFFB57CFF.toInt(), 0xFF4DA3FF.toInt(), 0xFF2FE0C8.toInt(), 0xFF5BE37D.toInt())
-private val BOX_COLORS = intArrayOf(0, 0xCC000000.toInt(), 0xF2FFFFFF.toInt(), 0xFFFFE14D.toInt(), 0xFFFF4D5E.toInt(), 0xFF3B82F6.toInt(), 0xFF8B5CF6.toInt(), 0xFF12805C.toInt())
-
-private val TEMPLATES = listOf(
-    TextStyle(),
-    TextStyle("anton", 0xFFFFE14D.toInt(), 0xFF000000.toInt(), 0.14f),
-    TextStyle("montserrat", 0xFF000000.toInt(), 0xFF000000.toInt(), 0f, 0xFFFFE14D.toInt(), false),
-    TextStyle("paytone", -1, 0xFFFF4D5E.toInt(), 0.16f),
-    TextStyle("bevietnam", -1, 0xFF000000.toInt(), 0f, 0xCC000000.toInt(), false),
-    TextStyle("bangers", 0xFFFF8A34.toInt(), -1, 0.14f),
-    TextStyle("lobster", 0xFFFF6FB5.toInt(), -1, 0.1f),
-    TextStyle("sigmar", 0xFF2FE0C8.toInt(), 0xFF000000.toInt(), 0.14f),
-    TextStyle("playfair", -1, 0xFF000000.toInt(), 0f),
-    TextStyle("oswald", -1, 0xFF000000.toInt(), 0f, 0xFFFF4D5E.toInt(), false),
-    TextStyle("pacifico", 0xFFB57CFF.toInt(), -1, 0.1f),
-    TextStyle("baloo", 0xFF5BE37D.toInt(), 0xFF000000.toInt(), 0.14f),
-)
-
-@Composable
-private fun TemplateRow(selected: TextStyle, onPick: (TextStyle) -> Unit) {
-    val context = LocalContext.current
-    ChipRow {
-        TEMPLATES.forEach { style ->
-            val picture = remember(style) { TextArt.render(context, "Aa", style, 56f, 400).asImageBitmap() }
-            Box(
-                Modifier.size(62.dp, 44.dp).clip(RoundedCornerShape(8.dp)).background(if (selected == style) Mint.copy(alpha = 0.3f) else Raised).clickable { onPick(style) }.padding(4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            }
-        }
-    }
-}
+internal val TEXT_COLORS = intArrayOf(-1, 0xFF000000.toInt(), 0xFFFFE14D.toInt(), 0xFFFF8A34.toInt(), 0xFFFF4D5E.toInt(), 0xFFFF6FB5.toInt(), 0xFFB57CFF.toInt(), 0xFF4DA3FF.toInt(), 0xFF2FE0C8.toInt(), 0xFF5BE37D.toInt())
+internal val BOX_COLORS = intArrayOf(0, 0xCC000000.toInt(), 0xF2FFFFFF.toInt(), 0xFFFFE14D.toInt(), 0xFFFF4D5E.toInt(), 0xFF3B82F6.toInt(), 0xFF8B5CF6.toInt(), 0xFF12805C.toInt())
 
 private val STICKERS = (
     "😀 😂 🤣 😍 🥰 😘 😎 🤩 😭 😡 😱 🤔 🙄 😴 🤯 🥳 😇 🤗 🤫 🫡 👍 👎 👏 🙏 💪 👀 👉 👈 👇 👆 ✌️ 🤝 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 " +
@@ -574,22 +543,7 @@ private fun RatioCard(ratio: Ratio, selected: Boolean, onPick: () -> Unit) {
 }
 
 @Composable
-private fun FontRow(selected: String, onPick: (String) -> Unit) {
-    val context = LocalContext.current
-    ChipRow {
-        FONTS.forEach { (id, title) ->
-            val family = remember(id) { FontFamily(TextArt.face(context, id)) }
-            Box(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(if (selected == id) Mint.copy(alpha = 0.18f) else Raised).clickable { onPick(id) }.padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Text(title, color = if (selected == id) Mint else Color.White, fontSize = 15.sp, fontFamily = family, maxLines = 1)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Colors(title: String, colors: IntArray, selected: Int, onPick: (Int) -> Unit) {
+fun Colors(title: String, colors: IntArray, selected: Int, onPick: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp).width(62.dp))
         ChipRow { colors.forEach { c -> Swatch(c, selected == c) { onPick(c) } } }
@@ -597,7 +551,7 @@ private fun Colors(title: String, colors: IntArray, selected: Int, onPick: (Int)
 }
 
 @Composable
-private fun InputField(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+fun InputField(value: String, hint: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     TextField(
         value = value,
         onValueChange = onChange,
@@ -610,66 +564,6 @@ private fun InputField(value: String, hint: String, onChange: (String) -> Unit, 
         ),
         modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp),
     )
-}
-
-@Composable
-private fun TextPanel(vm: EditorViewModel, actions: PanelActions) {
-    val layer = vm.layer ?: return run {
-        PanelHeader(name("Chữ", "Text"), actions.close)
-        Text(name("Chọn một dòng chữ trên khung xem hoặc dòng thời gian.", "Select a title on the preview or the timeline."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
-    }
-    var tab by remember { mutableIntStateOf(0) }
-    PanelHeader(name(if (layer.kind == LayerKind.TEXT) "Chữ" else "Lớp phủ", if (layer.kind == LayerKind.TEXT) "Text" else "Overlay"), actions.close)
-    fun style(change: (TextStyle) -> TextStyle) = vm.setLayer { it.copy(style = change(it.style)) }
-    val tabs = if (layer.kind == LayerKind.TEXT) listOf(name("Kiểu", "Style"), name("Phông", "Font"), name("Hiệu ứng chữ", "Animation"), name("Cỡ và chỗ", "Size"))
-    else listOf(name("Hiệu ứng", "Animation"), name("Cỡ và chỗ", "Size"))
-    if (layer.kind == LayerKind.TEXT) {
-        InputField(layer.text, name("Nhập chữ", "Type here"), { text -> vm.liveLayer { it.copy(text = text) } })
-    }
-    ChipRow { tabs.forEachIndexed { i, t -> Chip(t, tab == i) { tab = i } } }
-    Column(Modifier.height(132.dp).verticalScroll(rememberScrollState())) {
-        when (tabs.getOrElse(tab) { tabs[0] }) {
-            name("Kiểu", "Style") -> {
-                TemplateRow(layer.style) { picked -> style { picked } }
-                Colors(name("Chữ", "Fill"), TEXT_COLORS, layer.style.color) { c -> style { it.copy(color = c) } }
-                Colors(name("Viền", "Outline"), intArrayOf(0) + TEXT_COLORS, if (layer.style.strokeWidth == 0f) 0 else layer.style.stroke) { c ->
-                    style { if (c == 0) it.copy(strokeWidth = 0f) else it.copy(stroke = c, strokeWidth = if (it.strokeWidth == 0f) 0.12f else it.strokeWidth) }
-                }
-                Colors(name("Nền", "Box"), BOX_COLORS, layer.style.box) { c -> style { it.copy(box = c) } }
-            }
-            name("Phông", "Font") -> FontRow(layer.style.font) { id -> style { it.copy(font = id) } }
-            name("Hiệu ứng chữ", "Animation"), name("Hiệu ứng", "Animation") -> {
-                ChipRow {
-                    Anim.entries.filter { layer.kind == LayerKind.TEXT || it != Anim.TYPE }.forEach { a -> Chip(name(a.vi, a.en), layer.anim == a) { vm.setLayer { it.copy(anim = a) } } }
-                }
-                if (layer.anim != Anim.NONE) {
-                    SliderRow(
-                        name("Thời gian", "Time"), layer.animMs / 1000f, 0.1f..2f,
-                        onChange = { v -> vm.liveLayer { it.copy(animMs = (v * 100).roundToInt() * 10L) } }, onDone = vm::commit,
-                        format = { "%.1fs".format(java.util.Locale.ROOT, it) },
-                    )
-                    TextAction(name("▶ Xem thử", "▶ Watch"), { vm.playRange(layer.startMs, layer.startMs + minOf(layer.durationMs, layer.animMs * 4)) })
-                }
-            }
-            else -> {
-                val now = layer.at(vm.positionMs)
-                SliderRow(name("Cỡ", "Size"), now.scale, 0.2f..4f, onChange = { v -> vm.liveLayerPose { it.copy(scale = v) } }, onDone = vm::commit)
-                SliderRow(name("Ngang", "Sideways"), now.x, 0f..1f, onChange = { v -> vm.liveLayerPose { it.copy(x = v) } }, onDone = vm::commit)
-                SliderRow(name("Dọc", "Up and down"), now.y, 0f..1f, onChange = { v -> vm.liveLayerPose { it.copy(y = v) } }, onDone = vm::commit)
-                SliderRow(name("Độ đậm", "Opacity"), layer.alpha, 0.05f..1f, onChange = { v -> vm.liveLayer { it.copy(alpha = v) } }, onDone = vm::commit)
-                if (layer.kind == LayerKind.TEXT) {
-                    SliderRow(name("Viền chữ", "Outline"), layer.style.strokeWidth, 0f..0.3f, onChange = { v -> vm.liveLayer { it.copy(style = it.style.copy(strokeWidth = v)) } }, onDone = vm::commit)
-                    ChipRow { Chip(name("Bóng chữ", "Shadow"), layer.style.shadow) { style { it.copy(shadow = !it.shadow) } } }
-                }
-                SliderRow(name("Xoay", "Rotate"), now.rotation, -180f..180f, onChange = { v -> vm.liveLayerPose { it.copy(rotation = v) } }, onDone = vm::commit, format = { "${it.roundToInt()}°" })
-                SliderRow(
-                    name("Thời lượng", "Length"), layer.durationMs / 1000f, 0.5f..30f,
-                    onChange = { v -> vm.liveLayer { it.copy(durationMs = (v * 1000).toLong()) } }, onDone = vm::commit,
-                    format = { "%.1fs".format(java.util.Locale.ROOT, it) },
-                )
-            }
-        }
-    }
 }
 
 /** The tabs of an overlay video, in this order. */
@@ -690,7 +584,9 @@ private fun OverlayPanel(vm: EditorViewModel, actions: PanelActions) {
     PanelHeader(name("Lớp phủ", "Overlay"), actions.close)
     val tabs = listOf(name("Hoà trộn", "Blend"), name("Âm lượng", "Volume"), name("Phông xanh", "Green screen"), name("Hiệu ứng", "Animation"), name("Cỡ và chỗ", "Size"))
     ChipRow { tabs.forEachIndexed { i, t -> Chip(t, vm.overlayTab == i) { vm.overlayTab = i } } }
-    Column(Modifier.height(132.dp).verticalScroll(rememberScrollState())) {
+    // The animation lists scroll by themselves, so they are not put inside the scrolling column.
+    if (vm.overlayTab == OVERLAY_ANIMATION) LayerMotion(vm, layer, Modifier.height(190.dp))
+    else Column(Modifier.height(132.dp).verticalScroll(rememberScrollState())) {
         when (vm.overlayTab) {
             OVERLAY_BLEND -> {
                 ChipRow { Blend.entries.forEach { b -> Chip(name(b.vi, b.en), layer.blend == b) { vm.setLayer { it.copy(blend = b) } } } }
@@ -710,17 +606,6 @@ private fun OverlayPanel(vm: EditorViewModel, actions: PanelActions) {
                 }
                 if (layer.chroma != 0) {
                     SliderRow(name("Mức xoá", "Strength"), layer.chromaLevel, 0f..1f, onChange = { v -> vm.liveLayer { it.copy(chromaLevel = v) } }, onDone = vm::commit, format = percent)
-                }
-            }
-            OVERLAY_ANIMATION -> {
-                ChipRow { Anim.entries.filter { it != Anim.TYPE }.forEach { a -> Chip(name(a.vi, a.en), layer.anim == a) { vm.setLayer { it.copy(anim = a) } } } }
-                if (layer.anim != Anim.NONE) {
-                    SliderRow(
-                        name("Thời gian", "Time"), layer.animMs / 1000f, 0.1f..2f,
-                        onChange = { v -> vm.liveLayer { it.copy(animMs = (v * 100).roundToInt() * 10L) } }, onDone = vm::commit,
-                        format = { "%.1fs".format(java.util.Locale.ROOT, it) },
-                    )
-                    TextAction(name("▶ Xem thử", "▶ Watch"), { vm.playRange(layer.startMs, layer.startMs + minOf(layer.durationMs, layer.animMs * 4)) })
                 }
             }
             else -> {
@@ -940,36 +825,6 @@ private fun CaptionTextPanel(vm: EditorViewModel, actions: PanelActions) {
     }
     InputField(cap.text, name("Nhập phụ đề", "Caption text"), { vm.liveCaption(it) }, Modifier.focusRequester(focus).testTag("caption-text"))
     LaunchedEffect(cap.id) { focus.requestFocus() }
-}
-
-@Composable
-private fun CaptionStylePanel(vm: EditorViewModel, actions: PanelActions) {
-    val cs = vm.project.captionStyle
-    var tab by remember { mutableIntStateOf(0) }
-    PanelHeader(name("Kiểu phụ đề", "Caption style"), { actions.open(Tool.CAPTIONS) })
-    fun set(change: (CaptionStyle) -> CaptionStyle) = vm.edit { it.copy(captionStyle = change(it.captionStyle)) }
-    fun live(change: (CaptionStyle) -> CaptionStyle) = vm.live { it.copy(captionStyle = change(it.captionStyle)) }
-    ChipRow { listOf(name("Màu", "Colors"), name("Phông", "Font"), name("Vị trí và cỡ", "Position"), name("Chạy chữ", "Animation")).forEachIndexed { i, t -> Chip(t, tab == i) { tab = i } } }
-    Column(Modifier.height(140.dp).verticalScroll(rememberScrollState())) {
-        when (tab) {
-            0 -> {
-                Colors(name("Chữ", "Fill"), TEXT_COLORS, cs.style.color) { c -> set { it.copy(style = it.style.copy(color = c)) } }
-                Colors(name("Từ đang nói", "Spoken"), TEXT_COLORS, cs.highlight) { c -> set { it.copy(highlight = c, karaoke = true) } }
-                Colors(name("Nền", "Box"), BOX_COLORS, cs.style.box) { c -> set { it.copy(style = it.style.copy(box = c)) } }
-            }
-            1 -> FontRow(cs.style.font) { id -> set { it.copy(style = it.style.copy(font = id)) } }
-            2 -> {
-                SliderRow(name("Cỡ chữ", "Size"), cs.size, 0.6f..2.2f, onChange = { v -> live { it.copy(size = v) } }, onDone = vm::commit)
-                SliderRow(name("Cao / thấp", "Height"), cs.y, 0.08f..0.94f, onChange = { v -> live { it.copy(y = v) } }, onDone = vm::commit)
-                SliderRow(name("Trái / phải", "Sideways"), cs.x, 0.05f..0.95f, onChange = { v -> live { it.copy(x = v) } }, onDone = vm::commit)
-                SliderRow(name("Viền chữ", "Outline"), cs.style.strokeWidth, 0f..0.3f, onChange = { v -> live { it.copy(style = it.style.copy(strokeWidth = v)) } }, onDone = vm::commit)
-            }
-            else -> {
-                ChipRow { Chip(name("Tô màu từ đang nói", "Karaoke highlight"), cs.karaoke) { set { it.copy(karaoke = !it.karaoke) } } }
-                ChipRow { Anim.entries.forEach { a -> Chip(name(a.vi, a.en), cs.anim == a) { set { it.copy(anim = a) } } } }
-            }
-        }
-    }
 }
 
 /** Language and voice chips; returns the chosen voice. */

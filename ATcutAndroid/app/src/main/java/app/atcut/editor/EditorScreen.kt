@@ -325,7 +325,7 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
                 ToolButton(R.drawable.ic_volume, label("Âm lượng", "Volume"), { panel(OVERLAY_SOUND) }, enabled = layer.hasAudio)
                 ToolButton(R.drawable.ic_blend, label("Hoà trộn", "Blend"), { panel(OVERLAY_BLEND) }, active = layer.blend != Blend.NORMAL || layer.alpha < 1f)
-                ToolButton(R.drawable.ic_motion, label("Hiệu ứng động", "Animation"), { panel(OVERLAY_ANIMATION) }, active = layer.anim != Anim.NONE)
+                ToolButton(R.drawable.ic_motion, label("Hiệu ứng động", "Animation"), { panel(OVERLAY_ANIMATION) }, active = layer.anim != Anim.NONE || layer.animOut != Anim.NONE || layer.loop != Loop.NONE)
                 ToolButton(R.drawable.ic_cutout, label("Phông xanh", "Green screen"), { panel(OVERLAY_SCREEN) }, active = layer.chroma != 0)
                 ToolButton(R.drawable.ic_crop, label("Cỡ và chỗ", "Size"), { panel(OVERLAY_PLACE) })
                 ToolButton(R.drawable.ic_keyframe, label("Khung chính", "Keyframe"), vm::toggleKey, active = layer.keyNear(vm.positionMs) != null)

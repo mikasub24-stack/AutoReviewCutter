@@ -1,10 +1,13 @@
 package app.atcut.editor
 
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.pow
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sin
@@ -78,9 +81,18 @@ enum class Transition(val vi: String, val en: String) {
     val usesShader get() = this == BLUR || this == GLITCH || this == PIXEL || this == CIRCLE
 }
 
+/** How a title, sticker or picture comes in; the same list, run backwards, is how it leaves. */
 enum class Anim(val vi: String, val en: String) {
-    NONE("Không", "None"), FADE("Mờ dần", "Fade"), POP("Bật ra", "Pop"), SLIDE_UP("Trượt lên", "Slide up"), SLIDE_LEFT("Trượt ngang", "Slide in"),
-    ZOOM("Phóng to", "Zoom"), BOUNCE("Nảy", "Bounce"), TYPE("Đánh máy", "Typewriter"), SHAKE("Rung", "Shake"), SWING("Lắc lư", "Swing"),
+    NONE("Không", "None"), FADE("Mờ dần", "Fade"), POP("Bật ra", "Pop"), SLIDE_UP("Trượt lên", "Slide up"), SLIDE_DOWN("Trượt xuống", "Slide down"),
+    SLIDE_LEFT("Từ bên trái", "From the left"), SLIDE_RIGHT("Từ bên phải", "From the right"), ZOOM("Phóng to", "Zoom in"), ZOOM_BIG("Thu nhỏ", "Zoom out"),
+    DROP("Rơi xuống", "Drop"), SPIN("Xoay tròn", "Spin"), ROLL("Lăn", "Roll"), FLIP("Lật ngang", "Flip"), SQUASH("Ép dẹt", "Squash"),
+    ELASTIC("Đàn hồi", "Elastic"), BOUNCE("Nảy", "Bounce"), TYPE("Đánh máy", "Typewriter"),
+}
+
+/** What a title, sticker or picture keeps doing while it is on screen. */
+enum class Loop(val vi: String, val en: String) {
+    NONE("Không", "None"), PULSE("Nhịp đập", "Pulse"), HEARTBEAT("Tim đập", "Heartbeat"), SWING("Lắc lư", "Swing"), SHAKE("Rung", "Shake"),
+    FLOAT("Bồng bềnh", "Float"), SWAY("Trôi ngang", "Sway"), BOUNCE("Nhún nhảy", "Hop"), SPIN("Quay vòng", "Turn"), BLINK("Nhấp nháy", "Blink"), JELLY("Thạch rau câu", "Jelly"),
 }
 
 /** The ways a whole clip can come in or leave. The order is the shader's numbering. */
@@ -249,7 +261,36 @@ data class TextStyle(
     val strokeWidth: Float = 0.12f,
     val box: Int = 0,
     val shadow: Boolean = true,
+    /** 0 left, 1 centre, 2 right. */
+    val align: Int = 1,
+    /** Room between letters, in ems, and between lines, as a factor. */
+    val spacing: Float = 0f,
+    val leading: Float = 1f,
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val underline: Boolean = false,
+    /** A ready-made look; when one is picked it replaces the colour, outline and shadow above. */
+    val effect: TextFx = TextFx.NONE,
+    val bubble: Bubble = Bubble.NONE,
+    val bubbleColor: Int = -1,
 )
+
+enum class TextFx(val vi: String, val en: String) {
+    NONE("Không", "None"), NEON_PINK("Neon hồng", "Pink neon"), NEON_BLUE("Neon xanh", "Blue neon"), NEON_GREEN("Neon lá", "Green neon"), NEON_GOLD("Neon vàng", "Gold neon"),
+    SUNSET("Hoàng hôn", "Sunset"), OCEAN("Biển xanh", "Ocean"), CANDY("Kẹo ngọt", "Candy"), GOLD("Vàng kim", "Gold"), SILVER("Bạc", "Silver"),
+    RAINBOW("Cầu vồng", "Rainbow"), FIRE("Lửa", "Fire"), ICE("Băng giá", "Ice"), LIME("Chanh", "Lime"), GRAPE("Nho tím", "Grape"),
+    DOUBLE("Hai viền", "Double outline"), STICKER("Viền dán", "Die cut"), COMIC("Truyện tranh", "Comic"), DEEP_RED("Khối đỏ", "Red 3D"), DEEP_BLUE("Khối xanh", "Blue 3D"),
+    RETRO("Cổ điển", "Retro"), HOLLOW("Chữ rỗng", "Hollow"), HOLLOW_NEON("Rỗng phát sáng", "Hollow neon"), GLITCH("Lệch màu", "Glitch"), SOFT("Toả sáng", "Soft glow"),
+}
+
+/** A shape drawn behind a title. */
+enum class Bubble(val vi: String, val en: String) {
+    NONE("Không", "None"), ROUND("Bo góc", "Rounded"), PILL("Viên thuốc", "Pill"), SPEECH("Lời thoại", "Speech"), SPEECH_SIDE("Thoại lệch", "Side speech"),
+    CLOUD("Đám mây", "Cloud"), THOUGHT("Suy nghĩ", "Thought"), OVAL("Bầu dục", "Oval"), BURST("Ngôi sao nổ", "Burst"), SPIKES("Bùng nổ", "Explosion"),
+    RIBBON("Dải ruy băng", "Ribbon"), TAG("Thẻ giá", "Price tag"), ARROW("Mũi tên", "Arrow"), SLANT("Nghiêng", "Slanted"), HEXAGON("Lục giác", "Hexagon"),
+    BRUSH("Nét cọ", "Brush"), STICKY("Giấy ghi chú", "Sticky note"), FRAME("Khung viền", "Frame"), CORNERS("Bốn góc", "Corners"), MARKER("Bút dạ quang", "Marker"),
+    HEART("Trái tim", "Heart"),
+}
 
 enum class LayerKind { TEXT, STICKER, IMAGE, BLUR, VIDEO }
 
@@ -300,7 +341,14 @@ data class Layer(
     /** The screen colour removed from an overlay video; 0 removes nothing. */
     val chroma: Int = 0,
     val chromaLevel: Float = 0.5f,
+    /** The way out, how long it takes, and what repeats in between. */
+    val animOut: Anim = Anim.NONE,
+    val animOutMs: Long = ANIM_MS,
+    val loop: Loop = Loop.NONE,
 ) {
+    /** How it looks at [ms] on the timeline, from its animations. */
+    fun pose(ms: Long): Pose = poseAt(anim, ms - startMs, durationMs, animMs, animOut, loop, animOutMs)
+
     val endMs: Long get() = startMs + durationMs
 
     fun keyNear(ms: Long): Key? = keys.firstOrNull { abs(it.t - (ms - startMs)) <= KEY_SNAP_MS }
@@ -394,7 +442,12 @@ data class CaptionStyle(
     val highlight: Int = 0xFFFFE14D.toInt(),
     val anim: Anim = Anim.NONE,
     val x: Float = 0.5f,
+    val animOut: Anim = Anim.NONE,
+    val loop: Loop = Loop.NONE,
 ) {
+    /** How the line [cap] looks at [ms] on the timeline, from the captions' animations. */
+    fun pose(cap: TimedCap, ms: Long): Pose = poseAt(anim, ms - cap.startMs, cap.endMs - cap.startMs, ANIM_MS, animOut, loop)
+
     /** Lines on screen at the same time are stacked upwards. */
     fun laneY(lane: Int): Float = y - lane * 0.085f * size
 }
@@ -1007,27 +1060,95 @@ fun activeWord(cap: TimedCap, ms: Long): Int {
     return words.lastIndex
 }
 
-/** How an animated layer looks [t] ms after it appears. Offsets are fractions of the frame. */
-data class Pose(val alpha: Float = 1f, val scale: Float = 1f, val dx: Float = 0f, val dy: Float = 0f, val rotation: Float = 0f, val reveal: Float = 1f)
+/**
+ * How an animated layer looks. Offsets are fractions of the frame, [sx] and [sy] stretch it on top of [scale],
+ * [reveal] below 1 shows only the first part of its text.
+ */
+data class Pose(
+    val alpha: Float = 1f, val scale: Float = 1f, val dx: Float = 0f, val dy: Float = 0f, val rotation: Float = 0f, val reveal: Float = 1f,
+    val sx: Float = 1f, val sy: Float = 1f,
+)
 
-fun poseAt(anim: Anim, t: Long, duration: Long, way: Long = ANIM_MS): Pose {
-    val span = min(way, duration / 2).coerceAtLeast(1)
-    val inP = (t.toFloat() / span).coerceIn(0f, 1f)
-    val outP = ((duration - t).toFloat() / span).coerceIn(0f, 1f)
-    val eased = 1f - (1f - inP) * (1f - inP)
-    val s = t / 1000f
+/** The pose of something coming in by [anim], [p] running from 0 (not there yet) to 1 (in place). */
+private fun entering(anim: Anim, p: Float): Pose {
+    val e = 1f - (1f - p) * (1f - p)
+    val soon = min(p * 2, 1f)
     return when (anim) {
-        Anim.NONE -> Pose()
-        Anim.FADE -> Pose(alpha = min(inP, outP))
-        Anim.POP -> Pose(alpha = min(inP * 2, 1f), scale = if (inP < 0.7f) 0.3f + inP / 0.7f * 0.85f else 1.15f - (inP - 0.7f) / 0.3f * 0.15f)
-        Anim.SLIDE_UP -> Pose(alpha = min(inP, outP), dy = 0.12f * (1 - eased))
-        Anim.SLIDE_LEFT -> Pose(alpha = min(inP * 2, 1f), dx = -0.9f * (1 - eased))
-        Anim.ZOOM -> Pose(alpha = min(inP, outP), scale = 0.2f + 0.8f * eased)
-        Anim.BOUNCE -> Pose(dy = -0.18f * (1 - inP) - 0.025f * abs(sin(s * 6f)))
-        Anim.TYPE -> Pose(reveal = (t.toFloat() / min(way * 10 / 3, duration * 2 / 3).coerceAtLeast(1)).coerceIn(0f, 1f))
-        Anim.SHAKE -> Pose(dx = 0.008f * sin(s * 47f), dy = 0.006f * sin(s * 39f))
-        Anim.SWING -> Pose(rotation = 8f * sin(s * 4f))
+        Anim.NONE, Anim.TYPE -> Pose()
+        Anim.FADE -> Pose(alpha = p)
+        Anim.POP -> Pose(alpha = soon, scale = if (p < 0.7f) 0.3f + p / 0.7f * 0.85f else 1.15f - (p - 0.7f) / 0.3f * 0.15f)
+        Anim.SLIDE_UP -> Pose(alpha = p, dy = 0.12f * (1 - e))
+        Anim.SLIDE_DOWN -> Pose(alpha = p, dy = -0.12f * (1 - e))
+        Anim.SLIDE_LEFT -> Pose(alpha = soon, dx = -0.9f * (1 - e))
+        Anim.SLIDE_RIGHT -> Pose(alpha = soon, dx = 0.9f * (1 - e))
+        Anim.ZOOM -> Pose(alpha = p, scale = 0.2f + 0.8f * e)
+        Anim.ZOOM_BIG -> Pose(alpha = p, scale = 2.5f - 1.5f * e)
+        Anim.DROP -> Pose(alpha = min(p * 3, 1f), dy = -0.6f * (1 - e))
+        Anim.SPIN -> Pose(alpha = p, rotation = -360f * (1 - e), scale = 0.3f + 0.7f * e)
+        Anim.ROLL -> Pose(alpha = p, dx = -0.6f * (1 - e), rotation = -360f * (1 - e))
+        Anim.FLIP -> Pose(alpha = min(p * 3, 1f), sx = max(0.02f, sin(e * PI.toFloat() / 2)))
+        Anim.SQUASH -> Pose(alpha = min(p * 3, 1f), sx = 2f - e, sy = max(0.02f, e))
+        Anim.ELASTIC -> Pose(alpha = min(p * 4, 1f), scale = if (p >= 1f) 1f else max(0.02f, 1f - exp(-6f * p) * cos(12f * p)))
+        Anim.BOUNCE -> {
+            // Falls, and hops twice before it settles.
+            val h = when {
+                p < 0.55f -> 1 - (p / 0.55f) * (p / 0.55f)
+                p < 0.8f -> ((p - 0.55f) / 0.25f).let { 0.3f * 4 * it * (1 - it) }
+                else -> ((p - 0.8f) / 0.2f).let { 0.1f * 4 * it * (1 - it) }
+            }
+            Pose(alpha = soon, dy = -0.2f * h)
+        }
     }
+}
+
+/** What [loop] adds [s] seconds after the layer appeared. */
+private fun looping(loop: Loop, s: Float): Pose {
+    val turn = 2 * PI.toFloat()
+    return when (loop) {
+        Loop.NONE -> Pose()
+        Loop.PULSE -> Pose(scale = 1f + 0.07f * sin(s * turn * 1.2f))
+        Loop.HEARTBEAT -> {
+            val beat = (s * 1.1f) % 1f
+            fun thump(at: Float) = max(0f, 1f - abs(beat - at) / 0.09f)
+            Pose(scale = 1f + 0.14f * thump(0.1f) + 0.09f * thump(0.32f))
+        }
+        Loop.SWING -> Pose(rotation = 8f * sin(s * 4f))
+        Loop.SHAKE -> Pose(dx = 0.008f * sin(s * 47f), dy = 0.006f * sin(s * 39f))
+        Loop.FLOAT -> Pose(dy = 0.015f * sin(s * 2.4f))
+        Loop.SWAY -> Pose(dx = 0.03f * sin(s * 1.8f))
+        Loop.BOUNCE -> Pose(dy = -0.035f * abs(sin(s * 5f)))
+        Loop.SPIN -> Pose(rotation = (s * 180f) % 360f)
+        Loop.BLINK -> Pose(alpha = if ((s * 2f) % 1f < 0.6f) 1f else 0.1f)
+        Loop.JELLY -> Pose(sx = 1f + 0.09f * sin(s * 8f), sy = 1f - 0.09f * sin(s * 8f))
+    }
+}
+
+/**
+ * The pose [t] ms after a layer of [duration] ms appears: its way in [anim] over [way] ms, its way out [out]
+ * over [outWay] ms, and [loop] all along.
+ */
+fun poseAt(anim: Anim, t: Long, duration: Long, way: Long = ANIM_MS, out: Anim = Anim.NONE, loop: Loop = Loop.NONE, outWay: Long = way): Pose {
+    // The two ways never take more than the whole time between them.
+    val half = (duration / 2).coerceAtLeast(1)
+    val inSpan = if (out == Anim.NONE) min(way, duration).coerceAtLeast(1) else min(way, half).coerceAtLeast(1)
+    val outSpan = if (anim == Anim.NONE) min(outWay, duration).coerceAtLeast(1) else min(outWay, half).coerceAtLeast(1)
+    val arriving = entering(anim, (t.toFloat() / inSpan).coerceIn(0f, 1f))
+    val leaving = entering(out, ((duration - t).toFloat() / outSpan).coerceIn(0f, 1f))
+    val going = looping(loop, t / 1000f)
+    var reveal = 1f
+    if (anim == Anim.TYPE) reveal = (t.toFloat() / min(way * 10 / 3, duration * 2 / 3).coerceAtLeast(1)).coerceIn(0f, 1f)
+    if (out == Anim.TYPE) reveal = min(reveal, ((duration - t).toFloat() / min(outWay * 10 / 3, duration * 2 / 3).coerceAtLeast(1)).coerceIn(0f, 1f))
+    // Leaving moves on the way it would have come from the other side.
+    return Pose(
+        alpha = arriving.alpha * leaving.alpha * going.alpha,
+        scale = arriving.scale * leaving.scale * going.scale,
+        dx = arriving.dx - leaving.dx + going.dx,
+        dy = arriving.dy - leaving.dy + going.dy,
+        rotation = arriving.rotation - leaving.rotation + going.rotation,
+        reveal = reveal,
+        sx = arriving.sx * leaving.sx * going.sx,
+        sy = arriving.sy * leaving.sy * going.sy,
+    )
 }
 
 /** Sorts sounds into rows where none overlap; each row becomes one audio sequence. */
