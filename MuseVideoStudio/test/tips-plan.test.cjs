@@ -95,3 +95,25 @@ test('Muse viết: cửa sổ Muse đóng giữa chừng thì đổi tài khoả
   assert.equal(asked.filter(i => !/Viết CHI TIẾT/.test(i)).length, 1, 'không hỏi lại dàn ý');
   assert.equal(asked.filter(i => /các mẹo số 1–2/.test(i)).length, 1, 'không viết lại mẹo 1–2');
 });
+
+test('Ống nước: Muse viết trên ống PVC tròn, cưa luôn vuông, có thao tác lắp cút; thao tác của mộc bị từ chối', () => {
+  assert.equal(P.options({ genre: 'plumbing' }).genre, 'plumbing');
+  assert.equal(P.options({ genre: 'xx' }).genre, 'woodworking');
+  const ins = P.buildTipsInstruction(P.options({ genre: 'plumbing' }), { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(ins, /ống nhựa PVC/); assert.match(ins, /"op":"fitting"/); assert.doesNotMatch(ins, /tấm gỗ phẳng/);
+  const raw = { boards: [{ id: 'A', length: 50, diameter: 3.2, color: 'pvc_blue' }], steps: [
+    { key: 'intro', say: ['Glued at the wrong angle.', 'Here is the fix.'], do: [] },
+    { label: 'Measure', say: ['Step one, measure thirty two centimeters and mark it on the top of the pipe.'], do: [{ op: 'measure', board: 'A', from: 0, to: 32 }] },
+    { label: 'Mark', say: ['Step two, draw a line all the way around the pipe.'], do: [{ op: 'line', board: 'A', at: 32, angle: 45 }] },
+    { label: 'X', say: ['Step three, mark the waste side with an X.'], do: [{ op: 'x', board: 'A', at: [42, 1.6] }, { op: 'screw', board: 'A', at: [4, 1] }] },
+    { label: 'Cut', say: ['Step four, cut on the waste side with even strokes.'], do: [{ op: 'cut', board: 'A', at: 32, angle: 60 }] },
+    { label: 'Elbow', say: ['Step five, push the elbow on with a quarter turn so the cement spreads.'], do: [{ op: 'fitting', board: 'A', end: 'right', at: 32, type: 'elbow' }] },
+    { key: 'result', say: ['The elbow points where you planned and the joint will not leak.', 'Square ends seat fully in the fitting.'], do: [{ op: 'check', text: 'Lined up' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'plumbing');
+  assert.deepEqual(r.tip.boards[0], { id: 'A', kind: 'pipe', length: 50, width: 3.2, thick: 3.2, diameter: 3.2, wood: 'pvc_blue' });
+  const ops = r.tip.steps.flatMap(s => s.do);
+  assert.equal(ops.find(o => o.op === 'cut').angle, 90); assert.equal(ops.find(o => o.op === 'line').angle, 90);
+  assert.deepEqual(ops.find(o => o.op === 'fitting'), { op: 'fitting', board: 'A', end: 'right', type: 'elbow', at: 32 });
+  assert.ok(r.issues.some(x => /screw/.test(x)), 'bắt vít không có ở ống nước');
+  assert.ok(P.normalizeTip({ ...raw, steps: raw.steps.map(s => s.label === 'Elbow' ? { ...s, do: [{ op: 'fitting', board: 'A' }] } : s) }, { n: 1, title: 't' }).issues.some(x => /fitting/.test(x)), 'mộc không có lắp cút');
+});

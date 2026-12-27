@@ -11,7 +11,9 @@
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
   const FIELDS = ['Genre', 'Workers', 'Count', 'Units', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
   let awaiting = false, current = {}, wood = {}, voice = {}, liveAt = 0, shown = '', woodWasBusy = false, thumbQueue = [], thumbPending = false;
-  const isWood = () => $('meoGenre').value === 'wood';
+  // Mộc và Ống nước dựng bằng bộ vẽ hôm qua (vmeo*); Lát gạch bằng cảnh 3D (tips*).
+  const OLD = { wood: 'woodworking', plumbing: 'plumbing' };
+  const isWood = () => Boolean(OLD[$('meoGenre').value]);
   const options = () => ({
     genre: $('meoGenre').value, count: Number($('meoCount').value), note: $('meoNote').value, musicVolume: Number($('meoMusic').value), workers: Number($('meoWorkers').value) || 0,
     long: $('meoLong').checked, shorts: $('meoShorts').checked, thumbs: $('meoThumbs').checked, shortThumbs: $('meoShortThumbs').checked
@@ -110,7 +112,7 @@
     try {
       const o = options();
       const snap = isWood()
-        ? await call('vmeoMuse', { options: { genre: 'woodworking', count: o.count, units: $('meoUnits').value === 'in' ? 'in' : 'cm', topic: o.note.slice(0, 200) }, long: o.long, shorts: o.shorts, workers: Number($('meoWorkers').value) || 0, again: Boolean(resume) })
+        ? await call('vmeoMuse', { options: { genre: OLD[$('meoGenre').value], count: o.count, units: $('meoUnits').value === 'in' ? 'in' : 'cm', topic: o.note.slice(0, 200) }, long: o.long, shorts: o.shorts, workers: Number($('meoWorkers').value) || 0, again: Boolean(resume) })
         : await call('tipsMake', { options: o, resume });
       if (snap) { current = snap.tips || current; if (snap.settings && Array.isArray(snap.jobs) && typeof window.render === 'function') window.render(snap); }
     } finally { awaiting = false; render(); }

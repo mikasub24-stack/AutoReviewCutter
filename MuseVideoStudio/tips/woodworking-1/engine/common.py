@@ -273,8 +273,17 @@ class Pen:
         self.sfx = sfx
         self.yaw = yaw
 
-    def draw(self, t0, t1, pts, z, width=0.14, ink="graphite", until=1e9, attach=None):
-        p3 = [(p[0], p[1], z) for p in pts]
+    def draw(self, t0, t1, pts, z, width=0.14, ink="graphite", until=1e9, attach=None, surface=None):
+        if surface is not None:          # nét vẽ ôm theo mặt cong (ống tròn): chia nhỏ, mỗi điểm một độ cao
+            dense = []
+            for a, b in zip(pts[:-1], pts[1:]):
+                for k in range(16):
+                    u = k / 16.0
+                    dense.append((a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u))
+            dense.append(tuple(pts[-1][:2]))
+            p3 = [(x, y, surface(x, y)) for x, y in dense]
+        else:
+            p3 = [(p[0], p[1], z) for p in pts]
         self.path.add(t0, t1, lambda u, p3=p3: polyline_at(p3, ease(u) * 0.3 + u * 0.7))
         self.ink.append((t0, t1, p3, width, ink, until, attach))
         length = float(np.sum(np.linalg.norm(np.diff(np.array(p3), axis=0), axis=1)))

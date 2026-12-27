@@ -12,15 +12,16 @@ import math
 
 import numpy as np
 
-from scene import Camera, Light, mat, ribbon, disc
+from scene import Camera, Light, mat, ribbon, disc, lathe, merge, rot_z
 import props
 from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, clamp01
-from film import Piece, Scene, chrome, ground, setup
+from film import Piece, PipePiece, Scene, chrome, ground, setup
 import script
 
 WOODS = ("pine", "oak", "walnut", "maple", "teak", "cherry")
+PIPES = ("pvc", "pvc_grey", "pvc_blue")       # ống nước: «board» kind "pipe", tròn, dài theo u
 GAP = 7.0                                  # between boards laid side by side
-DUR = {"measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
+DUR = {"fitting": 4.6, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
        "glue": 3.8, "join": 4.4, "clamp": 3.2, "sand": 4.2, "note": 3.0, "check": 2.8}
 FACTOR = 1.15                              # working steps play a little slower (warp.py)
 
@@ -78,13 +79,19 @@ def centroid(poly):
     return (P[:, 0].min() + P[:, 0].max()) / 2, (P[:, 1].min() + P[:, 1].max()) / 2
 
 
+def make_piece(board, poly, thick, matname, obj, centre):
+    if getattr(board, "kind", "board") == "pipe":
+        return PipePiece(poly, 0.0, thick, matname, obj, centre=centre)
+    return Piece(poly, 0.0, thick, matname, obj, bevel=0.09, centre=centre)
+
+
 class Part:
     """One piece of a board between two events (a cut makes new parts)."""
 
     def __init__(self, board, poly, t0, track, obj, matname, thick):
         self.board, self.poly, self.t0, self.t1 = board, [tuple(map(float, p)) for p in poly], t0, 1e9
         self.c = centroid(self.poly)
-        self.piece = Piece(self.poly, 0.0, thick, matname, obj, bevel=0.09, centre=self.c)
+        self.piece = make_piece(board, self.poly, thick, matname, obj, self.c)
         self.track = track
 
     def pose(self, t):
@@ -105,6 +112,11 @@ class Board:
         self.T = min(8.0, max(0.6, _num(spec.get("thick"), 2.0)))
         w = str(spec.get("wood") or "pine").lower()
         self.mat = w if w in WOODS else "pine"
+        self.kind = "pipe" if str(spec.get("kind") or "") == "pipe" else "board"
+        if self.kind == "pipe":                      # đường kính ngoài = bề rộng = bề dày
+            d = min(11.0, max(1.2, _num(spec.get("diameter"), _num(spec.get("width"), 3.2))))
+            self.W = self.T = d
+            self.mat = w if w in PIPES else "pvc"
         self.x0, self.y0 = x0, y0
         self.obj = obj
         poly = [(x0, y0), (x0 + self.L, y0), (x0 + self.L, y0 + self.W), (x0, y0 + self.W)]
@@ -157,7 +169,7 @@ def build_n(n):
         b = Board(bs, -L / 2, y, 100 + 20 * k)
         boards[b.id] = b
         order.append(b)
-        y += W + GAP
+        y += b.W + GAP
     span_y = y - GAP
     for b in order:                                   # centre the stack on y = 0
         dy = -span_y / 2
@@ -165,7 +177,7 @@ def build_n(n):
         for q in b.parts:
             q.poly = [(px, py + dy) for px, py in q.poly]
             q.c = centroid(q.poly)
-            q.piece = Piece(q.poly, 0.0, b.T, b.mat, b.obj, bevel=0.09, centre=q.c)
+            q.piece = make_piece(b, q.poly, b.T, b.mat, b.obj, q.c)
             q.track = Track(q.c[0], q.c[1], 0, 0)
     extent = max(max(b.L for b in order), span_y)
     first = order[0]
@@ -187,6 +199,13 @@ def build_n(n):
     def top(b):
         return b.T + 0.016
 
+    def surface(b):
+        """Ống tròn: độ cao mặt ống tại (x, y) của khung gốc, để nét bút ôm theo ống. Tấm gỗ: None."""
+        if b.kind != "pipe":
+            return None
+        r, cy = b.T / 2.0, b.y0 + b.W / 2.0
+        return lambda x, y: r + math.sqrt(max(0.0, r * r - (y - cy) ** 2)) + 0.03
+
     # ---- turn each action into timed motion
     for key, _, _ in tip["beats"]:
         st = next((s for s in steps if s["key"] == key), None)
@@ -206,14 +225,17 @@ def build_n(n):
             t = t1
             b = board(o.get("board"))
             z = top(b)
+            sf = surface(b)
             if kind == "measure":
                 u0, u1 = _num(o.get("from"), 0.0), _num(o.get("to"), b.L / 2)
                 back = str(o.get("edge") or "front") == "back"
                 v = b.W + 0.7 if back else -0.7
+                if sf:                                   # ống: thước dây nằm dọc đỉnh ống
+                    v = b.W / 2
                 p0, p1 = b.p(u0, v), b.p(u1, v)
                 label = str(o.get("label") or "")[:18]
-                tick = b.p(u1, b.W - 0.8 if back else 0.8)
-                pen.dot(t0 + dur * 0.45, t0 + dur * 0.45 + 1.0, tick, z, r=0.36, ink="graphite",
+                tick = b.p(u1, b.W / 2 if sf else (b.W - 0.8 if back else 0.8))
+                pen.dot(t0 + dur * 0.45, t0 + dur * 0.45 + 1.0, tick, sf(*tick) if sf else z, r=0.36, ink="graphite",
                         attach=(b, (tick[0] + (0.5 if u1 < u0 else -0.5), tick[1])))   # stays on the measured piece
 
                 def tape_ev(tt, objs, ov, b=b, p0=p0, p1=p1, t0=t0, t1=t1, label=label, z=z):
@@ -239,12 +261,16 @@ def build_n(n):
                 else:
                     u = _num(o.get("at"), b.L / 2)
                     ang = math.radians(min(150.0, max(30.0, _num(o.get("angle"), 90.0))))
+                    if sf:
+                        ang = math.pi / 2
                     a = b.p(u, 0.0)
                     c = (a[0] + math.cos(ang) / math.sin(ang) * b.W, a[1] + b.W)
+                    if sf:                               # ống: vạch quanh nửa trên của ống
+                        a, c = b.p(u, b.W * 0.1), b.p(u, b.W * 0.9)
                     pts = [a, c]
-                    square = (a, ang)
+                    square = None if sf else (a, ang)
                 mid = tuple((np.array(pts[0]) + np.array(pts[1])) / 2)
-                pen.draw(t0 + 1.4, t1 - 0.6, pts, z, width=0.15, attach=(b, mid))
+                pen.draw(t0 + 1.4, t1 - 0.6, pts, z, width=0.22 if sf else 0.15, attach=(b, mid), surface=sf)
                 if square:
                     def sq_ev(tt, objs, ov, b=b, square=square, t0=t0, t1=t1, z=z):
                         if not (t0 <= tt < t1):
@@ -270,11 +296,13 @@ def build_n(n):
                     u = _num(at, b.L * 0.85)
                     p = b.p(u, b.W / 2)
                 r = min(1.6, b.W * 0.22)
-                pen.cross(t0 + 0.4, t1 - 0.3, p, z, r=r, attach=(b, p))
+                pen.cross(t0 + 0.4, t1 - 0.3, p, z, r=r, attach=(b, p), surface=sf)
                 focus.append((t0, t1, world_of(b, p, t0), 0.38, 40))
             elif kind == "cut":
                 u = _num(o.get("at"), b.L / 2)
                 ang = math.radians(min(150.0, max(30.0, _num(o.get("angle"), 90.0))))
+                if sf:                                   # ống cắt vuông
+                    ang = math.pi / 2
                 a = b.p(u, 0.0)
                 d = (math.cos(ang), math.sin(ang))
                 c = (a[0] + d[0] / d[1] * b.W, a[1] + b.W)
@@ -316,7 +344,7 @@ def build_n(n):
                 p = b.p(at[0], at[1])
                 w = world_of(b, p, t0)
                 if kind == "dot":
-                    pen.dot(t0 + 0.2, t1 - 0.2, p, z, attach=(b, p))
+                    pen.dot(t0 + 0.2, t1 - 0.2, p, sf(*p) if sf else z, attach=(b, p))
                 elif kind == "drill":
                     td = t0 + 0.8
 
@@ -367,15 +395,20 @@ def build_n(n):
                     pts = [b.p(b.L * 0.1, b.W - 0.6), b.p(b.L * 0.9, b.W - 0.6)]
                 else:
                     pts = [b.p(b.L - 0.6, 0.6), b.p(b.L - 0.6, b.W - 0.6)]
+                if sf:                                   # ống: vòng keo quanh đầu ống («at»: đầu ống sau khi cắt)
+                    ue = _num(o.get("at"), 0.0 if edge == "left" else b.L) + (0.9 if edge == "left" else -0.9)
+                    pts = [b.p(ue, b.W * 0.1), b.p(ue, b.W * 0.9)]
                 g0, g1 = t0 + 0.6, t1 - 0.6
                 mid = tuple((np.array(pts[0]) + np.array(pts[1])) / 2)
 
-                def bead(tt, pts=pts, g0=g0, g1=g1, z=z):
+                def bead(tt, pts=pts, g0=g0, g1=g1, z=z, sf=sf):
                     u = clamp01((tt - g0) / (g1 - g0))
                     if u <= 0.02:
                         return None
-                    q = [pts[0], tuple(np.array(pts[0]) + (np.array(pts[1]) - np.array(pts[0])) * u)]
-                    return ribbon([(x, yy, z + 0.02) for x, yy in q], 0.5, mat("glue_wet"), z=None, obj=960)
+                    p0, p1 = np.array(pts[0]), np.array(pts[0]) + (np.array(pts[1]) - np.array(pts[0])) * u
+                    q = [tuple(p0 + (p1 - p0) * k / 12.0) for k in range(13)] if sf else [tuple(p0), tuple(p1)]
+                    return ribbon([(x, yy, (sf(x, yy) if sf else z) + 0.02) for x, yy in q], 1.4 if sf else 0.5,
+                                  mat("pvc_primer" if sf else "glue_wet"), z=None, obj=960)
 
                 stickers.append((g0, 1e9, b, mid, bead))
 
@@ -391,6 +424,36 @@ def build_n(n):
                 events.append((g0 - 0.5, g1 + 0.5, gl_ev))
                 sfx.append((g0, "squeeze", g1 - g0))
                 focus.append((t0, t1, world_of(b, mid, t0), 0.45, 40))
+            elif kind == "fitting":
+                # ống nước: cút nối / co / tê lồng vào đầu ống rồi đi theo ống
+                end = str(o.get("end") or "right")
+                shape = str(o.get("type") or "coupling").lower()
+                r = b.T / 2.0
+                R_ = r * 1.2
+                ue = _num(o.get("at"), 0.0 if end == "left" else b.L)
+                sgn = -1.0 if end == "left" else 1.0
+                p_end = b.p(ue, b.W / 2)
+                f0, f1 = t0 + 0.5, t1 - 0.8
+                colr = "pvc_grey" if str(o.get("color") or "") != "white" else "pvc"
+                depth = r * 1.4                           # đoạn ống lồng vào trong cút
+
+                def fit_mesh(tt, p_end=p_end, sgn=sgn, r=r, R_=R_, f0=f0, f1=f1, shape=shape, depth=depth, colr=colr):
+                    u = seg(tt, f0, f1)
+                    slide = (1.0 - u) * 6.0 * sgn         # trượt từ ngoài vào
+                    x0 = p_end[0] - sgn * depth + slide
+                    cz = r
+                    prof = [(0, R_ * 0.8), (0, R_), (depth * 2.0, R_), (depth * 2.0, R_ * 0.8)]
+                    m = [lathe(prof, (x0, p_end[1], cz), (sgn, 0.0, 0.0), [mat(colr)] * 3, seg=36, obj=965)]
+                    if shape in ("elbow", "tee"):         # nhánh quay sang sau (+y)
+                        m.append(lathe([(0, R_ * 0.8), (0, R_), (depth * 1.6, R_), (depth * 1.6, R_ * 0.8)],
+                                       (x0 + sgn * (depth + R_ * 0.9), p_end[1] + R_ * 0.2, cz), (0.0, 1.0, 0.0),
+                                       [mat(colr)] * 3, seg=36, obj=965))
+                    return merge(m)
+
+                stickers.append((f0 - 0.01, 1e9, b, b.p(ue - sgn * 1.0, b.W / 2), fit_mesh))
+                sfx.append((f1 - 0.1, "tap", 1.0))
+                sfx.append((f0, "slide", 0.7))
+                focus.append((t0, t1, world_of(b, p_end, t0), 0.42, 38))
             elif kind == "join":
                 other = boards.get(str(o.get("to") or ""))
                 if other is None or other is b:

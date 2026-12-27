@@ -6,7 +6,7 @@ from PIL import Image
 
 import numpy as np
 
-from scene import (Camera, Light, Mesh, merge, material, mat, prism, box, ribbon, rot_x, rot_y, rot_z, srgb,
+from scene import (lathe, Camera, Light, Mesh, merge, material, mat, prism, box, ribbon, rot_x, rot_y, rot_z, srgb,
                    WOOD, PLASTER, PAINT, METAL, MATTE, texture)
 import props
 from common import seg, pulse, clamp01
@@ -63,6 +63,12 @@ def setup():
     wood("maple", (226, 192, 142), (184, 140, 92), seed=5.0, spacing=0.7, fiber=0.45, pore=0.10, detail_k=1.2)
     wood("pine", (232, 196, 138), (168, 100, 46), seed=6.0, spacing=0.8, fiber=0.6, pore=0.08)
     wood("teak", (170, 110, 60), (100, 60, 30), seed=7.0, detail_k=1.7)
+    # ống nước: nhựa PVC trắng ngà, lòng ống tối hơn, cút nối xám
+    material("pvc", PAINT, srgb(232, 232, 226), rough=0.38, f0=0.045)
+    material("pvc_in", PAINT, srgb(150, 152, 150), rough=0.7, f0=0.02)
+    material("pvc_grey", PAINT, srgb(150, 158, 166), rough=0.42, f0=0.045)
+    material("pvc_blue", PAINT, srgb(70, 120, 190), rough=0.36, f0=0.045)
+    material("pvc_primer", PAINT, srgb(128, 52, 168), rough=0.25, f0=0.06)     # lớp lót tím trước khi bôi keo
 
 
 def ground(matname="wall", z=0.0):
@@ -101,6 +107,28 @@ class Piece:
         z = self.z1 if z is None else z
         pts = np.concatenate([self.poly, np.full((len(self.poly), 1), z)], axis=1)
         return pts @ R.T + t
+
+
+class PipePiece(Piece):
+    """A length of round pipe lying along x. The footprint (poly) is the rectangle under it, so cuts and marks
+    work like on a board; the mesh is a tube with a wall, its inside visible at the cut ends."""
+
+    def __init__(self, poly, z0, z1, matname, obj, bevel=0.0, centre=None, wall=0.12):
+        self.poly = np.array(poly, float)
+        self.z0, self.z1 = z0, z1
+        x0, x1 = float(self.poly[:, 0].min()), float(self.poly[:, 0].max())
+        y0, y1 = float(self.poly[:, 1].min()), float(self.poly[:, 1].max())
+        r = (z1 - z0) / 2.0
+        ri = max(0.05, r * (1.0 - wall))
+        L = max(0.05, x1 - x0)
+        prof = [(0, ri), (0, r), (L, r), (L, ri), (0, ri)]
+        mats = [mat(matname), mat(matname), mat(matname), mat("pvc_in")]
+        self.mesh = lathe(prof, (x0, (y0 + y1) / 2.0, z0 + r), (1.0, 0.0, 0.0), mats, seg=36, obj=obj)
+        if centre is None:
+            centre = (x0 + x1) / 2, (y0 + y1) / 2
+        self.c = np.array([centre[0], centre[1], (z0 + z1) / 2.0])
+        self.obj = obj
+        self.extra = []
 
 
 def chrome(S, t, n, title, tools):
