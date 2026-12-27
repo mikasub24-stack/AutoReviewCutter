@@ -180,7 +180,7 @@ function pieceView(piece, seed) {
           }
         } else if (d.k === 'plug') {
           for (const [du, dv] of [[-1.7, -1], [1.7, -0.6], [0, 1.8]]) { ctx.beginPath(); ctx.arc(X(d.u + du), Y(d.v + dv), 2 * px, 0, 7); ctx.fillStyle = '#efdcab'; ctx.fill(); ctx.strokeStyle = 'rgba(90,58,24,.9)'; ctx.lineWidth = 0.7 * px; ctx.stroke(); }
-        } else if (d.k === 'mark') { stroke([d.u - 7, d.v - 7], [d.u + 7, d.v + 7], sat(k * 2), 1.5, lead); stroke([d.u - 7, d.v + 7], [d.u + 7, d.v - 7], sat(k * 2 - 1), 1.5, lead); }
+        } else if (d.k === 'mark') { stroke([d.u - 6, d.v - 9], [d.u, d.v], sat(k * 2), 1.5, lead); stroke([d.u, d.v], [d.u + 6, d.v - 9], sat(k * 2 - 1), 1.5, lead); }   // dấu chân chim (chữ V nhọn chỉ đúng điểm), không lẫn với dấu X phần bỏ
         else if (d.k === 'line') stroke(d.a, d.b, k, 1.4, lead);
         else if (d.k === 'measure') {
           stroke(d.a, d.b, k, 0.9, lead);
@@ -378,9 +378,9 @@ function aim(index, t) {
   const k = ease((t - seg.start) / (same ? 1.15 : 0.7)), local = sat((t - seg.start) / seg.dur);
   const from = same || !index ? prev : { ...next, dist: next.dist * 1.18 };
   const target = from.target.clone().lerp(next.target, k);
-  const drift = seg.kind === 'step' && seg.op !== 'check' ? 0.035 : 0.09;
+  const drift = seg.kind === 'step' && seg.op !== 'check' ? 0.035 : seg.kind === 'why' || seg.kind === 'outro' ? 0.16 : 0.09;
   const dist = lerp(from.dist, next.dist, k) * (1.02 - drift * ease(local));
-  const elev = lerp(from.elev, next.elev, k), azim = lerp(from.azim, next.azim, k) + (local - 0.5) * (seg.kind === 'step' && seg.op !== 'check' ? 0.05 : 0.2);
+  const elev = lerp(from.elev, next.elev, k), azim = lerp(from.azim, next.azim, k) + (local - 0.5) * (seg.kind === 'step' && seg.op !== 'check' ? 0.05 : seg.kind === 'why' || seg.kind === 'outro' ? 0.75 : 0.2);   // phần giải thích và kết: máy quay vòng chậm quanh thành phẩm
   camera.position.set(target.x + dist * Math.cos(elev) * Math.sin(azim), target.y + dist * Math.sin(elev), target.z + dist * Math.cos(elev) * Math.cos(azim));
   camera.lookAt(target);
   camera.updateMatrixWorld();
@@ -485,7 +485,7 @@ function setupStep(st, seg, tip, list) {
       const [u, v] = uv(step.at), draw = addDecal({ k: 'mark', u, v }), pen = hold(Tools.pencil());
       update((t, ax) => {
         const k = sat((busy(t) - 0.25) / 0.45); draw(k);
-        const wig = k < 0.5 ? [-7 + k * 28, -7 + k * 28] : [-7 + (k - 0.5) * 28, 7 - (k - 0.5) * 28];
+        const wig = k < 0.5 ? [-6 + k * 12, -9 + k * 18] : [(k - 0.5) * 12, -(k - 0.5) * 18];
         const tipPos = (k > 0 && k < 1 ? at(u + wig[0], v + wig[1]) : at(u, v, k >= 1 ? 16 : 14)).add(away(t, ax.armR));
         const d = dirOf([ax.r, 0.5], [ax.f, 0.28], [UP, 0.82]);
         pen.position.copy(tipPos); pen.quaternion.setFromUnitVectors(UP, d); pen.visible = present(t);
