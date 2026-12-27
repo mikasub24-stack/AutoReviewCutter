@@ -110,3 +110,25 @@ test('mẹo mới: kịch bản dựng được, góc 45° lật không chồng 
   const per = Plan.compile(one, { durations }).total;
   assert.ok(per * 8 > 8 * 60 && per * 8 < 15 * 60, `8 mẹo ra ${(per * 8 / 60).toFixed(1)} phút`);
 });
+
+test('nháp meo.json: ghi cùng lúc nhiều lần vẫn ra JSON đúng; file cũ dính đuôi rác thì «Làm tiếp» vẫn đọc được phần Muse đã viết', async () => {
+  const fs = require('node:fs/promises'), os = require('node:os'), path = require('node:path');
+  const S = require('../src/tips/service.cjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'meo-'));
+  const save = S.createSaver();
+  const big = { draft: { tips: Array.from({ length: 40 }, (_, i) => ({ n: i, say: 'x'.repeat(400) })) } }, small = { draft: { tips: [{ n: 1, say: 'done "quoted" {brace}' }] } };
+  await Promise.all([save(dir, big), save(dir, small), save(dir, big), save(dir, small)]);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, 'meo.json'), 'utf8')), small, 'lần ghi sau cùng thắng, không dính rác');
+  assert.deepEqual((await fs.readdir(dir)).filter(f => f.endsWith('.tmp')), []);
+  // file hỏng kiểu bản 1.26.105: bản ngắn ghi đè lên đầu bản dài
+  const broken = JSON.stringify(small, null, 1) + JSON.stringify(big, null, 1).slice(JSON.stringify(small, null, 1).length);
+  await fs.writeFile(path.join(dir, 'meo.json'), broken);
+  assert.throws(() => JSON.parse(broken), /after JSON/);
+  assert.deepEqual(await S.readProject(dir, 'missing'), small);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir, 'meo.json'), 'utf8')), small, 'ghi lại cho sạch');
+  assert.equal(S.firstJson('rác'), null);
+  await assert.rejects(S.readProject(path.join(dir, 'khong-co'), 'missing'), /missing/);
+  const W = require('../src/tips/write.cjs');
+  assert.match(W.tipsInstruction({ topics: [{ n: 1, title: 'a', idea: 'b' }], marker: 'm' }), /Do not ask me to confirm/);
+  assert.match(W.topicsInstruction({ count: 8, marker: 'm' }), /Do not ask me to confirm/);
+});
