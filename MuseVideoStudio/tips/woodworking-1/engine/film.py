@@ -109,7 +109,7 @@ def setup():
     material("stainless", METAL, (0.66, 0.67, 0.69), rough=0.22)
     material("tile_white", PAINT, srgb(240, 240, 236), rough=0.12, f0=0.06)
     material("granite_grey", PLASTER, srgb(120, 118, 114), fiber=0.02, pore=0.55, rough=0.35, f0=0.05)
-    material("stain_grease", PAINT, srgb(128, 86, 34), rough=0.14, f0=0.07)
+    material("stain_grease", PAINT, srgb(92, 60, 24), rough=0.14, f0=0.07)
     material("stain_coffee", PAINT, srgb(92, 54, 30), rough=0.3, f0=0.05)
     material("stain_rust", PLASTER, srgb(168, 82, 36), fiber=0.02, pore=0.6, rough=0.8, f0=0.0)
     material("stain_lime", PLASTER, srgb(214, 214, 204), fiber=0.02, pore=0.7, rough=0.9, f0=0.0)

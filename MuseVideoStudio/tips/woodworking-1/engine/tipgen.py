@@ -235,6 +235,7 @@ def build_n(n):
     carry = Carry()
     stickers = []          # (t_from, t_until, board, rest point, fn(t) -> mesh in rest frame)
     tapes = []             # sơn: băng dính đã dán {b, a, c, w, p0, p1} (p0..p1: lúc bóc)
+    pegs = []              # làm vườn: que đánh dấu, nhổ đi khi đào lỗ ở đó
     events = []            # (t0, t1, fn(t, objs, ov)) props and labels, world frame
     joins = []             # (t, board a, board b, seam points (rest frame of a))
     focus = []             # (t0, t1, world point, dist, tilt)
@@ -424,6 +425,13 @@ def build_n(n):
                 w = world_of(b, p, t0)
                 if kind == "dot":
                     pen.dot(t0 + 0.2, t1 - 0.2, p, sf(*p) if sf else z, attach=(b, p))
+                    if b.mat == "soil":                       # trên đất chấm bút không thấy: cắm thêm que đánh dấu trắng
+                        peg = merge([box(p[0] - 0.25, p[1] - 0.12, p[0] + 0.25, p[1] + 0.12, z - 0.5, z + 3.2, mat=mat("plug_ceramic"), bevel=0.05),
+                                     box(p[0] - 0.7, p[1] - 0.13, p[0] + 0.7, p[1] + 0.13, z + 2.0, z + 3.4, mat=mat("plug_ceramic"), bevel=0.08)])
+                        rec = {"b": b, "x": p[0], "y": p[1], "off": 1e9}
+                        pegs.append(rec)
+                        stickers.append((t1 - 0.3, 1e9, b, p, lambda tt, peg=peg, rec=rec: peg if tt < rec["off"] else None))
+
                 elif kind == "drill":
                     td = t0 + 0.8
 
@@ -597,6 +605,9 @@ def build_n(n):
                 g0, g1 = t0 + 0.6, t1 - 0.6
                 if kind == "dig":
                     rad = min(5.0, max(1.0, _num(o.get("r"), 2.2)))
+                    for pg in pegs:
+                        if pg["b"] is b and math.hypot(pg["x"] - cx, pg["y"] - cy) < rad + 2.0:
+                            pg["off"] = min(pg["off"], g0 + 0.1)
                     dirt.append({"b": b, "x": cx, "y": cy, "r": rad, "mat": "soil_dark", "on": g0 + (g1 - g0) * 0.35, "off": 1e9, "kind": "hole"})
                     for _ in range(26):                       # đất đào lên đổ bên cạnh
                         a_, d_ = rng.uniform(-1.2, 0.4), rad * rng.uniform(1.2, 2.2)
@@ -718,12 +729,25 @@ def build_n(n):
                                          "mat": "oil" if str(o.get("with") or "") == "lube" else "water_drop", "on": pf + 0.05 + d_ * 0.01, "off": 1e9, "kind": "wet"})
                         sfx.append((pf, "zip", 0.35))
 
-                    def sp_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                    def sp_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z, puffs=puffs, rad=rad):
                         if not (g0 - 0.5 <= tt < g1 + 0.5):
                             return
                         lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
-                        w = world_of(b, (cx, cy), tt, z)
-                        objs.append(props.spray_bottle(tuple(np.array(w) + (6.0, -5.0, 8.0 + lift))))
+                        w = np.array(world_of(b, (cx, cy), tt, z))
+                        noz = w + (6.0, -5.0, 8.0 + lift)
+                        objs.append(props.spray_bottle(tuple(noz)))
+                        for pf in puffs:                      # màn sương xịt bay từ vòi xuống vết bẩn
+                            q = (tt - pf) / 0.45
+                            if 0 <= q < 1:
+                                r_ = np.random.default_rng(int(pf * 100))
+                                ms = []
+                                for _ in range(40):
+                                    a_, d_ = r_.uniform(0, 2 * math.pi), rad * math.sqrt(r_.uniform(0, 1))
+                                    end = w + (d_ * math.cos(a_), d_ * math.sin(a_), 0.1)
+                                    f_ = min(1.0, q * r_.uniform(1.0, 1.8))
+                                    p_ = noz + (end - noz) * f_
+                                    ms.append(box(p_[0] - 0.09, p_[1] - 0.09, p_[0] + 0.09, p_[1] + 0.09, p_[2] - 0.09, p_[2] + 0.09, mat=mat("water_blue"), bevel=0.04))
+                                objs.append(merge(ms))
                     events.append((g0 - 0.5, g1 + 0.5, sp_ev))
                 else:
                     for _ in range(160):
@@ -784,7 +808,8 @@ def build_n(n):
                         return
                     lift = 7 * (1 - seg(tt, g0 - 0.5, g0)) + 7 * seg(tt, g1, g1 + 0.5)
                     px, py = pos(min(max(tt, g0), g1))
-                    w = world_of(b, (px, py), tt, z + 0.02 + lift)
+                    over = 0.6 if (b.kind == "part" and b.part == "disc") else 0.0      # khăn đi trên đầu bulông, không xuyên qua
+                    w = world_of(b, (px, py), tt, z + 0.02 + lift + over)
                     objs.append(prop(tuple(w)))
                 events.append((g0 - 0.5, g1 + 0.5, sc_ev))
                 focus.append((t0, t1, world_of(b, mid, t0), 0.55, 38))
@@ -1136,10 +1161,10 @@ def build_n(n):
                 stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), disc_fn))
     for b in order:                                   # luống đất: khung gỗ quanh
         if b.mat == "soil":
-            fr = merge([box(b.x0 - 1.6, b.y0 - 1.6, b.x0 + b.L + 1.6, b.y0, 0, b.T + 1.0, mat=mat("pine"), bevel=0.15),
-                        box(b.x0 - 1.6, b.y0 + b.W, b.x0 + b.L + 1.6, b.y0 + b.W + 1.6, 0, b.T + 1.0, mat=mat("pine"), bevel=0.15),
-                        box(b.x0 - 1.6, b.y0, b.x0, b.y0 + b.W, 0, b.T + 1.0, mat=mat("pine"), bevel=0.15),
-                        box(b.x0 + b.L, b.y0, b.x0 + b.L + 1.6, b.y0 + b.W, 0, b.T + 1.0, mat=mat("pine"), bevel=0.15)])
+            fr = merge([box(b.x0 - 1.6, b.y0 - 1.6, b.x0 + b.L + 1.6, b.y0, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15),
+                        box(b.x0 - 1.6, b.y0 + b.W, b.x0 + b.L + 1.6, b.y0 + b.W + 1.6, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15),
+                        box(b.x0 - 1.6, b.y0, b.x0, b.y0 + b.W, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15),
+                        box(b.x0 + b.L, b.y0, b.x0 + b.L + 1.6, b.y0 + b.W, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15)])
             stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), lambda tt, fr=fr: fr))
     for b in order:
         mine = [d for d in dirt if d["b"] is b]
