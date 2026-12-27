@@ -11,7 +11,10 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$BIN/aarch64-linux-android29-cl
 export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER=$BIN/armv7a-linux-androideabi29-clang
 export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER=$BIN/x86_64-linux-android29-clang
 for pair in aarch64-linux-android:arm64-v8a armv7-linux-androideabi:armeabi-v7a x86_64-linux-android:x86_64; do
-  cargo build --release --locked --target "${pair%:*}"
+  # At full optimisation LLVM spends a quarter of an hour on the 32-bit ARM build; a light setting is plenty there.
+  level=3 lto=true
+  if [ "${pair%:*}" = armv7-linux-androideabi ]; then level=1 lto=off; fi
+  CARGO_PROFILE_RELEASE_OPT_LEVEL=$level CARGO_PROFILE_RELEASE_LTO=$lto cargo build --release --locked --target "${pair%:*}"
   mkdir -p "../../app/src/main/jniLibs/${pair#*:}"
   cp "target/${pair%:*}/release/libatcutg2p.so" "../../app/src/main/jniLibs/${pair#*:}/"
 done

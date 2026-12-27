@@ -31,7 +31,14 @@ jobs:
         with:
           path: /home/runner/.android/debug.keystore
           key: autostudio-android-debug-key-2
+      - name: Keep the built pronunciation library
+        id: g2p
+        uses: actions/cache@v4
+        with:
+          path: ATcutAndroid/app/src/main/jniLibs
+          key: g2p-${{ hashFiles('ATcutAndroid/native/g2p/Cargo.lock', 'ATcutAndroid/native/g2p/src/**', 'ATcutAndroid/native/build-android.sh') }}
       - name: Pronunciation library for phones
+        if: steps.g2p.outputs.cache-hit != 'true'
         run: bash native/build-android.sh
       - name: Unit tests and APK
         run: |
@@ -66,6 +73,17 @@ jobs:
         with:
           path: ATcutAndroid/ATCut-0.4.apk
           archive: false
+      - name: The lighter APK for today's phones (64-bit ARM only)
+        run: |
+          set -o pipefail
+          gradle --no-daemon :app:assembleRelease -PatcutAbi=arm64-v8a 2>&1 | tail -5
+          cp app/build/outputs/apk/release/app-release.apk ATCut-0.4-arm64.apk
+          libs=$(unzip -l ATCut-0.4-arm64.apk | awk '$4 ~ /^lib\//{split($4,p,"/"); print p[2]}' | sort -u | tr '\n' ' ')
+          echo "::notice::phone apk $(stat -c %s ATCut-0.4-arm64.apk) bytes, everything $(stat -c %s ATCut-0.4.apk) bytes, native for: $libs"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ATcutAndroid/ATCut-0.4-arm64.apk
+          archive: false
   device:
     needs: apk
     runs-on: ubuntu-latest
@@ -79,7 +97,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.1.0'
+      - name: Keep the built pronunciation library
+        id: g2p
+        uses: actions/cache@v4
+        with:
+          path: ATcutAndroid/app/src/main/jniLibs
+          key: g2p-${{ hashFiles('ATcutAndroid/native/g2p/Cargo.lock', 'ATcutAndroid/native/g2p/src/**', 'ATcutAndroid/native/build-android.sh') }}
       - name: Pronunciation library for phones
+        if: steps.g2p.outputs.cache-hit != 'true'
         run: bash ATcutAndroid/native/build-android.sh
       - name: Build the APK people install
         working-directory: ATcutAndroid

@@ -14,7 +14,8 @@ android {
         versionName = "0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Phones (and x86_64 for the test emulator): the person finder brings native code.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // -PatcutAbi=arm64-v8a makes the lighter APK for today's phones.
+        ndk { abiFilters += (findProperty("atcutAbi") as String?)?.split(",") ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     buildTypes {
         // What people install: optimised, so scrolling and dragging stay smooth. Signed with the test key for now.
