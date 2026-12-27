@@ -158,6 +158,15 @@ data class Adjust(
     val grain: Float = 0f,
 )
 
+/** Skin made smoother, lighter and rosier; 0 leaves it alone. */
+data class Beauty(val smooth: Float = 0f, val white: Float = 0f, val rosy: Float = 0f)
+
+/** The picture itself made better: less noise, crisper, clearer, livelier. */
+data class Enhance(val denoise: Float = 0f, val crisp: Float = 0f, val clarity: Float = 0f, val vivid: Float = 0f)
+
+/** What one press of "auto" gives a picture. */
+val AUTO_ENHANCE = Enhance(denoise = 0.3f, crisp = 0.35f, clarity = 0.3f, vivid = 0.35f)
+
 data class Word(val startMs: Long, val endMs: Long, val text: String)
 
 /**
@@ -223,6 +232,8 @@ data class Clip(
     val animOut: ClipAnim = ClipAnim.NONE,
     val animOutMs: Long = ANIM_MS,
     val denoise: Boolean = false,
+    val beauty: Beauty = Beauty(),
+    val enhance: Enhance = Enhance(),
     val id: Long = nextId(),
 ) {
     val placed: Boolean get() = zoom != 1f || panX != 0f || panY != 0f || tilt != 0f

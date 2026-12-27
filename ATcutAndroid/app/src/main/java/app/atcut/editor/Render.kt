@@ -505,6 +505,8 @@ private fun clipItem(
     }
     // The subject is cut out before the colours change, so that the screen colour is the one that was picked.
     if (clip.cutout != Cutout.NONE) video += CutoutEffect(clip)
+    // Skin is found by its colour, so it is retouched before any filter changes the colours.
+    if (live != null || clip.beauty != Beauty() || clip.enhance != Enhance()) video += RetouchEffect(now)
     // The preview always has the effects in place, doing nothing until a slider moves.
     if (live != null || clip.filter != Filter.NONE || clip.adjust != Adjust()) video += ColorEffect(now)
     val moving = clip.transition == Transition.ZOOM || clip.transition == Transition.SLIDE || clip.transition == Transition.SLIDE_UP || clip.transition == Transition.SPIN

@@ -111,6 +111,8 @@ object Store {
                 .put("cutout", c.cutout.name).put("behind", c.behind.name).put("backColor", c.backColor).put("backUri", c.backUri)
                 .put("keyColor", c.keyColor).put("keyLevel", c.keyLevel.toDouble())
                 .put("pitch", c.pitch.toDouble()).put("voiceFx", c.voiceFx.name).put("denoise", c.denoise)
+                .put("beauty", JSONArray(listOf(c.beauty.smooth, c.beauty.white, c.beauty.rosy).map { it.toDouble() }))
+                .put("enhance", JSONArray(listOf(c.enhance.denoise, c.enhance.crisp, c.enhance.clarity, c.enhance.vivid).map { it.toDouble() }))
                 .put("fxSpeed", c.fxSpeed.toDouble()).put("motionStrength", c.motionStrength.toDouble()).put("motionSpeed", c.motionSpeed.toDouble()).put("transitionMs", c.transitionMs)
                 .put("crop", JSONArray(listOf(c.crop.left, c.crop.top, c.crop.right, c.crop.bottom).map { it.toDouble() }))
         }
@@ -156,6 +158,8 @@ object Store {
                 fxSpeed = o.float("fxSpeed", 1f), motionStrength = o.float("motionStrength", 1f), motionSpeed = o.float("motionSpeed", 1f),
                 transitionMs = o.optLong("transitionMs", TRANSITION_MS),
                 pitch = o.float("pitch"), voiceFx = enum(o, "voiceFx", VoiceFx.NONE), denoise = o.optBoolean("denoise"),
+                beauty = o.optJSONArray("beauty")?.let { Beauty(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getDouble(2).toFloat()) } ?: Beauty(),
+                enhance = o.optJSONArray("enhance")?.let { Enhance(it.getDouble(0).toFloat(), it.getDouble(1).toFloat(), it.getDouble(2).toFloat(), it.getDouble(3).toFloat()) } ?: Enhance(),
                 id = o.getLong("id"),
             )
         }

@@ -72,7 +72,7 @@ import kotlin.math.roundToInt
 
 /* The tool panels that take the place of the bottom toolbar. */
 
-enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE, CUTOUT, CAPTION_TEXT, SOUND_FX }
+enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE, CUTOUT, CAPTION_TEXT, SOUND_FX, BEAUTY, ENHANCE }
 
 /** What a panel may ask the screen to do (things that need a system dialog). */
 class PanelActions(
@@ -145,6 +145,8 @@ fun ToolPanel(vm: EditorViewModel, tool: Tool, actions: PanelActions) {
             Tool.FADE -> FadePanel(vm, actions)
             Tool.FILTER -> FilterPanel(vm, actions)
             Tool.ADJUST -> AdjustPanel(vm, actions)
+            Tool.BEAUTY -> BeautyPanel(vm, actions)
+            Tool.ENHANCE -> EnhancePanel(vm, actions)
             Tool.FX -> FxPanel(vm, actions)
             Tool.MOTION -> MotionPanel(vm, actions)
             Tool.TRANSITION -> TransitionPanel(vm, actions)
@@ -303,6 +305,36 @@ private fun FilterPanel(vm: EditorViewModel, actions: PanelActions) {
     if (clip.filter != Filter.NONE) {
         SliderRow(name("Cường độ", "Strength"), clip.filterStrength, 0f..1f, onChange = { v -> vm.liveClip { it.copy(filterStrength = v) } }, onDone = vm::commit)
     }
+}
+
+@Composable
+private fun BeautyPanel(vm: EditorViewModel, actions: PanelActions) {
+    val clip = vm.current ?: return NeedClip(name("Làm đẹp", "Retouch"), actions)
+    val b = clip.beauty
+    PanelHeader(name("Làm đẹp", "Retouch"), actions.close) {
+        if (b != Beauty()) TextAction(name("Đặt lại", "Reset"), { vm.setClip { it.copy(beauty = Beauty()) } }, Muted)
+        ApplyAll { vm.setClip(all = true) { it.copy(beauty = clip.beauty) } }
+    }
+    fun set(change: (Beauty) -> Beauty) = vm.liveClip { it.copy(beauty = change(it.beauty)) }
+    SliderRow(name("Mịn da", "Smooth skin"), b.smooth, 0f..1f, onChange = { v -> set { it.copy(smooth = v) } }, onDone = vm::commit)
+    SliderRow(name("Trắng da", "Brighten skin"), b.white, 0f..1f, onChange = { v -> set { it.copy(white = v) } }, onDone = vm::commit)
+    SliderRow(name("Hồng hào", "Rosy"), b.rosy, 0f..1f, onChange = { v -> set { it.copy(rosy = v) } }, onDone = vm::commit)
+}
+
+@Composable
+private fun EnhancePanel(vm: EditorViewModel, actions: PanelActions) {
+    val clip = vm.current ?: return NeedClip(name("Chất lượng video", "Enhance"), actions)
+    val e = clip.enhance
+    PanelHeader(name("Chất lượng video", "Enhance"), actions.close) {
+        TextAction(name("Tự động", "Auto"), { vm.setClip { it.copy(enhance = AUTO_ENHANCE) } })
+        if (e != Enhance()) TextAction(name("Đặt lại", "Reset"), { vm.setClip { it.copy(enhance = Enhance()) } }, Muted)
+        ApplyAll { vm.setClip(all = true) { it.copy(enhance = clip.enhance) } }
+    }
+    fun set(change: (Enhance) -> Enhance) = vm.liveClip { it.copy(enhance = change(it.enhance)) }
+    SliderRow(name("Khử nhiễu hạt", "Denoise"), e.denoise, 0f..1f, onChange = { v -> set { it.copy(denoise = v) } }, onDone = vm::commit)
+    SliderRow(name("Làm nét", "Sharpen"), e.crisp, 0f..1f, onChange = { v -> set { it.copy(crisp = v) } }, onDone = vm::commit)
+    SliderRow(name("Rõ khối", "Clarity"), e.clarity, 0f..1f, onChange = { v -> set { it.copy(clarity = v) } }, onDone = vm::commit)
+    SliderRow(name("Tươi màu", "Vivid"), e.vivid, 0f..1f, onChange = { v -> set { it.copy(vivid = v) } }, onDone = vm::commit)
 }
 
 private class Knob(val vi: String, val en: String, val min: Float, val get: (Adjust) -> Float, val set: (Adjust, Float) -> Adjust)

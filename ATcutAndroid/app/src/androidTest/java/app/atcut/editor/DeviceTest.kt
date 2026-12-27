@@ -799,6 +799,28 @@ class TouchTest {
             undo()
         }
 
+        // The picture and the skin can be made better.
+        ui { selectedId = project.clips[0].id }
+        tool("Enhance")
+        val rough = sample()
+        rule.onNodeWithText("Auto").performClick()
+        rule.waitForIdle()
+        assertEquals(AUTO_ENHANCE, vm.project.clips[0].enhance)
+        val better = sample()
+        assertTrue("enhancing did nothing: ${rough.differs(better)}", rough.differs(better) > 0.5)
+        shot("12-enhance")
+        back()
+        tool("Retouch")
+        slide("slider-Brighten skin", true)
+        val brighter = sample()
+        assertTrue("brightening did nothing: ${better.light()} then ${brighter.light()}", brighter.light() > better.light() + 1)
+        shot("13-retouch")
+        back()
+        ui {
+            undo()
+            undo()
+        }
+
         // An effect goes on a track of its own, from the playhead, and shows on the picture.
         ui {
             selectedId = null

@@ -296,6 +296,86 @@ private abstract class QuadProgram(useHdr: Boolean, fragment: String) : BaseGlSh
     }
 }
 
+private const val RETOUCH_FRAGMENT = HEADER + """
+uniform vec3 uBeauty;
+uniform vec4 uEnhance;
+uniform vec2 uStep;
+
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 tex(vec2 uv) { return texture2D(uTex, clamp(uv, 0.0, 1.0)).rgb; }
+// The average of the neighbours that look like the middle: it smooths noise and pores and leaves edges alone.
+vec3 alike(vec2 uv, vec3 mid, float radius, float picky) {
+  vec3 sum = mid;
+  float total = 1.0;
+  for (int i = 0; i < 14; i++) {
+    float a = float(i) * 2.39996;
+    float r = radius * sqrt((float(i) + 0.5) / 14.0);
+    vec3 s = tex(uv + vec2(cos(a), sin(a)) * r * uStep);
+    vec3 d = s - mid;
+    float w = exp(-dot(d, d) * picky);
+    sum += s * w;
+    total += w;
+  }
+  return sum / total;
+}
+vec3 around(vec2 uv, float radius) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.785398;
+    sum += tex(uv + vec2(cos(a), sin(a)) * radius * uStep);
+  }
+  return sum / 8.0;
+}
+float skin(vec3 c) {
+  float y = luma(c);
+  float cb = (c.b - y) * 0.564;
+  float cr = (c.r - y) * 0.713;
+  return smoothstep(0.012, 0.045, cr) * (1.0 - smoothstep(0.16, 0.21, cr))
+    * smoothstep(-0.22, -0.17, cb) * (1.0 - smoothstep(-0.012, 0.015, cb)) * smoothstep(0.12, 0.3, y);
+}
+
+void main() {
+  vec3 plain = tex(vUv);
+  vec3 c = plain;
+  float face = skin(plain);
+  if (uEnhance.x > 0.0) c = mix(c, alike(vUv, plain, 3.0, 110.0), uEnhance.x);
+  if (uBeauty.x > 0.0 && face > 0.0) c = mix(c, alike(vUv, plain, 9.0, 45.0), uBeauty.x * face);
+  if (uEnhance.y > 0.0) c += (plain - around(vUv, 1.5)) * uEnhance.y * 1.6;
+  if (uEnhance.z > 0.0) c += (luma(plain) - luma(around(vUv, 16.0))) * uEnhance.z * 0.6;
+  if (uEnhance.w > 0.0) {
+    float most = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+    c = mix(vec3(luma(c)), c, 1.0 + uEnhance.w * 0.9 * (1.0 - clamp(most, 0.0, 1.0)));
+  }
+  if (uBeauty.y > 0.0) c = mix(c, log(1.0 + 3.0 * clamp(c, 0.0, 1.0)) / log(4.0), uBeauty.y * (0.25 + 0.45 * face));
+  c += vec3(0.08, -0.012, 0.012) * uBeauty.z * face;
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}
+"""
+
+/** Skin smoothing and picture enhancing of one clip, before its colours are changed. */
+@OptIn(UnstableApi::class)
+class RetouchEffect(private val clip: () -> Clip) : GlEffect {
+    override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = object : QuadProgram(useHdr, RETOUCH_FRAGMENT) {
+        private var width = 1
+        private var height = 1
+
+        override fun configure(inputWidth: Int, inputHeight: Int): Size {
+            width = inputWidth
+            height = inputHeight
+            return Size(inputWidth, inputHeight)
+        }
+
+        override fun bind(presentationTimeUs: Long) {
+            val c = clip()
+            // Sizes are counted in the pixels of a picture 540 across, so that the preview and the export look alike.
+            val unit = minOf(width, height) / 540f
+            program.setFloatsUniform("uBeauty", floatArrayOf(c.beauty.smooth, c.beauty.white, c.beauty.rosy))
+            program.setFloatsUniform("uEnhance", floatArrayOf(c.enhance.denoise, c.enhance.crisp, c.enhance.clarity, c.enhance.vivid))
+            program.setFloatsUniform("uStep", floatArrayOf(unit / width, unit / height))
+        }
+    }
+}
+
 /** Visual effect, sharpen / vignette / grain and the shader transitions of one clip, all read as they are now. */
 @OptIn(UnstableApi::class)
 class FxEffect(private val clip: () -> Clip, private val startUs: Long) : GlEffect {

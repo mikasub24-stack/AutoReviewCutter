@@ -949,7 +949,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
                 listOfNotNull(FxItem(Fx.OUTLINE, 0, 1, id = -1).takeIf { p.effects.any { e -> e.fx.onBody } }),
             clips = p.clips.mapIndexed { i, c ->
                 val plain = c.copy(captions = emptyList(), fx = Fx.NONE, fxStrength = 0f, fxSpeed = 1f, motion = Motion.NONE, motionStrength = 1f, motionSpeed = 1f, transitionMs = 0, animIn = ClipAnim.NONE, animInMs = 0, animOut = ClipAnim.NONE, animOutMs = 0)
-                if (i in pictured) plain else plain.copy(filter = Filter.NONE, filterStrength = 1f, adjust = Adjust(), zoom = 1f, panX = 0f, panY = 0f, tilt = 0f)
+                if (i in pictured) plain else plain.copy(filter = Filter.NONE, filterStrength = 1f, adjust = Adjust(), beauty = Beauty(), enhance = Enhance(), zoom = 1f, panX = 0f, panY = 0f, tilt = 0f)
             },
         )
     }

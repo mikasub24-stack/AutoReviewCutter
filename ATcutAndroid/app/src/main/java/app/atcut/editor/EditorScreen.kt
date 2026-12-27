@@ -239,7 +239,7 @@ fun EditorScreen(vm: EditorViewModel) {
 }
 
 /** The panels that change one clip of the main track. */
-private val CLIP_TOOLS = setOf(Tool.FILTER, Tool.ADJUST, Tool.MOTION, Tool.TRANSITION, Tool.FRAME, Tool.CUTOUT, Tool.SOUND_FX)
+private val CLIP_TOOLS = setOf(Tool.FILTER, Tool.ADJUST, Tool.MOTION, Tool.TRANSITION, Tool.FRAME, Tool.CUTOUT, Tool.SOUND_FX, Tool.BEAUTY, Tool.ENHANCE)
 
 internal fun shortSideLabel(side: Int) = when (side) {
     1440 -> "2K"
@@ -280,13 +280,15 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
             }
             clip != null -> {
                 ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
-                ToolButton(R.drawable.ic_cutout, label("Xoá nền", "Remove BG"), { open(Tool.CUTOUT) }, active = clip.cutout != Cutout.NONE)
                 ToolButton(R.drawable.ic_speed, label("Tốc độ", "Speed"), { open(Tool.SPEED) }, enabled = !clip.image)
                 ToolButton(R.drawable.ic_volume, label("Âm lượng", "Volume"), { open(Tool.VOLUME) }, enabled = clip.hasAudio)
                 ToolButton(R.drawable.ic_voice, label("Đổi giọng", "Voice FX"), { open(Tool.SOUND_FX) }, enabled = clip.hasAudio && !clip.image,
                     active = clip.voiceFx != VoiceFx.NONE || clip.pitch != 0f || clip.denoise)
-                ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) })
                 ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) })
+                ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) })
+                ToolButton(R.drawable.ic_beauty, label("Làm đẹp", "Retouch"), { open(Tool.BEAUTY) }, active = clip.beauty != Beauty())
+                ToolButton(R.drawable.ic_enhance, label("Chất lượng video", "Enhance"), { open(Tool.ENHANCE) }, active = clip.enhance != Enhance())
+                ToolButton(R.drawable.ic_cutout, label("Xoá nền", "Remove BG"), { open(Tool.CUTOUT) }, active = clip.cutout != Cutout.NONE)
                 ToolButton(R.drawable.ic_crop, label("Phóng, cắt", "Zoom, crop"), { open(Tool.FRAME) })
                 ToolButton(R.drawable.ic_silence, label("Cắt lặng", "Cut silence"), { vm.cutSilence(all = false) }, enabled = clip.hasAudio && !clip.image)
                 ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { vm.fxMenu = true })
@@ -354,6 +356,8 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_caption, label("Phụ đề", "Captions"), { open(Tool.CAPTIONS) }, enabled = any)
                 ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) }, enabled = any)
                 ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) }, enabled = any)
+                ToolButton(R.drawable.ic_beauty, label("Làm đẹp", "Retouch"), { vm.selectedId = vm.current?.id; open(Tool.BEAUTY) }, enabled = any)
+                ToolButton(R.drawable.ic_enhance, label("Chất lượng video", "Enhance"), { vm.selectedId = vm.current?.id; open(Tool.ENHANCE) }, enabled = any)
                 ToolButton(R.drawable.ic_effect, label("Hiệu ứng", "Effects"), { vm.fxMenu = true }, enabled = any)
                 ToolButton(R.drawable.ic_ratio, label("Khung hình", "Ratio"), { open(Tool.RATIO) })
                 ToolButton(R.drawable.ic_image, label("Nền", "Background"), { open(Tool.RATIO) })
