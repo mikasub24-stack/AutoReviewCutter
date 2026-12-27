@@ -98,7 +98,15 @@ test('mẹo mới: kịch bản dựng được, góc 45° lật không chồng 
   for (const block of cut.keep) for (const q of block.poly) assert.ok(side(q) <= 0.1, 'nửa giữ ở một bên mạch');
   for (const block of moved) for (const q of block.poly) assert.ok(side(q) >= -0.1, 'nửa lật nằm bên kia mạch, không chồng lên nhau');
   for (const t of script.tips) assert.ok(Plan.compile({ ...script, tips: [t] }, {}).total > 10);
-  assert.equal(Writer.checkTip(Writer.EXAMPLE).steps.length, 6);
-  assert.match(Writer.topicsInstruction({ count: 11, marker: 'm' }), /toothpicks/);
-  assert.match(Writer.tipsInstruction({ topics: [{ n: 1, title: 'a', idea: 'b' }], marker: 'm' }), /"do":"toothpick"/);
+  assert.equal(Writer.checkTip(Writer.EXAMPLE).steps.length, 9);
+  // mẹo đo, vạch, cắt, ráp khéo như video mẫu (không còn cấm mẹo đo, vạch); vẫn có vài mẹo «lỗi → cách xử lý»
+  const topics = Writer.topicsInstruction({ count: 8, marker: 'm' });
+  assert.match(topics, /measuring, marking, cutting or joint trick/); assert.match(topics, /toothpicks/); assert.doesNotMatch(topics, /BANNED[^\n]*measuring or marking tips/);
+  const tips = Writer.tipsInstruction({ topics: [{ n: 1, title: 'a', idea: 'b' }], marker: 'm' });
+  assert.match(tips, /"do":"measure"/); assert.match(tips, /STEPS: 5 to 9/); assert.match(tips, /18 to 30 words/);
+  // mẫu 9 bước, lời đọc dài vừa phải: mỗi mẹo khoảng 1 phút rưỡi, 8 mẹo ra video 8–15 phút
+  const one = Plan.normalizeScript({ title: 'x', intro: 'Hi there.', outro: 'Bye.', tips: [Writer.EXAMPLE] });
+  const durations = Object.fromEntries(Plan.narration(one).map(n => [n.id, n.text.split(/\s+/).length / 2.7]));
+  const per = Plan.compile(one, { durations }).total;
+  assert.ok(per * 8 > 8 * 60 && per * 8 < 15 * 60, `8 mẹo ra ${(per * 8 / 60).toFixed(1)} phút`);
 });

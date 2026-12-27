@@ -43,7 +43,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.match(await page.locator('#meoStatus').textContent(), /Chatterbox/);
     await page.evaluate(() => { window.s.story.voice.ready.chatterbox = true; window.push(); });
     await page.waitForSelector('#meoVoiceSetup', { state: 'hidden' });
-    await page.selectOption('#meoCount', '9');
+    await page.selectOption('#meoCount', '8');
     await page.fill('#meoNote', 'mẹo đóng đinh');
     await page.click('#meoStart');
     await page.waitForFunction(() => window.calls.some(c => c.name === 'tipsMake'));
