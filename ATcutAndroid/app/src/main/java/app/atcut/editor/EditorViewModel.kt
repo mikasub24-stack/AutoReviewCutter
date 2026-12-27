@@ -99,6 +99,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private var drawing: Job? = null
     private var watching: Job? = null
     private var resume = false
+    private var readyAt = 0L
     private var stale = false
     private var drawWhenReady = false
     /** Where a "watch this part" stops; -1 when playing normally. */
@@ -1064,7 +1065,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** What the running effects draw with. */
-    private fun look(p: Project): Any = Triple(p.canvas, p.layers.filter { it.kind == LayerKind.BLUR || it.kind == LayerKind.VIDEO }, p.clips.map { it.copy(captions = emptyList(), volume = 0f) })
+    private fun look(p: Project): Any = listOf(p.canvas, p.effects, p.layers.filter { it.kind == LayerKind.BLUR || it.kind == LayerKind.VIDEO }, p.clips.map { it.copy(captions = emptyList(), volume = 0f) })
 
     private fun reload() {
         if (!opened || busy != null || holding) return
@@ -1149,7 +1150,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun drawn(p: CompositionPlayer): Boolean {
         val from = SystemClock.elapsedRealtime()
         while (player === p && p.playbackState == Player.STATE_BUFFERING) {
-            if (SystemClock.elapsedRealtime() - from > STUCK_MS) return false
+            // Counted from the last picture, not through a row of seeks that each come back.
+            if (SystemClock.elapsedRealtime() - maxOf(from, readyAt) > STUCK_MS) return false
             delay(30)
         }
         return true
@@ -1202,6 +1204,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 Log.i("ATCUT", "preview state $playbackState at ${created.currentPosition} want $positionMs")
                 if (player !== created) return
+                if (playbackState == Player.STATE_READY) readyAt = SystemClock.elapsedRealtime()
                 // Once per newly built preview: every redraw is a seek and ends in READY again.
                 if (playbackState == Player.STATE_READY && drawWhenReady && !created.playWhenReady) {
                     drawWhenReady = false

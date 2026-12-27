@@ -7,6 +7,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.os.Handler
 import android.os.HandlerThread
@@ -29,6 +30,29 @@ import java.util.concurrent.TimeUnit
  * Video laid over video. Media3 draws the first of its inputs on top, so the videos of the overlay
  * track are decoded here, inside the effect chain of the main track, and drawn onto its picture.
  */
+
+/**
+ * The main clip reaches the effects through a video texture of its own, taken in on whichever texture unit was
+ * last in use. Ours live on a unit nobody else binds and leave it empty, so the two cannot be mistaken for one
+ * another; on the Android emulator they were, and each video showed the other's pictures.
+ */
+private const val VIDEO_UNIT = 5
+
+private fun <T> onVideoUnit(work: () -> T): T {
+    GLES20.glUseProgram(0)
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + VIDEO_UNIT)
+    try {
+        return work()
+    } finally {
+        leaveVideoUnit()
+    }
+}
+
+private fun leaveVideoUnit() {
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + VIDEO_UNIT)
+    GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+}
 
 /** The frames of one video, decoded on the thread that draws them into an external texture. */
 private class VideoFrames(context: Context, uri: String) {
@@ -63,7 +87,7 @@ private class VideoFrames(context: Context, uri: String) {
         val format = extractor.getTrackFormat(track)
         // The turn is applied by the shader, the same way on every phone.
         format.setInteger(MediaFormat.KEY_ROTATION, 0)
-        texture = GlUtil.createExternalTexture()
+        texture = onVideoUnit { GlUtil.createExternalTexture() }
         surfaceTexture = SurfaceTexture(texture)
         surfaceTexture.setOnFrameAvailableListener({ arrived.release() }, Handler(thread.looper))
         surface = Surface(surfaceTexture)
@@ -107,7 +131,7 @@ private class VideoFrames(context: Context, uri: String) {
             arrived.drainPermits()
             codec.releaseOutputBuffer(output, wanted)
             if (wanted && arrived.tryAcquire(500, TimeUnit.MILLISECONDS)) {
-                surfaceTexture.updateTexImage()
+                onVideoUnit { surfaceTexture.updateTexImage() }
                 surfaceTexture.getTransformMatrix(matrix)
                 shownUs = info.presentationTimeUs
             }
@@ -275,7 +299,7 @@ class PipEffect(private val layers: () -> List<Layer>, private val startUs: Long
                 } else {
                     program.use()
                     program.setSamplerTexIdUniform("uTex", inputTexId, 0)
-                    program.setSamplerTexIdUniform("uOver", shown.texture, 1)
+                    program.setSamplerTexIdUniform("uOver", shown.texture, VIDEO_UNIT)
                     program.setFloatsUniform("uSize", floatArrayOf(width.toFloat(), height.toFloat()))
                     val now = layer.at(ms)
                     val pose = now.pose(ms)
@@ -293,6 +317,8 @@ class PipEffect(private val layers: () -> List<Layer>, private val startUs: Long
                     program.bindAttributesAndUniforms()
                 }
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                leaveVideoUnit()
+                GLES20.glUseProgram(0)
                 GlUtil.checkGlError()
             } catch (e: GlUtil.GlException) {
                 throw VideoFrameProcessingException(e, presentationTimeUs)
