@@ -4702,10 +4702,9 @@ class Page(tk.Frame):
                 self.q.put(("call",lambda e=e:self.message.set("Chưa lưu được khung hình: "+str(e)[:160])))
         threading.Thread(target=work,daemon=True).start()
     def piece_name(self):
-        """Tên bài đang làm (tên dự án, chưa đặt tên thì tên video): dùng đặt tên ảnh khung hình, video xuất, phụ đề."""
-        try:project=self.projects.name_of(self.projects.cur)
-        except Exception:project=""
-        return edit_names.piece_name(project,self.p)
+        """Mã ngắn của bài đang làm (n1, n2…): dùng đặt tên ảnh khung hình, video xuất, phụ đề."""
+        import edit_export_ui
+        return edit_names.piece_code(edit_export_ui.SETTINGS.parent/"edit_bai.json",str(getattr(self.projects,"cur",None) or ""),self.p)
     def detach_audio(self):
         """♪ Tach am thanh (kieu CapCut «Tách âm thanh»): tieng goc cua clip thanh mot line am thanh rieng (keo / cat / chinh rieng), clip tat tieng."""
         if self._export_lock():return

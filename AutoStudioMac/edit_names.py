@@ -1,33 +1,50 @@
 # -*- coding: utf-8 -*-
-"""Ten tep theo BAI dang lam (anh khung hinh, video xuat, phu de) thay vi theo gio: cung bai thi nam canh nhau, danh so tang dan.
-Khong dung tkinter."""
+"""Ten tep ngan theo BAI dang lam (anh khung hinh, video xuat, phu de) thay vi theo gio: moi bai mot ma rieng n1, n2, n3…, khong dung lai;
+anh trong bai danh so n1_01, n1_02… Khong dung tkinter."""
+import json
 import re
 from pathlib import Path
 
-import edit_projects
 
-
-def safe(text, limit=60):
-    """Chu dung lam ten tep duoc tren Windows / macOS."""
-    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", str(text or ""))
-    return " ".join(name.split()).strip(" .")[:limit].strip(" .")
-
-
-def piece_name(project_name, project):
-    """Ten bai: ten du an neu ban da dat ten rieng, khong thi ten video dau tien cua ban dung, cuoi cung moi la «Du an N»."""
-    own = safe(project_name)
-    if own and not re.fullmatch(re.escape(edit_projects.BASE) + r"( \d+)?", own):
-        return own
+def videos_of(project):
+    """Video goc tren hang chinh (clip phat nguoc lay video goc)."""
+    out = []
     for clip in (project or {}).get("clips", []):
-        if not clip.get("gap") and clip.get("path"):
-            stem = safe(Path(clip.get("rev_of") or clip["path"]).stem)          # clip phat nguoc: lay ten video goc
-            if stem:
-                return stem
-    return own or "Video"
+        path = clip.get("rev_of") or clip.get("path")
+        if path and not clip.get("gap") and str(path) not in out:
+            out.append(str(path))
+    return out
+
+
+def _load(registry):
+    try:
+        data = json.loads(Path(registry).read_text(encoding="utf-8"))
+        items = [dict(code=int(x["code"]), pid=str(x["pid"]), videos=[str(v) for v in x["videos"]]) for x in data["items"]]
+        return dict(next=max([int(data["next"])] + [x["code"] + 1 for x in items]), items=items)
+    except Exception:
+        return dict(next=1, items=[])
+
+
+def piece_code(registry, pid, project):
+    """Ma cua bai (luu trong `registry`). Cung bai = cung du an va con it nhat mot video cu; thay het video la sang bai moi."""
+    videos = videos_of(project)
+    data = _load(registry)
+    item = next((x for x in reversed(data["items"]) if x["pid"] == pid and (not videos or set(x["videos"]) & set(videos))), None)
+    if item is None:
+        item = dict(code=data["next"], pid=pid, videos=[])
+        data["next"] += 1
+        data["items"].append(item)
+    item["videos"] += [v for v in videos if v not in item["videos"]]
+    try:
+        Path(registry).parent.mkdir(parents=True, exist_ok=True)
+        Path(registry).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return "n%d" % item["code"]
 
 
 def next_numbered(folder, name, exts=(".png", ".jpg")):
-    """«bai_01», «bai_02»…: so ke tiep sau so lon nhat da co trong thu muc."""
+    """«n1_01», «n1_02»…: so ke tiep sau so lon nhat da co trong thu muc."""
     pattern = re.compile(re.escape(name) + r"_(\d+)$", re.IGNORECASE)
     top = 0
     try:
@@ -41,7 +58,7 @@ def next_numbered(folder, name, exts=(".png", ".jpg")):
 
 
 def free_name(folder, name, ext):
-    """«bai», neu da co thi «bai_2», «bai_3»… (khong ghi de ban xuat truoc)."""
+    """«n1», neu da co thi «n1_2», «n1_3»… (khong ghi de ban xuat truoc)."""
     folder = Path(folder)
     candidate, number = name, 1
     while (folder / (candidate + "." + ext.lstrip("."))).exists():

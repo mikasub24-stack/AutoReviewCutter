@@ -175,20 +175,29 @@ class Stabilise(unittest.TestCase):
 
 
 class Names(unittest.TestCase):
-    def test_files_are_named_after_the_piece_and_numbered(self):
-        p = project(clip("/x/Mẹo: chai nhựa.mp4"))
-        self.assertEqual(edit_names.piece_name("Dự án 2", p), "Mẹo chai nhựa")
-        self.assertEqual(edit_names.piece_name("Bài cà phê?", p), "Bài cà phê")
-        self.assertEqual(edit_names.piece_name("Dự án", project()), "Dự án")
+    def test_each_piece_gets_its_own_code_and_keeps_it(self):
         with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual(edit_names.next_numbered(folder, "Bài"), "Bài_01")
-            Path(folder, "Bài_01.png").touch()
-            Path(folder, "Bài_07.jpg").touch()
-            Path(folder, "Bài khác_20.png").touch()
-            self.assertEqual(edit_names.next_numbered(folder, "Bài"), "Bài_08")
-            self.assertEqual(edit_names.free_name(folder, "Bài", "mp4"), "Bài")
-            Path(folder, "Bài.mp4").touch()
-            self.assertEqual(edit_names.free_name(folder, "Bài", "mp4"), "Bài_2")
+            reg = Path(folder, "bai.json")
+            first = project(clip("/x/chai.mp4"))
+            self.assertEqual(edit_names.piece_code(reg, "p1", first), "n1")
+            self.assertEqual(edit_names.piece_code(reg, "p2", project(clip("/x/chai.mp4"))), "n2")        # du an khac
+            first["clips"].insert(0, clip("/x/mở đầu.mp4"))                                                # them video: van ma cu
+            self.assertEqual(edit_names.piece_code(reg, "p1", first), "n1")
+            self.assertEqual(edit_names.piece_code(reg, "p1", project(clip("/x/khác.mp4"))), "n3")        # thay het video: bai moi
+            self.assertEqual(edit_names.piece_code(reg, "p1", first), "n1")
+            reg.write_text("hỏng", encoding="utf-8")
+            self.assertEqual(edit_names.piece_code(reg, "p9", project()), "n1")
+
+    def test_numbering_in_one_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(edit_names.next_numbered(folder, "n1"), "n1_01")
+            Path(folder, "n1_01.png").touch()
+            Path(folder, "n1_07.jpg").touch()
+            Path(folder, "n11_20.png").touch()
+            self.assertEqual(edit_names.next_numbered(folder, "n1"), "n1_08")
+            self.assertEqual(edit_names.free_name(folder, "n1", "mp4"), "n1")
+            Path(folder, "n1.mp4").touch()
+            self.assertEqual(edit_names.free_name(folder, "n1", "mp4"), "n1_2")
 
 
 class SaveFrame(unittest.TestCase):
@@ -212,14 +221,14 @@ class SaveFrame(unittest.TestCase):
 
             page = SimpleNamespace(p=project(clip(video, out=2.0)), t=1.0, q=queue.Queue(), ff=lambda: FF,
                                    err=errors.append, message=SimpleNamespace(set=lambda text: None),
-                                   projects=SimpleNamespace(cur="1", name_of=lambda pid: "Dự án 1"))
+                                   projects=SimpleNamespace(cur="1"))
             page.piece_name = lambda: edit_tab.Page.piece_name(page)
             with mock.patch.object(edit_export_ui, "SETTINGS", Path(folder, "settings.json")), \
                     mock.patch.object(edit_tab.filedialog, "asksaveasfilename", ask):
                 for number in (1, 2):
                     edit_tab.Page.save_frame_dialog(page)
                     page.q.get(timeout=30)
-                    self.assertTrue((shots / ("chai nhựa_%02d.png" % number)).exists(), errors)
+                    self.assertTrue((shots / ("n1_%02d.png" % number)).exists(), errors)
             self.assertEqual(asked[1]["initialdir"], str(shots))
 
 
