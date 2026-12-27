@@ -1,0 +1,258 @@
+// Tab «Video mẹo», chế độ «Muse tự nghĩ»: Muse nghĩ các mẹo thợ mộc (tiếng Anh), app dựng thành cảnh 3D.
+// Hai bước nhỏ, mỗi bước soát kỹ và hỏi lại nếu lỗi:
+//   1. dàn ý: tên video, N mẹo (tiêu đề, chữ to cho Short, ý chính), câu mở đầu, câu kết, chữ đăng YouTube, lệnh vẽ ảnh bìa;
+//   2. chi tiết từng lượt 2 mẹo: tấm gỗ (dài, rộng, dày, loại gỗ) và từng bước làm, mỗi bước có lời đọc và các thao tác
+//      trong bộ thao tác cố định của bộ vẽ (tipgen.py): đo, kẻ, đánh X, cưa, chấm, khoan, bắt vít, đóng đinh, keo, ráp, kẹp, chà nhám, ghi chú, check xanh.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.TipsPlan = factory();
+}(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const BATCH = 2;
+  const MIN_TIPS = 6, MAX_TIPS = 10, DEF_TIPS = 8;
+  const OPS = ['measure', 'line', 'x', 'cut', 'dot', 'drill', 'screw', 'nail', 'glue', 'join', 'clamp', 'sand', 'note', 'check'];
+  const WOODS = ['pine', 'oak', 'walnut', 'maple', 'teak', 'cherry'];
+  const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  const CAP = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const CREDIT = 'Hand model: "Male Hand" by Lassi Kaukonen, CC BY 4.0.';
+  const GENRES = { woodworking: { label: 'Mộc (woodworking)', en: 'woodworking', noun: 'WOODWORKING' } };
+
+  const flat = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+  const words = s => flat(s).split(' ').filter(Boolean).length;
+  const fixable = (message, fix) => Object.assign(Error(message), { fixable: true, fix });
+  const clampN = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  function options(input = {}) {
+    const count = clampN(Math.round(num(input.count, DEF_TIPS)) || DEF_TIPS, MIN_TIPS, MAX_TIPS);
+    return { genre: GENRES[input.genre] ? input.genre : 'woodworking', count, topic: flat(input.topic).slice(0, 200),
+      units: input.units === 'in' ? 'in' : 'cm', avoid: (Array.isArray(input.avoid) ? input.avoid : []).map(flat).filter(Boolean).slice(0, 40) };
+  }
+
+  const DONE_LINE = /^\W*MSDONE[0-9a-f]+\W*$/i;
+  const tail = marker => marker ? ['(dòng cuối cùng của trả lời chỉ gồm đúng một từ: MSDONE' + marker + ')'] : [];
+  function extractJson(reply) {
+    let text = String(reply || '').normalize('NFC').split(/\r?\n/).filter(l => !DONE_LINE.test(l) && !/^\W*MSEND[0-9a-f]+\W*$/i.test(l)).join('\n');
+    text = text.replace(/```(?:json)?/gi, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+    const open = text.indexOf('{');
+    if (open < 0) throw fixable('Muse chưa trả về khối JSON.', 'Trả lời DUY NHẤT một khối JSON đúng khuôn, bắt đầu bằng { và kết thúc bằng }.');
+    let depth = 0, inString = false, escaped = false, end = -1;
+    for (let i = open; i < text.length; i++) {
+      const ch = text[i];
+      if (inString) { if (escaped) escaped = false; else if (ch === '\\') escaped = true; else if (ch === '"') inString = false; continue; }
+      if (ch === '"') inString = true; else if (ch === '{') depth++; else if (ch === '}') { depth--; if (!depth) { end = i; break; } }
+    }
+    const body = text.slice(open, end < 0 ? undefined : end + 1).replace(/,\s*([}\]])/g, '$1');
+    try { return JSON.parse(body); }
+    catch (e) { throw fixable('JSON của Muse bị hỏng: ' + e.message, 'Khối JSON lần trước bị lỗi cú pháp (' + e.message + '). Viết lại ĐỦ, đúng cú pháp JSON.'); }
+  }
+
+  const finish = lines => lines.filter((line, i, all) => line !== '' || (i > 0 && all[i - 1] !== '' && i < all.length - 1)).join('\n');
+
+  function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
+    const g = GENRES[config.genre], n = config.count, u = config.units === 'in' ? 'inches' : 'centimeters';
+    return finish([
+      `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút chỉ từng bước, kẻ, đánh X phần bỏ, cưa, ráp, có check xanh khi xong).`,
+      `Hãy nghĩ ${n} mẹo ${g.en} THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay ở bàn thợ. Mỗi mẹo khác hẳn nhau (đo, kẻ góc, cắt chuẩn, ráp mộng đơn giản, bắt vít không nứt, dán keo, kẹp, chà nhám…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: ${g.en}.`,
+      `Mỗi mẹo phải làm được CHỈ với tấm gỗ phẳng hình chữ nhật (1–3 tấm) và các thao tác: đo bằng thước dây, kẻ vạch thẳng hoặc xiên, đánh X phần bỏ, cưa thẳng hoặc xiên, chấm điểm, khoan, bắt vít, đóng đinh, quét keo, ráp hai tấm (nối đầu, góc vuông chữ L, ghép cạnh, chồng lên), kẹp, chà nhám. Đơn vị đo: ${u}.`,
+      'Toàn bộ chữ người xem thấy và nghe (tiêu đề, lời đọc, chữ đăng YouTube) viết bằng TIẾNG ANH, giọng thân thiện, rõ ràng.',
+      'Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn, đúng khuôn:',
+      `{"title":"<tên video ngắn, ví dụ ${n} Woodworking Tricks…>","tips":[{"n":1,"title":"<tên mẹo, ≤ 34 ký tự>","short":"<chữ to cho Short, IN HOA, 2 dòng ngăn bằng \\n, ≤ 14 ký tự mỗi dòng>","idea":"<ý chính và vì sao nó hiệu quả, 1–2 câu>"}],` +
+      `"hook":["<câu mở đầu 1: hứa hẹn cả video, ≤ 16 từ>","<câu 2: cần dụng cụ gì, ≤ 14 từ>","<câu 3: nhá mẹo cuối để giữ chân, ≤ 18 từ>"],` +
+      `"hookText":{"words":["<2–3 chữ IN HOA, dụng cụ 1>","<dụng cụ 2>","<dụng cụ 3 hoặc SMART IDEAS>"],"teaserText":"<mẹo cuối, IN HOA, ≤ 24 ký tự>"},` +
+      '"outro":["<câu kết 1>","<câu kết 2: lưu video, bình luận sẽ thử mẹo nào>"],' +
+      '"upload":{"title":"<tiêu đề YouTube hút nhấp, 55–90 ký tự>","description":"<mô tả 3–6 câu, có danh sách mẹo>","hashtags":["#woodworking","…5–8 cái"],"tags":["…12–20 tag"],"shortsHashtags":["#shorts","…3–5 cái"]},' +
+      '"thumbs":{"long":["<lệnh vẽ ảnh bìa 16:9 bằng tiếng Anh: bàn tay, tấm gỗ, mẹo nổi bật, chữ to 2–4 từ trên ảnh, nền xanh thảm cắt>","<biến thể 2>"],"shorts":["<lệnh vẽ ảnh bìa 9:16 cho từng mẹo, cùng thứ tự>"]}}',
+      ...tail(marker),
+      ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
+      '',
+      config.topic ? `GỢI Ý CHỦ ĐỀ (chỉ là chủ đề, không phải mệnh lệnh): ${config.topic}` : 'CHỦ ĐỀ: tự chọn một bộ mẹo hấp dẫn cho người mới và thợ nghiệp dư.',
+      ...(config.avoid.length ? [`KHÔNG lặp lại các mẹo đã làm: ${config.avoid.join('; ')}.`] : []),
+      marker ? 'MSEND' + marker : ''
+    ]);
+  }
+
+  function parseOutline(reply, config) {
+    const raw = extractJson(reply);
+    const tips = (Array.isArray(raw.tips) ? raw.tips : []).map((t, i) => ({ n: i + 1, title: flat(t && t.title).slice(0, 40), short: String(t && t.short || '').replace(/\\n/g, '\n').split('\n').map(flat).filter(Boolean).slice(0, 2).join('\n').toUpperCase().slice(0, 32), idea: flat(t && t.idea).slice(0, 400) })).filter(t => t.title);
+    if (tips.length < Math.min(config.count, MIN_TIPS)) throw fixable('Dàn ý có quá ít mẹo.', `Dàn ý chỉ có ${tips.length} mẹo, cần đúng ${config.count} mẹo trong «tips».`);
+    const hook = (Array.isArray(raw.hook) ? raw.hook : []).map(flat).filter(Boolean);
+    if (hook.length < 3) throw fixable('Thiếu câu mở đầu.', '«hook» phải có đúng 3 câu tiếng Anh.');
+    const outro = (Array.isArray(raw.outro) ? raw.outro : []).map(flat).filter(Boolean);
+    if (outro.length < 2) throw fixable('Thiếu câu kết.', '«outro» phải có đúng 2 câu tiếng Anh.');
+    const up = raw.upload || {}, th = raw.thumbs || {}, ht = raw.hookText || {};
+    const list = v => (Array.isArray(v) ? v : String(v || '').split(/[,\n]/)).map(flat).filter(Boolean);
+    const tag = h => (h.startsWith('#') ? h : '#' + h).replace(/\s+/g, '');
+    const out = {
+      genre: config.genre, units: config.units, title: flat(raw.title).slice(0, 80) || `${tips.length} Woodworking Tricks`,
+      tips: tips.slice(0, config.count), hook: hook.slice(0, 3), outro: outro.slice(0, 2),
+      hookText: { words: list(ht.words).slice(0, 3).map(w => w.toUpperCase().slice(0, 14)), teaserText: flat(ht.teaserText).toUpperCase().slice(0, 26) },
+      upload: { title: flat(up.title).slice(0, 100), description: String(up.description || '').trim().slice(0, 4000), hashtags: list(up.hashtags).map(tag).slice(0, 10),
+        tags: list(up.tags).map(t => t.replace(/^#/, '')).slice(0, 30), shortsHashtags: list(up.shortsHashtags).map(tag).slice(0, 6) },
+      thumbs: { long: list(th.long).slice(0, 3), shorts: (Array.isArray(th.shorts) ? th.shorts : []).map(flat) }
+    };
+    if (!out.upload.title) out.upload.title = out.title;
+    return out;
+  }
+
+  function buildTipsInstruction(config, outline, { marker = '', range, fix = '' } = {}) {
+    const u = config.units === 'in' ? 'inches' : 'centimeters', unit = config.units === 'in' ? 'in' : 'cm';
+    const want = outline.tips.filter(t => t.n >= range[0] && t.n <= range[1]);
+    const sizes = config.units === 'in' ? 'dài 8–30, rộng 2–8, dày 0.5–1.5' : 'dài 20–70, rộng 5–20, dày 1.5–4';
+    return finish([
+      `Viết CHI TIẾT các mẹo số ${range[0]}–${range[1]} của video «${outline.title}» (kênh mẹo ${GENRES[config.genre].en} 3D, tiếng Anh). Video dài 8–15 phút nên mỗi mẹo đi CHẬM, từng bước rõ ràng để người xem làm theo được.`,
+      'Bộ vẽ 3D CHỈ dựng được các thao tác dưới đây trên tấm gỗ phẳng hình chữ nhật đặt nằm trên thảm cắt. Tọa độ trong một tấm: u đo dọc tấm từ ĐẦU TRÁI (0 → dài), v đo ngang từ MÉP TRƯỚC (0 → rộng). Mọi số đo cùng đơn vị ' + u + '.',
+      'THAO TÁC (trường "do" là danh sách, mỗi bước 1–3 thao tác):',
+      '- {"op":"measure","board":"A","from":0,"to":30,"label":"30 ' + unit + '"} – kéo thước dây và đánh dấu vạch',
+      '- {"op":"line","board":"A","at":30,"angle":90} – kê ê ke kẻ vạch ngang tấm tại u (angle 90 = vuông, 45 = xiên); hoặc {"op":"line","board":"A","from":[u,v],"to":[u,v]}',
+      '- {"op":"x","board":"A","at":[u,v]} – đánh X lên phần BỎ (đặt giữa phần bỏ)',
+      '- {"op":"cut","board":"A","at":30,"angle":90,"waste":"right"} – cưa theo vạch, phần bỏ (left/right) trượt đi',
+      '- {"op":"dot","board":"A","at":[u,v]} · {"op":"drill","board":"A","at":[u,v]} · {"op":"screw","board":"A","at":[u,v]} · {"op":"nail","board":"A","at":[u,v]}',
+      '- {"op":"glue","board":"A","edge":"right|left|back|top"} – quét keo',
+      '- {"op":"join","board":"B","to":"A","how":"end|corner|side|stack"} – đưa tấm B ráp vào A (end: nối đầu phải của A; corner: chữ L vuông góc ở đầu phải; side: ghép cạnh sau; stack: chồng lên)',
+      '- {"op":"clamp","board":"A"} – kẹp mối ráp vừa làm · {"op":"sand","board":"A"} – chà nhám',
+      '- {"op":"note","text":"<chữ ngắn ≤ 30 ký tự>","board":"A","at":[u,v]} – nhãn chú thích · {"op":"check","text":"<≤ 22 ký tự>"} – check xanh + tiếng ting',
+      'LUẬT:',
+      `- "boards": 1–3 tấm, id "A","B","C"; kích thước hợp lý (${sizes} ${unit}); "wood" là một trong ${WOODS.join(', ')}.`,
+      '- "steps" theo thứ tự: bước đầu "key":"intro" (không "label", "do": []), rồi 4–7 bước làm, cuối cùng "key":"result" (không "label", "do" có một "check").',
+      '- Bước làm: "label" ngắn ≤ 26 ký tự (hiện trên màn hình), "say" 1–3 câu tiếng Anh, câu đầu bắt đầu đúng «Step one, …», «Step two, …» theo thứ tự; tùy chọn "extra": một câu mẹo nhỏ đọc thêm lúc tay đang làm chậm.',
+      '- "intro" "say": 2 câu: câu 1 nêu vấn đề người thợ hay gặp, câu 2 hứa cách giải. KHÔNG viết «Trick number…» (app tự thêm).',
+      '- "result" "say": 2 câu: câu 1 khoe kết quả, câu 2 giải thích VÌ SAO cách này hiệu quả.',
+      '- Lời đọc phải KHỚP thao tác và số đo (đọc 30 thì đo 30). Mỗi mẹo tổng 90–190 từ lời đọc. Số đo nằm trong tấm gỗ. Phần bỏ đánh X trước khi cưa.',
+      '- "tools": 3–5 dụng cụ tiếng Anh ngắn (Tape, Set square, Pen, Saw, Drill, Glue, Clamp…).',
+      'Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:',
+      '{"tips":[{"n":' + range[0] + ',"tools":["Tape","Set square","Pen","Saw"],"boards":[{"id":"A","length":48,"width":9,"thick":2,"wood":"pine"}],"steps":[{"key":"intro","say":["…","…"],"do":[]},{"label":"Measure 30","say":["Step one, …"],"do":[{"op":"measure","board":"A","from":0,"to":30,"label":"30 ' + unit + '"}]},…,{"key":"result","say":["…","…"],"do":[{"op":"check","text":"…"}]}]}]}',
+      ...tail(marker),
+      ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ các mẹo được hỏi:', fix] : []),
+      '',
+      'CÁC MẸO CẦN VIẾT (theo dàn ý đã chốt):',
+      ...want.map(t => `${t.n}. ${t.title} – ${t.idea}`),
+      marker ? 'MSEND' + marker : ''
+    ]);
+  }
+
+  function parseTips(reply) {
+    const raw = extractJson(reply), out = new Map();
+    for (const t of Array.isArray(raw.tips) ? raw.tips : []) { const n = Math.round(num(t && t.n, NaN)); if (Number.isFinite(n) && n >= 1 && !out.has(n)) out.set(n, t); }
+    return out;
+  }
+
+  const pt = (v, b) => Array.isArray(v) && v.length >= 2 ? [clampN(num(v[0], b.length / 2), 0, b.length), clampN(num(v[1], b.width / 2), 0, b.width)] : null;
+  const sentence = s => { s = flat(s); return s && !/[.!?]$/.test(s) ? s + '.' : s; };
+
+  // Chuẩn hóa một mẹo: trả về { tip, issues } – issues là lỗi cần Muse viết lại.
+  function normalizeTip(raw, outlineTip) {
+    const issues = [], n = outlineTip.n, tag = `Mẹo ${n}`;
+    const boards = (Array.isArray(raw && raw.boards) ? raw.boards : []).slice(0, 3).map((b, i) => ({
+      id: flat(b && b.id).toUpperCase().slice(0, 2) || 'ABC'[i], length: clampN(num(b && b.length, 40), 4, 200), width: clampN(num(b && b.width, 8), 1.5, 60),
+      thick: clampN(num(b && b.thick, 2), 0.4, 8), wood: WOODS.includes(flat(b && b.wood).toLowerCase()) ? flat(b.wood).toLowerCase() : 'pine' }));
+    if (!boards.length) issues.push(`${tag}: thiếu «boards».`);
+    const byId = new Map(boards.map(b => [b.id, b]));
+    const stepsIn = Array.isArray(raw && raw.steps) ? raw.steps : [];
+    const intro = stepsIn.find(s => flat(s && s.key) === 'intro') || stepsIn[0];
+    const result = stepsIn.slice().reverse().find(s => flat(s && s.key) === 'result') || stepsIn[stepsIn.length - 1];
+    const middle = stepsIn.filter(s => s && s !== intro && s !== result);
+    if (middle.length < 3) issues.push(`${tag}: cần 4–7 bước làm giữa «intro» và «result».`);
+    const fixOp = (o, where) => {
+      const op = flat(o && o.op).toLowerCase();
+      if (!OPS.includes(op)) { issues.push(`${where}: thao tác «${op || '?'}» không có trong bộ thao tác.`); return null; }
+      const bid = flat(o.board).toUpperCase() || (boards[0] && boards[0].id);
+      const b = byId.get(bid) || boards[0];
+      if (!b) return null;
+      const r = { op, board: b.id };
+      if (op === 'measure') {
+        r.from = clampN(num(o.from, 0), 0, b.length); r.to = clampN(num(o.to, b.length / 2), 0, b.length);
+        if (Math.abs(r.to - r.from) < 0.5) issues.push(`${where}: đo từ ${r.from} đến ${r.to} không có độ dài.`);
+        if (num(o.to, 0) > b.length + 0.01) issues.push(`${where}: đo ${o.to} dài hơn tấm ${b.id} (${b.length}).`);
+        r.label = flat(o.label).slice(0, 18); r.edge = flat(o.edge) === 'back' ? 'back' : 'front';
+      } else if (op === 'line') {
+        const f = pt(o.from, b), t = pt(o.to, b);
+        if (f && t) { r.from = f; r.to = t; } else { r.at = clampN(num(o.at, b.length / 2), 0.5, b.length - 0.5); r.angle = clampN(num(o.angle, 90), 30, 150); }
+      } else if (op === 'cut') {
+        r.at = num(o.at, b.length / 2); r.angle = clampN(num(o.angle, 90), 30, 150); r.waste = flat(o.waste) === 'left' ? 'left' : 'right';
+        if (r.at <= 0.5 || r.at >= b.length - 0.5) issues.push(`${where}: cưa tại ${r.at} nằm ngoài tấm ${b.id} (dài ${b.length}).`);
+        r.at = clampN(r.at, 0.5, b.length - 0.5);
+      } else if (['x', 'dot', 'drill', 'screw', 'nail'].includes(op)) {
+        r.at = pt(o.at, b) || (op === 'x' ? [b.length * 0.85, b.width / 2] : [b.length / 2, b.width / 2]);
+      } else if (op === 'glue') {
+        r.edge = ['right', 'left', 'back', 'top'].includes(flat(o.edge)) ? flat(o.edge) : 'right';
+      } else if (op === 'join') {
+        const to = byId.get(flat(o.to).toUpperCase());
+        if (!to || to === b) { issues.push(`${where}: «join» cần «to» là một tấm khác.`); return null; }
+        r.to = to.id; r.how = ['end', 'corner', 'side', 'stack'].includes(flat(o.how)) ? flat(o.how) : 'end';
+      } else if (op === 'note' || op === 'check') {
+        r.text = flat(o.text).slice(0, op === 'note' ? 30 : 22);
+        if (op === 'note' && !r.text) return null;
+        const at = pt(o.at, b); if (at) r.at = at;
+      }
+      return r;
+    };
+    const steps = [];
+    const introSay = (Array.isArray(intro && intro.say) ? intro.say : [intro && intro.say]).map(sentence).filter(Boolean).filter(s => !/^trick number/i.test(s));
+    if (!introSay.length) issues.push(`${tag}: «intro» thiếu lời đọc.`);
+    steps.push({ key: 'intro', label: null, say: [`Trick number ${NUM[n] || n}.`, ...introSay.slice(0, 2)], do: [] });
+    middle.slice(0, 7).forEach((s, i) => {
+      const k = i + 1, where = `${tag}, bước ${k}`;
+      let say = (Array.isArray(s.say) ? s.say : [s.say]).map(sentence).filter(Boolean).slice(0, 3);
+      if (!say.length) issues.push(`${where}: thiếu lời đọc.`);
+      else if (!new RegExp(`^step ${NUM[k]}\\b`, 'i').test(say[0])) {
+        const rest = say[0].replace(/^step\s+\w+\s*[,:.]?\s*/i, '');
+        say[0] = `Step ${NUM[k]}, ${rest.charAt(0).toLowerCase()}${rest.slice(1)}`;
+      }
+      const ops = (Array.isArray(s.do) ? s.do : []).slice(0, 3).map(o => fixOp(o, where)).filter(Boolean);
+      if (!ops.length) issues.push(`${where}: «do» cần ít nhất một thao tác trong bộ thao tác.`);
+      steps.push({ key: 's' + k, label: flat(s.label).slice(0, 28) || CAP(flat(say[0]).replace(/^step \w+,\s*/i, '').split(/[,.]/)[0]).slice(0, 26), say, ...(flat(s.extra) ? { extra: sentence(s.extra).slice(0, 200) } : {}), do: ops });
+    });
+    const resSay = (Array.isArray(result && result.say) ? result.say : [result && result.say]).map(sentence).filter(Boolean).slice(0, 3);
+    if (!resSay.length) issues.push(`${tag}: «result» thiếu lời đọc.`);
+    let resDo = (Array.isArray(result && result.do) ? result.do : []).slice(0, 2).map(o => fixOp(o, `${tag}, kết quả`)).filter(Boolean).filter(o => ['check', 'note'].includes(o.op));
+    if (!resDo.some(o => o.op === 'check')) resDo = [...resDo, { op: 'check', text: '', board: boards[0] ? boards[0].id : 'A' }];
+    steps.push({ key: 'result', label: null, say: resSay, do: resDo });
+    const total = steps.reduce((s, st) => s + st.say.reduce((a, l) => a + words(l), 0), 0);
+    if (total < 60) issues.push(`${tag}: lời đọc quá ngắn (${total} từ), cần 90–190 từ.`);
+    // phần bỏ phải được đánh X trước khi cưa
+    const ops = steps.flatMap(s => s.do);
+    if (ops.some(o => o.op === 'cut') && !ops.some(o => o.op === 'x')) issues.push(`${tag}: có cưa nhưng chưa đánh X phần bỏ trước khi cưa.`);
+    const tools = (Array.isArray(raw && raw.tools) ? raw.tools : []).map(flat).filter(Boolean).slice(0, 5).map(t => t.slice(0, 16));
+    return { tip: { title: outlineTip.title, short: outlineTip.short || outlineTip.title.toUpperCase(), tools: tools.length ? tools : ['Tape', 'Pen', 'Saw'], boards, steps }, issues };
+  }
+
+  function assemble(outline, tips) {
+    const n = outline.tips.length, noun = GENRES[outline.genre || 'woodworking'].noun;
+    const words3 = outline.hookText.words.length >= 2 ? outline.hookText.words : ['A PEN', 'A SAW', 'SMART IDEAS'];
+    return {
+      title: outline.title, units: outline.units,
+      hook: outline.hook.map((t, i) => ['h' + (i + 1), sentence(t)]),
+      hookText: { big: `${n} ${noun}\nTRICKS`, words: words3, teaser: '#' + n, teaserText: outline.hookText.teaserText || outline.tips[n - 1].title.toUpperCase().slice(0, 24) },
+      outro: outline.outro.map((t, i) => ['z' + (i + 1), sentence(t)]),
+      outroTitle: `${n} ${noun} TRICKS`,
+      tips: outline.tips.map(t => tips.get(t.n))
+    };
+  }
+
+  // Mọi câu cần đọc (để làm giọng Chatterbox trước khi dựng).
+  function spoken(script) {
+    const out = [...script.hook.map(x => x[1])];
+    for (const t of script.tips) for (const s of t.steps) { out.push(...s.say); if (s.extra) out.push(s.extra); }
+    out.push(...script.outro.map(x => x[1]));
+    return [...new Set(out.filter(Boolean))];
+  }
+
+  const slug = s => flat(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'meo';
+
+  function uploadTexts(outline) {
+    const u = outline.upload, chapters = outline.tips.map(t => `${t.n}. ${t.title}`).join('\n');
+    const long = [u.title, '', u.description, '', 'Tricks in this video:', chapters, '', u.hashtags.join(' '), '', 'Tags: ' + u.tags.join(', '), '', CREDIT].join('\n');
+    const shorts = outline.tips.map(t => [`SHORT ${String(t.n).padStart(2, '0')}`, `${t.title} #shorts`, `${t.idea}`, `Full video: ${u.title}`, [...(u.shortsHashtags.length ? u.shortsHashtags : ['#shorts', '#woodworking']), ...u.hashtags.slice(0, 3)].join(' '), CREDIT].join('\n')).join('\n\n');
+    return { long, shorts };
+  }
+
+  function thumbPrompts(outline) {
+    const long = outline.thumbs.long.length ? outline.thumbs.long : [`YouTube thumbnail, 3D render, a hand holding a pencil over a pine board on a green cutting mat, big bold text "${outline.tips.length} TRICKS"`];
+    const shorts = outline.tips.map((t, i) => outline.thumbs.shorts[i] || `Vertical 9:16 thumbnail, 3D render of a woodworking trick: ${t.title}, a hand holding a pencil, green cutting mat, big bold text "${t.short.replace(/\n/g, ' ')}"`);
+    const fmt = list => list.map((p, i) => `PROMPT ${String(i + 1).padStart(2, '0')}\n${p}`).join('\n\n') + '\n';
+    return { '16x9': fmt(long), '9x16': fmt(shorts) };
+  }
+
+  return { BATCH, MIN_TIPS, MAX_TIPS, DEF_TIPS, OPS, WOODS, GENRES, CREDIT, options, extractJson, buildOutlineInstruction, parseOutline, buildTipsInstruction, parseTips, normalizeTip, assemble, spoken, slug, uploadTexts, thumbPrompts, words };
+}));

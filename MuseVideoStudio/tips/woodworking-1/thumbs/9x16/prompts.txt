@@ -1,0 +1,39 @@
+PROMPT 01
+Vertical 9:16 thumbnail based on reference image 01. Inlaid wooden trim runs neatly around a rectangular boxed pipe on a white wall. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "TRIM AROUND A BOX" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.
+
+PROMPT 02
+Vertical 9:16 thumbnail based on reference image 02. Two inlaid wooden trim strips meet in a perfect mitre at a wide-angle corner. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "NO PROTRACTOR" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.
+
+PROMPT 03
+Vertical 9:16 thumbnail based on reference image 03. A hand rolls a washer with a pen through its hole along a wavy wall, tracing the line onto a board. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "PERFECT FIT, WAVY WALL" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.
+
+PROMPT 04
+Vertical 9:16 thumbnail based on reference image 04. A round wooden table top with two crossing pencil lines and a red dot exactly at the centre. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "FIND THE CENTER" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.
+
+PROMPT 05
+Vertical 9:16 thumbnail based on reference image 05. Dark wooden slats fixed on a pale wall with perfectly equal gaps. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "PERFECT SPACING" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.
+
+PROMPT 06
+Vertical 9:16 thumbnail based on reference image 06. A wooden frame corner with a yellow tape measure stretched diagonally between two marks. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "IS IT SQUARE?" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.
+
+PROMPT 07
+Vertical 9:16 thumbnail based on reference image 07. A board with two nails, a red string and a pen tracing a large oval. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "PERFECT OVAL" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.
+
+PROMPT 08
+Vertical 9:16 thumbnail based on reference image 08. Two boards of different woods cross each other completely flush. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "FLUSH CROSS JOINT" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.
+
+PROMPT 09
+Vertical 9:16 thumbnail based on reference image 09. A dark bow-tie key locks a long crack in a golden wooden slab. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "SAVE THE CRACKED SLAB" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.
+
+PROMPT 10
+Vertical 9:16 thumbnail based on reference image 10. A slotted solid wood strip wraps smoothly around a rounded table corner. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "BEND SOLID WOOD" in the upper third, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone.

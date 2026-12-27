@@ -1,0 +1,11 @@
+PROMPT 01
+Horizontal 16:9 thumbnail based on reference image 01. A hand holds a chisel and a wooden mallet strikes it, cutting a bow-tie recess across a crack in a golden slab. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "10 WOODWORKING TRICKS" across the top right, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone. Add a small round badge reading "PRO TIPS".
+
+PROMPT 02
+Horizontal 16:9 thumbnail based on reference image 02. A solid wooden strip with many saw slots bends smoothly around the rounded corner of a pale table top. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "BEND SOLID WOOD" on the left over the table top, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone. Add a yellow curved arrow following the bend.
+
+PROMPT 03
+Horizontal 16:9 thumbnail based on reference image 03. Two inlaid wooden trim strips cross at a corner, two red dots mark where their edges meet, and a hand holds a pen. Keep the composition, objects and colours of the reference image: the same boards, tools and hand, photorealistic warm workshop light, crisp wood grain. Make it punchy for a YouTube thumbnail: higher contrast, saturated warm tones, sharp subject, soft background. No logos, no watermarks, no extra hands or fingers, no other text than the words given.
+Large bold headline reading exactly "NO PROTRACTOR" across the top left, thick white letters with a dark outline, one key word in bright yellow, easy to read on a phone. Add yellow rings around the two red dots.

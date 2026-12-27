@@ -1,0 +1,69 @@
+SHORT 01
+Title: How to Run Trim Around a Boxed Pipe (4 Cuts)
+Description: Go around a boxed-in pipe with four 45 degree cuts and no offcuts. Swap pieces two and four.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #trimcarpentry #diy #Shorts
+Tags: trim around pipe box, 45 degree cuts, trim carpentry, woodworking tips, diy
+
+SHORT 02
+Title: Mitre Any Corner Without a Protractor
+Description: Overlap two strips, mark where the edges cross, join the dots and cut. Works on any angle.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #carpentry #diy #Shorts
+Tags: miter without protractor, odd angle miter, trim carpentry, woodworking tricks
+
+SHORT 03
+Title: Fit a Shelf to a Wavy Wall With a Washer
+Description: Roll a washer along the wall with your pen in the hole, then cut the line. That is scribing.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #diy #scribing #Shorts
+Tags: scribe to wall, washer scribe, fit shelf to wall, woodworking tips
+
+SHORT 04
+Title: Find the Exact Center of Any Circle
+Description: A square corner on the rim, two marks, one line. Do it twice and the lines cross at the center.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #mathtrick #diy #Shorts
+Tags: find center of circle, set square trick, woodworking tricks, round table top
+
+SHORT 05
+Title: Space Wall Slats Perfectly Without Math
+Description: Angle the tape until the number divides easily, mark, and every gap comes out the same.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #slatwall #diy #Shorts
+Tags: slat wall spacing, even spacing trick, wood slat wall, diy
+
+SHORT 06
+Title: Is Your Corner Square? Use 3-4-5
+Description: Mark 30 and 40 cm. If the diagonal reads 50, the corner is a true right angle.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #carpentry #diy #Shorts
+Tags: 3 4 5 method, square a corner, frame glue up, carpentry tips
+
+SHORT 07
+Title: Draw a Perfect Oval With Two Nails and String
+Description: No template needed: two nails, a piece of string and a pen draw a true ellipse.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #diy #ellipse #Shorts
+Tags: draw oval with string, ellipse trick, oval table top, woodworking
+
+SHORT 08
+Title: Cross Two Boards Perfectly Flush
+Description: Cut a notch half the thickness in each board and they lock together flat.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #joinery #diy #Shorts
+Tags: half lap joint, cross lap joint, flush joint, woodworking joinery
+
+SHORT 09
+Title: Save a Cracked Slab With a Bow Tie Key
+Description: A small hardwood butterfly key holds the crack so it cannot spread.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #woodslab #diy #Shorts
+Tags: butterfly key, bowtie inlay, fix cracked wood slab, woodworking
+
+SHORT 10
+Title: Bend Solid Wood Around a Curve With a Saw
+Description: Cut evenly spaced slots, leave a thin skin, and solid wood bends around the corner.
+3D hand model: "Male Hand" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/deed.en). Changes: rigged, re-posed and colour graded.
+#woodworking #kerfbending #diy #Shorts
+Tags: kerf bending, bend solid wood, kerf cuts, woodworking tricks
