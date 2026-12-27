@@ -39,3 +39,33 @@ test('nối dây: tab «Mẹo mộc 3D» một nút, Mộc dùng bộ vẽ hôm 
   assert.match(src('tools/build-installer.cjs'), /from:'tips',to:'tips'/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', '..', '.github', 'workflows', 'muse-unreal-thu.yml'), 'utf8'), /render\.dll/);
 });
+
+test('Video mẹo: số tiến trình vẽ theo RAM trống; hết RAM thì vẽ tiếp với một nửa số tiến trình', async () => {
+  const GB = 1024 ** 3;
+  assert.equal(T.defaultWorkers({ cpus: 32, free: 6 * GB }), 4);
+  assert.equal(T.defaultWorkers({ cpus: 32, free: 1 * GB }), 1);
+  assert.equal(T.defaultWorkers({ cpus: 4, free: 64 * GB }), 3);
+  assert.equal(T.defaultWorkers({ cpus: 64, free: 64 * GB }), 12);
+  assert.equal(T.isOutOfMemory(Error('numpy._core._exceptions._ArrayMemoryError: Unable to allocate 5.33 MiB for an array')), true);
+  assert.equal(T.isOutOfMemory(Error('mã 1')), false);
+  const os = require('node:os'), { EventEmitter } = require('node:events');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'vmeo-')), calls = [];
+  const spawnImpl = (cmd, args) => {
+    const p = new EventEmitter(); p.stdout = new EventEmitter(); p.stderr = new EventEmitter(); p.pid = 1; p.kill = () => {};
+    const script = path.basename(args[2]); calls.push([script, ...args.slice(3)]);
+    setImmediate(() => {
+      let code = 0;
+      if (script === 'info.py') p.stdout.emit('data', Buffer.from(JSON.stringify({ fps: 30, chunk: 240, segs: [['hook', 10]] }) + '\n'));
+      if (script === 'farm.py' && calls.filter(c => c[0] === 'farm.py').length === 1) { p.stderr.emit('data', Buffer.from('numpy._core._exceptions._ArrayMemoryError: Unable to allocate 5.33 MiB for an array with shape (155232, 3, 3)\n')); code = 1; }
+      if (script === 'audio.py') fs.writeFileSync(args[3], '');
+      if (script === 'assemble.py') fs.writeFileSync(args[5], '');
+      p.emit('close', code);
+    });
+    return p;
+  };
+  const svc = T.createTipsService({ getSettings: () => ({ output: out, tipsPython: process.execPath }), spawnImpl });
+  const r = await svc.make({ pack: 'woodworking-1', long: true, shorts: [], workers: 8 });
+  assert.deepEqual(calls.filter(c => c[0] === 'farm.py').map(c => c[2]), ['8', '4']);
+  assert.ok(r.long && fs.existsSync(r.long));
+  fs.rmSync(out, { recursive: true, force: true });
+});
