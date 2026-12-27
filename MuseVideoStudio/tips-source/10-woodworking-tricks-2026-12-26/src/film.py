@@ -1,0 +1,139 @@
+"""Shared scene dressing: materials, pieces, title graphics for every tip."""
+import math
+import os
+
+from PIL import Image
+
+import numpy as np
+
+from scene import (Camera, Light, Mesh, merge, material, mat, prism, box, ribbon, rot_x, rot_y, rot_z, srgb,
+                   WOOD, PLASTER, PAINT, METAL, MATTE, texture)
+import props
+from common import seg, pulse, clamp01
+
+_ready = False
+
+BRASS = (0.93, 0.70, 0.34)
+
+
+_grain = None
+
+
+def grain_map():
+    """Grain detail from a photograph of real wood (ambientCG Wood026, CC0, via MatSynth)."""
+    global _grain
+    if _grain is None:
+        _grain = texture(Image.open(os.path.join(os.environ.get("SCAN_ASSETS", "/home/user/hand/scan"),
+                                                 "wood_grain.png")))
+    return _grain
+
+
+def wood(name, light, dark, seed=0.0, spacing=0.55, inlay=None, top=1.2, **kw):
+    opts = dict(spacing=spacing, warp=1.1, fiber=0.62, pore=0.16, rough=0.36, seed=seed, detail=grain_map(),
+                detail_k=1.6)
+    opts.update(kw)
+    if inlay:
+        offs, hw, depth, col = inlay
+        opts["inlay"] = (offs, hw, depth, top, col)
+    return material(name, WOOD, srgb(*light), srgb(*dark), **opts)
+
+
+def setup():
+    global _ready
+    if _ready:
+        return
+    _ready = True
+    props.setup_materials()
+    props.setup_tool_materials()
+    material("wall", PLASTER, srgb(227, 225, 219), fiber=0.05, pore=0.045, rough=0.95, f0=0.0)
+    material("wall_warm", PLASTER, srgb(222, 214, 201), fiber=0.05, pore=0.045, rough=0.95, f0=0.0)
+    material("wall_cool", PLASTER, srgb(206, 214, 220), fiber=0.05, pore=0.045, rough=0.95, f0=0.0)
+    material("floor_grey", PLASTER, srgb(174, 167, 156), fiber=0.07, pore=0.11, rough=0.9, f0=0.0)
+    material("wall_paint", PLASTER, srgb(238, 233, 222), fiber=0.025, pore=0.05, rough=0.95, f0=0.0)
+    material("boxing", PLASTER, srgb(196, 188, 172), fiber=0.03, pore=0.05, rough=0.9, f0=0.0)     # painted pipe boxing
+    material("bench", WOOD, srgb(150, 122, 96), srgb(118, 92, 70), spacing=0.9, warp=1.6, fiber=0.45, pore=0.10,
+             rough=0.7, f0=0.02, seed=4.0)
+    material("mat_green", PLASTER, srgb(44, 92, 74), fiber=0.04, pore=0.06, rough=0.95, f0=0.0)
+    material("box_paint", PAINT, srgb(150, 163, 156), rough=0.62, f0=0.035)
+    material("line_faint", MATTE, srgb(150, 146, 138), rough=0.8, f0=0.0)
+    wood("cherry", (188, 112, 70), (128, 68, 40), seed=1.0, inlay=([-2.2, 2.2], 0.28, 0.35, BRASS))
+    wood("oak", (212, 166, 108), (152, 100, 56), seed=2.0)
+    wood("oak_brass", (212, 166, 108), (152, 100, 56), seed=2.0, inlay=([-2.2, 2.2], 0.28, 0.35, (0.10, 0.09, 0.09)))
+    wood("walnut", (122, 78, 50), (62, 38, 24), seed=3.0, pore=0.16, detail_k=1.8)
+    wood("maple", (226, 192, 142), (184, 140, 92), seed=5.0, spacing=0.7, fiber=0.45, pore=0.10, detail_k=1.2)
+    wood("pine", (232, 196, 138), (168, 100, 46), seed=6.0, spacing=0.8, fiber=0.6, pore=0.08)
+    wood("teak", (170, 110, 60), (100, 60, 30), seed=7.0, detail_k=1.7)
+
+
+def ground(matname="wall", z=0.0):
+    return box(-260, -200, 260, 330, z - 2.0, z, mat=mat(matname), bevel=0, obj=1, bottom=False, flags=1 | 32)
+
+
+class Piece:
+    """A flat workpiece cut from stock: its wood pattern travels with it."""
+
+    def __init__(self, poly, z0, z1, matname, obj, bevel=0.09, centre=None):
+        self.poly = np.array(poly, float)
+        self.z0, self.z1 = z0, z1
+        self.mesh = prism(self.poly, z0, z1, mat=mat(matname), bevel=bevel, obj=obj)
+        if centre is None:
+            centre = (self.poly[:, 0].min() + self.poly[:, 0].max()) / 2, (self.poly[:, 1].min() + self.poly[:, 1].max()) / 2
+        self.c = np.array([centre[0], centre[1], (z0 + z1) / 2.0])
+        self.obj = obj
+        self.extra = []  # meshes glued to the piece, in stock coordinates
+
+    def matrix(self, st):
+        """Pose st = (x, y, z, rz, rx): the piece centre goes to (x, y), lifted by z."""
+        x, y, z, rz, rx = st
+        R = rot_z(rz) @ rot_x(rx)
+        t = np.array([x, y, z + self.c[2]]) - R @ self.c
+        return R, t
+
+    def at(self, st, extra=True):
+        R, t = self.matrix(st)
+        m = self.mesh.xform(R, t)
+        if extra and self.extra:
+            m = merge([m] + [e.xform(R, t) for e in self.extra])
+        return m
+
+    def outline(self, st, z=None):
+        R, t = self.matrix(st)
+        z = self.z1 if z is None else z
+        pts = np.concatenate([self.poly, np.full((len(self.poly), 1), z)], axis=1)
+        return pts @ R.T + t
+
+
+def chrome(S, t, n, title, tools):
+    """Title card, tool list and step chips, common to every tip."""
+    out = []                                   # no progress bar (the viewer asked for it gone)
+    intro = S["intro"]
+    big = 1.0 - seg(t, 2.3, 2.9)
+    if big > 0:
+        out.append(("card", n, title, min(seg(t, 0.15, 0.55), big), "big"))
+    small = seg(t, 2.7, 3.3)
+    if small > 0:
+        out.append(("card", n, title, small * (1 - seg(t, S.total - 0.6, S.total - 0.3)), "small"))
+    a = pulse(t, max(3.0, intro.t0 + 2.6), intro.t1 - 0.05, 0.35)
+    if a > 0:
+        out.append(("tools", tools, a))
+    for b in S.beats.values():
+        if b.label:
+            a = pulse(t, b.t0 + 0.05, b.t1 - 0.05, 0.3)
+            if a > 0:
+                out.append(("chip", b.step, b.label, a))
+    return out
+
+
+class Scene:
+    """One tip: its clock, its frames, its sounds."""
+
+    def __init__(self, S, frame, sfx, light=None):
+        self.S = S
+        self.frame = frame
+        self.sfx = sfx
+        self.light = light or Light()
+        self.total = S.total
+
+
+def path_length(pts):
+    return float(np.sum(np.linalg.norm(np.diff(np.array(pts, float), axis=0), axis=1)))
