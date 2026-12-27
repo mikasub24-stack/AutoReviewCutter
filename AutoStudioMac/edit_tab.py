@@ -21,6 +21,7 @@ import edit_color_ui
 import edit_beats
 import edit_templates_ui
 import edit_stab
+import edit_names
 import edit_blend
 import edit_fx
 import edit_vfx
@@ -4681,9 +4682,12 @@ class Page(tk.Frame):
     def save_frame_dialog(self):
         """📷 Luu khung hinh dang xem thanh anh (kieu CapCut «Xuat khung hinh»): cung do phan giai voi du an, co chu va lop chong nhu ban xuat."""
         if not self.p["clips"]:self.message.set("Chưa có hình để lưu. Thêm một clip trước.");return
-        s=max(0.,self.t);name="khung_%02d-%02d.%02d.png"%(int(s//60),int(s%60),int(s*100%100))
-        path=filedialog.asksaveasfilename(parent=self,title="Lưu khung hình",defaultextension=".png",initialfile=name,filetypes=[("Ảnh PNG","*.png"),("Ảnh JPG","*.jpg")])
+        saved=edit_export_ui.load_settings()                                          # nho thu muc lan truoc: anh cua cung bai nam canh nhau
+        where=saved.get("frame_folder") or str(Path(os.path.expanduser("~"))/"Pictures")
+        name=edit_names.next_numbered(where,self.piece_name())+".png"
+        path=filedialog.asksaveasfilename(parent=self,title="Lưu khung hình",defaultextension=".png",initialdir=where if os.path.isdir(where) else None,initialfile=name,filetypes=[("Ảnh PNG","*.png"),("Ảnh JPG","*.jpg")])
         if not path:return
+        saved["frame_folder"]=str(Path(path).parent);edit_export_ui.save_settings(saved)
         import copy
         p=copy.deepcopy(self.p);t=self.t
         try:ff=self.ff()
@@ -4696,6 +4700,11 @@ class Page(tk.Frame):
             except Exception as e:
                 self.q.put(("call",lambda e=e:self.message.set("Chưa lưu được khung hình: "+str(e)[:160])))
         threading.Thread(target=work,daemon=True).start()
+    def piece_name(self):
+        """Tên bài đang làm (tên dự án, chưa đặt tên thì tên video): dùng đặt tên ảnh khung hình, video xuất, phụ đề."""
+        try:project=self.projects.name_of(self.projects.cur)
+        except Exception:project=""
+        return edit_names.piece_name(project,self.p)
     def detach_audio(self):
         """♪ Tach am thanh (kieu CapCut «Tách âm thanh»): tieng goc cua clip thanh mot line am thanh rieng (keo / cat / chinh rieng), clip tat tieng."""
         if self._export_lock():return
@@ -5131,7 +5140,7 @@ class Page(tk.Frame):
         if not text_layers:self.message.set("Chưa có phụ đề để xuất.");return None
         if path is None:
             path=filedialog.asksaveasfilename(parent=self,title="Xuất phụ đề",defaultextension=".srt",
-                                              filetypes=[("Phụ đề SRT","*.srt"),("Văn bản TXT","*.txt")],initialfile="phu-de.srt")
+                                              filetypes=[("Phụ đề SRT","*.srt"),("Văn bản TXT","*.txt")],initialfile=self.piece_name()+".srt")
             if not path:return None
         path=Path(path)
         body=core.txt_text(text_layers) if path.suffix.lower()==".txt" else core.srt_text(text_layers)
@@ -7064,7 +7073,7 @@ class Page(tk.Frame):
         try: self.ff()
         except Exception as e:return self.err(e)
         import edit_export_ui
-        edit_export_ui.ExportDialog(self,copy.deepcopy(self.p),self.frame,self.t,self.run_export,default_name=time.strftime("Edit_%Y%m%d_%H%M"))
+        edit_export_ui.ExportDialog(self,copy.deepcopy(self.p),self.frame,self.t,self.run_export,default_name=self.piece_name())
     def run_export(self,dest,opts):
         if self.rendering:return
         try: ff=self.ff()

@@ -1,5 +1,6 @@
 Auto Studio 2.6.44
 
+- Tên ảnh khung hình, video xuất và phụ đề đặt theo tên bài (bai_01, bai_02…) thay vì theo giờ; ảnh khung nhớ thư mục lần trước.
 - Edit: «Mẫu» — 12 mẫu dựng sẵn (mẹo hay, review, du lịch, tin nhanh, điện ảnh…): bấm là áp màu, chuyển cảnh, hiệu ứng, chữ mở đầu / kết thúc; lưu được mẫu của riêng bạn.
 - Edit: phụ đề song ngữ — «Dịch song ngữ…» thêm hàng bản dịch ngay dưới hàng gốc; xóa riêng từng hàng, đọc giọng từng hàng, xuất .srt hai dòng.
 - Edit: HSL 8 màu và đường cong màu, khung xem và bản xuất giống nhau.

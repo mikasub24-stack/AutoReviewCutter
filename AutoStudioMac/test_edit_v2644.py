@@ -21,6 +21,7 @@ import edit_adjust as A
 import edit_beats as B
 import edit_catalog
 import edit_color as K
+import edit_names
 import edit_render as R
 import edit_stab as S
 import edit_templates as TP
@@ -171,6 +172,23 @@ class Stabilise(unittest.TestCase):
             path, start = proxies.get(FF, str(video), 1.5, 2.5, size, None)
             self.assertTrue(os.path.getsize(path) > 500)
             self.assertEqual(start, 0.0)
+
+
+class Names(unittest.TestCase):
+    def test_files_are_named_after_the_piece_and_numbered(self):
+        p = project(clip("/x/Mẹo: chai nhựa.mp4"))
+        self.assertEqual(edit_names.piece_name("Dự án 2", p), "Mẹo chai nhựa")
+        self.assertEqual(edit_names.piece_name("Bài cà phê?", p), "Bài cà phê")
+        self.assertEqual(edit_names.piece_name("Dự án", project()), "Dự án")
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(edit_names.next_numbered(folder, "Bài"), "Bài_01")
+            Path(folder, "Bài_01.png").touch()
+            Path(folder, "Bài_07.jpg").touch()
+            Path(folder, "Bài khác_20.png").touch()
+            self.assertEqual(edit_names.next_numbered(folder, "Bài"), "Bài_08")
+            self.assertEqual(edit_names.free_name(folder, "Bài", "mp4"), "Bài")
+            Path(folder, "Bài.mp4").touch()
+            self.assertEqual(edit_names.free_name(folder, "Bài", "mp4"), "Bài_2")
 
 
 class _Info:

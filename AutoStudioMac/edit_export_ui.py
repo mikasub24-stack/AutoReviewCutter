@@ -5,6 +5,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageTk
 
+import edit_names
 import edit_render as core
 import theme as T
 
@@ -53,7 +54,8 @@ class ExportDialog(tk.Toplevel):
         o.update({k: v for k, v in saved.items() if k in o})
         folder = saved.get("folder") or str(Path(os.path.expanduser("~")) / "Videos")
         self.v = {
-            "name": tk.StringVar(value=default_name or time.strftime("Edit_%Y%m%d_%H%M")),
+            "name": tk.StringVar(value=edit_names.free_name(folder, default_name, o["fmt"] if o["fmt"] in core.FORMATS else "mp4")
+                                 if default_name else time.strftime("Edit_%Y%m%d_%H%M")),
             "folder": tk.StringVar(value=folder),
             "res": tk.StringVar(value=o["res"] if o["res"] in core.RES_SHORT else "1080P"),
             "quality": tk.StringVar(value=o["quality"] if o["quality"] in core.QUALITY else core.QUALITY[1]),
@@ -237,6 +239,8 @@ class ExportDialog(tk.Toplevel):
             return
         st = dict(o)
         st["folder"] = str(folder)
+        if load_settings().get("frame_folder"):
+            st["frame_folder"] = load_settings()["frame_folder"]
         st.pop("cover_t", None)
         save_settings(st)
         self.destroy()
