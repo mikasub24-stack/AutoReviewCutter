@@ -50,7 +50,6 @@ VẼ 2D (2.6.27)
 
 MỚI Ở 2.6.44
 - Mẫu: tab «Mẫu» ở khung trái. Bấm một mẫu để áp cho video đang dựng (Ctrl+Z để bỏ). «Lưu bản dựng này thành mẫu» giữ lại phong cách của bạn; chuột phải vào mẫu đó để xóa. Mẫu không đổi video và tiếng của bạn.
-- Phụ đề song ngữ: chọn tab «Chú thích» hoặc «Văn bản» → «Dịch song ngữ» (cần cài dịch ở trang «Dịch phụ đề»). Hàng gốc và hàng dịch xóa / đọc giọng riêng được.
 - Màu: chọn clip → «Điều chỉnh» → «HSL (8 màu)» hoặc «Đường cong màu».
 - Dò nhịp: tab «Âm thanh» → «Dò nhịp nhạc», hoặc chuột phải nút đánh mốc trên dòng thời gian.
 - GIF: bật «Xuất thêm ảnh GIF» trong hộp Xuất (tối đa 60 giây đầu).

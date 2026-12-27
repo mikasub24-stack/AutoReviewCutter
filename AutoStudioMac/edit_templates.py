@@ -146,8 +146,6 @@ def apply(p, tpl):
             l["y"] = l.pop("tpl_y")
         if tpl.get("sub"):
             l.update({k: v for k, v in tpl["sub"].items() if k in SUB_STYLE})
-            if l.get("tl"):
-                l["size"] = round(l.get("size", 0.048) * 0.85, 4)
         if bars:                               # phu de khong de len vien den duoi
             y = l.get("y", 0.9)
             moved = y - LIFT
@@ -170,7 +168,7 @@ def from_project(p, name):
         if l.get("kind") != "text":
             continue
         if R.is_sub_line(l):
-            if sub is None and not l.get("tl"):
+            if sub is None:
                 sub = {k: l[k] for k in SUB_STYLE if k in l}
             continue
         start, end = float(l.get("start", 0)), float(l.get("end", 0))

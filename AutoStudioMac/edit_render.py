@@ -1,5 +1,5 @@
 """Render the AutoStudio Edit timeline without opening or changing CapCut."""
-import copy, math, os, re, shutil, subprocess, tempfile, time, unicodedata, uuid
+import copy, math, os, re, shutil, subprocess, tempfile, time, unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -226,27 +226,16 @@ def video_args(encoder,codec,quality,custom,hevc_tag=True):
         a=["-c:v","hevc_amf" if hevc else "h264_amf","-quality","speed"]+(br if br else ["-rc","cqp","-qp_i",str(crf),"-qp_p",str(crf+2)])
     if hevc and hevc_tag:a+=["-tag:v","hvc1"]
     return a
-def _sub_entries(layers):
-    """Cac muc phu de theo thu tu thoi gian; cap song ngu (cung `pair`, cung moc gio) gop thanh mot muc hai dong: goc truoc, dich sau."""
-    rows=sorted((o for o in layers if o.get("kind")=="text" and str(o.get("text","")).strip()),key=lambda o:(o.get("start",0),bool(o.get("tl"))))
-    out=[];seen={}
-    for o in rows:
-        key=(o.get("pair"),round(float(o.get("start",0)),2),round(float(o.get("end",0)),2)) if o.get("pair") else None
-        if key and key in seen:
-            seen[key]["lines"].append(str(o["text"]).strip());continue
-        item=dict(start=o.get("start",0),end=o.get("end",0),lines=[str(o["text"]).strip()])
-        if key:seen[key]=item
-        out.append(item)
-    return out
-
 def srt_text(layers):
+    rows=sorted((o for o in layers if o.get("kind")=="text" and str(o.get("text","")).strip()),key=lambda o:o.get("start",0))
     def ts(t):
         ms=max(0,round(float(t)*1000));return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
-    return "".join(f"{i}\n{ts(o['start'])} --> {ts(o['end'])}\n"+"\n".join(o["lines"])+"\n\n" for i,o in enumerate(_sub_entries(layers),1))
+    return "".join(f"{i}\n{ts(o['start'])} --> {ts(o['end'])}\n{str(o['text']).strip()}\n\n" for i,o in enumerate(rows,1))
 
 def txt_text(layers):
-    """Phu de dang TXT: moi dong phu de mot dong (theo thu tu thoi gian), khong moc gio; song ngu thi ban dich nam ngay dong duoi."""
-    return "".join(" ".join(line.split())+"\n" for o in _sub_entries(layers) for line in o["lines"])
+    """Phu de dang TXT: moi dong phu de mot dong (theo thu tu thoi gian), khong moc gio."""
+    rows=sorted((o for o in layers if o.get("kind")=="text" and str(o.get("text","")).strip()),key=lambda o:o.get("start",0))
+    return "".join(" ".join(str(o["text"]).split())+"\n" for o in rows)
 
 def layer_turn(o):
     """Goc xoay (do, theo chieu kim) cua lop anh / video chong."""
@@ -1449,16 +1438,11 @@ def is_sub_line(l):
     return l.get("kind") == "text" and bool(l.get("sub") or l.get("cue") is not None)
 
 
-def same_row(a, b):
-    """Phu de song ngu co hai hang (goc / ban dich): «Lien ket» chi noi cac dong trong cung mot hang."""
-    return bool(a.get("tl")) == bool(b.get("tl"))
-
-
 def linked_subs(layers, src):
     """Cac dong phu de di cung `src` khi «Liên kết» bat (gom ca `src`); chu them tay thi chi minh no."""
     if not is_sub_line(src):
         return [src]
-    return [l for l in layers if l is src or (is_sub_line(l) and same_row(l, src))]
+    return [l for l in layers if l is src or is_sub_line(l)]
 
 
 def share_sub_style(layers, src, keys, allowed=SHARED_STYLE):
@@ -1469,7 +1453,7 @@ def share_sub_style(layers, src, keys, allowed=SHARED_STYLE):
         return 0
     n = 0
     for l in layers:
-        if l is src or not is_sub_line(l) or not same_row(l, src):
+        if l is src or not is_sub_line(l):
             continue
         before = dict(l)
         for k in keys:
@@ -1479,61 +1463,6 @@ def share_sub_style(layers, src, keys, allowed=SHARED_STYLE):
                 l.pop(k, None)
         n += l != before
     return n
-
-
-# ---- phu de song ngu -----------------------------------------------------------------------------------------------------
-def has_translations(layers):
-    return any(is_sub_line(l) and l.get("tl") for l in layers)
-
-
-def _box_height(layer, w, h):
-    size = max(1, round(clamp(layer.get("size", .048), .01, .32) * h))
-    return caption_box(layer, wrapped_text(layer, w, h), size, w)[1] / float(h)
-
-
-def set_translation(layers, original, text, w, h):
-    """Dat ban dich cua dong `original` o hang rieng ngay duoi no (chat mep duoi thi day ca cap len). Da co thi chi doi chu.
-    Tra ve lop ban dich (da them vao `layers`)."""
-    pair = original.get("pair")
-    if pair:
-        for l in layers:
-            if l is not original and l.get("pair") == pair and l.get("tl") and abs(float(l.get("start", 0)) - float(original.get("start", 0))) < .05:
-                l["text"] = text
-                return l
-    pair = pair or uuid.uuid4().hex[:10]
-    new = copy.deepcopy(original)
-    for key in ("cue", "kf", "words", "kara", "hl"):              # theo tung tu cua cau goc / diem chuyen dong rieng: khong chep sang ban dich
-        new.pop(key, None)
-    new.update(text=text, sub=True, tl=True, pair=pair, size=round(clamp(original.get("size", .048) * .85, .01, .32), 4))
-    home = float(original.get("y", SUB_Y))
-    top, low = _box_height(original, w, h), _box_height(new, w, h)
-    y = home + (top + low) / 2 + .006
-    over = y + low / 2 - .985
-    if over > 0:
-        original["y"] = round(home - over, 4)
-        y -= over
-    new["y"] = round(y, 4)
-    original.update(pair=pair, home_y=home, auto_y=original.get("y", home))
-    new.update(home_y=home, auto_y=new["y"])
-    layers.append(new)
-    return new
-
-
-def drop_sub_row(layers, translation):
-    """Xoa ca hang ban dich (translation=True) hoac hang goc cua cac cap song ngu; hang con lai ve lai cho cu neu chua ai keo di.
-    Tra ve (danh sach lop moi, so dong da xoa). Khong sua cac lop bi xoa."""
-    gone = [l for l in layers if is_sub_line(l) and l.get("pair") and bool(l.get("tl")) == bool(translation)]
-    ids = {l["pair"] for l in gone}
-    partnered = {l["pair"] for l in layers if is_sub_line(l) and l.get("pair") in ids and bool(l.get("tl")) != bool(translation)}
-    gone_ids = {id(l) for l in gone if l["pair"] in partnered}
-    keep = [l for l in layers if id(l) not in gone_ids]
-    for l in keep:
-        if l.get("pair") in partnered:
-            if l.get("home_y") is not None and l.get("y") == l.get("auto_y"):
-                l["y"] = l["home_y"]
-            for key in ("tl", "pair", "home_y", "auto_y"):
-                l.pop(key, None)
-    return keep, len(gone_ids)
 
 
 OUT_VISIBLE=.2        # anh / logo / video chong keo ra ngoai khung: it nhat bay nhieu phan thanh (dung 20 %) con nam trong khung

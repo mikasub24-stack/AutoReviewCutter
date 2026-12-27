@@ -1,4 +1,4 @@
-"""2.6.44: phu de song ngu, HSL + duong cong mau, do nhip nhac, xuat GIF, mau dung san, ban xem chong rung, giong Chatterbox."""
+"""2.6.44: HSL + duong cong mau, do nhip nhac, xuat GIF, mau dung san, ban xem chong rung, giong Chatterbox."""
 import io
 import os
 import shutil
@@ -88,26 +88,6 @@ class Beats(unittest.TestCase):
         error = [float(np.min(np.abs(truth - t))) for t in found]
         self.assertLess(float(np.median(error)), 0.035)
         self.assertEqual(list(B.beats(np.zeros(rate * 5, np.float32))[0]), [])
-
-
-class Bilingual(unittest.TestCase):
-    def lines(self):
-        return [dict(kind="text", text=t, x=0.5, y=0.86, start=a, end=b, size=0.048, sub=True, cue=1)
-                for t, a, b in (("Xin chào", 0.0, 2.0), ("Tạm biệt", 2.0, 4.0))]
-
-    def test_second_row_exports_as_two_line_cues_and_can_be_removed(self):
-        layers = self.lines()
-        for i, text in ((0, "Hello"), (1, "Goodbye")):
-            original = [l for l in layers if not l.get("tl")][i]
-            R.set_translation(layers, original, text, 1920, 1080)
-        self.assertEqual(sum(1 for l in layers if l.get("tl")), 2)
-        srt = R.srt_text(layers)
-        self.assertIn("Xin chào\nHello", srt)
-        self.assertIn("Tạm biệt\nGoodbye", srt)
-        kept, removed = R.drop_sub_row(layers, True)
-        self.assertEqual(removed, 2)
-        self.assertEqual([round(l["y"], 3) for l in kept], [0.86, 0.86])
-        self.assertFalse(any("pair" in l for l in kept))
 
 
 class Templates(unittest.TestCase):

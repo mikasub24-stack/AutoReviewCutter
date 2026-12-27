@@ -163,7 +163,7 @@ class Page(tk.Frame):
         T.Btn(head,"Xuất",self.export,kind="cyan",padx=14,pady=5,font=T.FONTB,icon="export").pack(side="right",padx=(2,0))
         T.IconBtn(head,"tools",self.open_keys,tip="Phím tắt",kind="flat",size=30).pack(side="right",padx=2)
         self.frame_info=tk.Label(head,bg=PANEL,fg=MUTED,font=FONTS);self.frame_info.pack(side="right",padx=(4,8))
-        self._menu(head,"Tệp",[("Bản dựng mới (xóa hết)…",self.clear_project),("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer),("Nhập SRT / TXT…",self.add_srt),("Xuất phụ đề SRT / TXT…",self.export_subs),("Tìm và thay…",self.find_replace),("Dịch phụ đề…",self.translate_subs),("Dịch song ngữ…",lambda:self.translate_subs(both=True)),("⌨ Phím tắt…",self.open_keys)]).pack(side="left",padx=2)
+        self._menu(head,"Tệp",[("Bản dựng mới (xóa hết)…",self.clear_project),("Mở bản dựng…",self.load),("Lưu bản dựng…",self.save),("Khung hình và FPS…",self.canvas_settings),("Âm lượng video…",self.open_mixer),("Nhập SRT / TXT…",self.add_srt),("Xuất phụ đề SRT / TXT…",self.export_subs),("Tìm và thay…",self.find_replace),("Dịch phụ đề…",self.translate_subs),("⌨ Phím tắt…",self.open_keys)]).pack(side="left",padx=2)
         self._menu(head,"Bố cục",[("Ẩn/hiện thư viện",lambda:self.toggle_side("media")),("Ẩn/hiện thuộc tính",lambda:self.toggle_side("inspector")),("Khung xem lớn",self.focus_layout),("Chụp riêng được hình video (bật / tắt)",self.toggle_own_player),("Khôi phục bố cục",self.reset_layout)]).pack(side="left",padx=2)
         self._menu(head,"Bản dựng tạm",icon="delete",items=[("Xóa bản dựng đang mở (sau khi xuất xong)…",self.delete_open_work),("Chọn bản dựng khác để xóa…",self.delete_other_work)]).pack(side="left",padx=2)
         sep()
@@ -356,7 +356,6 @@ class Page(tk.Frame):
     PAGE_ICONS={("audio","add"):"music",("audio","rec"):"mic",("audio","bgm"):"wave",("audio","pieces"):"import",("audio","align"):"sparkles",("audio","mix"):"adjust",("audio","sfx"):"volume",("audio","beat"):"marker",
                 ("text","add"):"text",("text","srt"):"download",("text","srtout"):"export",("text","auto"):"cc",("text","find"):"search",("text","translate"):"translate",("text","scan"):"scan",("text","blur"):"layers",
                 ("caps","auto"):"cc",("caps","srt"):"download",("caps","out"):"export",("caps","tr"):"translate",("caps","find"):"search",("caps","read"):"volume",
-                ("caps","bi"):"translate",("caps","readorig"):"volume",("caps","droporig"):"delete",("caps","droptl"):"delete",("text","bi"):"translate",
                 ("sticker","open"):"sticker",("sticker","pen"):"pen",("sticker","blur"):"blur",("sticker","flip"):"flip"}
     def _make_categories(self):
         """Hang tab NGANG tren dau kho tu lieu kieu CapCut: bieu tuong o tren, ten o duoi (Tu lieu · Am thanh · Van ban · Nhan dan · Hieu ung · Chuyen canh · Bo loc · Chu thich
@@ -427,12 +426,10 @@ class Page(tk.Frame):
                                     ("Giọng từng câu",self.import_pieces,"pieces"),("Tự căn audio",self.auto_align,"align"),("Âm lượng",self.open_mixer,"mix"),("Hiệu ứng âm",lambda:self.sfx_menu(self.sfx_button),"sfx"),("Dò nhịp nhạc",lambda:self.beat_menu(self.beat_button),"beat")))
         self.align_button=a["align"];self.sfx_button=a["sfx"];self.beat_button=a["beat"]
         t=page("text","Chữ và phụ đề",(("Thêm văn bản",self.add_text,"add"),("Nhập SRT / TXT",self.add_srt,"srt"),("Xuất SRT / TXT",self.export_subs,"srtout"),("Phụ đề tự động",self.auto_subs,"auto"),("Tìm và thay",self.find_replace,"find"),("Dịch phụ đề",self.translate_subs,"translate"),
-                                       ("Dịch song ngữ",lambda:self.translate_subs(both=True),"bi"),("Dò sub cũ",self.scan_subs,"scan"),("Sub lên vùng mờ",self.subs_on_blur,"blur")))
+                                       ("Dò sub cũ",self.scan_subs,"scan"),("Sub lên vùng mờ",self.subs_on_blur,"blur")))
         self.scan_button=t["scan"]
         page("caps","Chú thích, phụ đề",(("Phụ đề tự động",self.auto_subs,"auto"),("Nhập SRT / TXT",self.add_srt,"srt"),("Xuất SRT / TXT",self.export_subs,"out"),
-                                         ("Dịch phụ đề",self.translate_subs,"tr"),("Tìm và thay",self.find_replace,"find"),("Đọc tất cả",lambda:self.read_text_layers("all"),"read"),
-                                         ("Dịch song ngữ",lambda:self.translate_subs(both=True),"bi"),("Đọc hàng gốc",lambda:self.read_text_layers("orig"),"readorig"),
-                                         ("Xóa hàng gốc",lambda:self.drop_sub_row(False),"droporig"),("Xóa hàng dịch",lambda:self.drop_sub_row(True),"droptl")))
+                                         ("Dịch phụ đề",self.translate_subs,"tr"),("Tìm và thay",self.find_replace,"find"),("Đọc tất cả",lambda:self.read_text_layers("all"),"read")))
         apg=self.cat_pages["adjust"]
         tk.Label(apg,text="Điều chỉnh nhanh: bấm để áp cho clip",font=CAPTION,anchor="w",bg=PANEL,fg=MUTED).pack(fill="x",padx=12,pady=(10,4))
         ag=tk.Frame(apg,bg=PANEL);ag.pack(fill="x",padx=10)
@@ -2555,8 +2552,6 @@ class Page(tk.Frame):
         else:
             texts=[l for l in self.p["layers"] if l.get("kind")=="text"]
             layers=sorted([l for l in texts if core.is_sub_line(l)] or texts,key=lambda l:l["start"])
-            if core.has_translations(layers):                      # song ngu: doc MOT hang, doc ca hai thi giong de len nhau
-                layers=[l for l in layers if bool(l.get("tl"))==(scope!="orig")]
         items=[(str(l.get("text","")).strip(),float(l["start"]),float(l["end"])-float(l["start"])) for l in layers if str(l.get("text","")).strip()]
         if not items:
             self.message.set("Chưa có chữ để đọc: chọn một lớp chữ có nội dung.");return
@@ -5213,13 +5208,10 @@ class Page(tk.Frame):
         self.checkpoint()
         self.p["audio"].append(dict(kind="audio",path=path,start=self.t,end=self.t+dur,raw=dur,gain=1.,speed=1.,pitch=False,role="sfx",label="Âm thanh · "+name))
         self.sel=("audio",len(self.p["audio"])-1);self.refresh();self.message.set("Đã chèn âm thanh «%s» ở vạch phát."%name)
-    def translate_subs(self,both=False):
-        """🌐 Dich phu de (kieu CapCut «Dịch»): dung nguon dich da cai trong trang Dịch phụ đề cua app. both=False: ban dich thay chu (Ctrl+Z lay lai);
-        both=True (song ngu): giu chu goc, ban dich thanh hang thu hai. Da co hai hang thi ca hai nut deu dich lai tu chu goc vao hang dich."""
+    def translate_subs(self):
+        """🌐 Dich phu de (kieu CapCut «Dịch»): dung nguon dich da cai trong trang Dịch phụ đề cua app; ban dich thay chu cac dong phu de (Ctrl+Z lay lai)."""
         if self._export_lock():return
         subs=[l for l in self.p["layers"] if core.is_sub_line(l) or l.get("kind")=="text"]
-        if both:subs=[l for l in subs if core.is_sub_line(l)] or subs          # song ngu: chi phu de, chu tieu de them tay de yen
-        if core.has_translations(subs):subs=[l for l in subs if not l.get("tl")];both=True
         subs=[l for l in subs if str(l.get("text","")).strip()]
         if not subs:self.message.set("Chưa có phụ đề để dịch.");return
         if self.__dict__.get("_translating"):self.message.set("Đang dịch…");return
@@ -5237,31 +5229,21 @@ class Page(tk.Frame):
                 cache=tr.Cache(rows,"edit-"+tr.provider_label(cfg),share=False)
                 res=tr.translate(rows,prompt,cfg,cache,log=lambda *a:None,progress=lambda d,t:self.q.put(("call",lambda:self.message.set("Dịch %d/%d dòng"%(d,t)))))
                 out={r["n"]:cache.text(r["n"]) for r in rows}
-                self.q.put(("call",lambda:self._apply_translation(subs,out,res,both)))
+                self.q.put(("call",lambda:self._apply_translation(subs,out,res)))
             except Exception as e:
                 self.q.put(("call",lambda e=e:self.message.set("Dịch chưa được: "+str(e)[:160])))
             finally:self._translating=False
         threading.Thread(target=work,daemon=True).start()
-    def _apply_translation(self,subs,out,res,both=False):
+    def _apply_translation(self,subs,out,res):
         if self._export_lock():
             self.message.set("Đã dịch xong nhưng đang xuất video: dịch lại sau khi xuất xong.");return
-        n=0;self.checkpoint();size=core.SIZES[self.p["size"]]
+        n=0;self.checkpoint()
         for i,l in enumerate(subs,1):
             t=(out.get(i) or "").strip()
-            if not t or not any(x is l for x in self.p["layers"]):continue
-            if both:l["sub"]=True;core.set_translation(self.p["layers"],l,t,*size)
-            else:l["text"]=t
-            n+=1
+            if t and l in self.p["layers"]:l["text"]=t;n+=1
         self.refresh();self._autosave_soon()
         miss=len(subs)-n
-        self.message.set(("Phụ đề song ngữ: %d dòng" if both else "Đã dịch %d dòng phụ đề")%n+(f"; {miss} dòng chưa dịch giữ chữ cũ" if miss else "")+". Ctrl+Z để lấy lại.")
-    def drop_sub_row(self,translation):
-        """Phu de song ngu: xoa ca hang goc hoac ca hang ban dich (mot buoc Hoan tac)."""
-        if self._export_lock():return
-        keep,n=core.drop_sub_row(copy.deepcopy(self.p["layers"]),translation)
-        if not n:self.message.set("Chưa có phụ đề song ngữ: bấm «Dịch song ngữ» trước.");return
-        self.checkpoint();self.p["layers"]=keep;self.sel=None;self.refresh();self._autosave_soon()
-        self.message.set("Đã xóa %d dòng ở hàng %s. Ctrl+Z để lấy lại."%(n,"bản dịch" if translation else "gốc"))
+        self.message.set("Đã dịch %d dòng phụ đề"%n+(f"; {miss} dòng chưa dịch giữ chữ cũ" if miss else "")+". Ctrl+Z để lấy lại.")
     def goto_start(self):
         """C: ve dau ban dung (vach phat ve 0, dang phat thi dung lai)."""
         if self.__dict__.get("play_start") is not None or self.__dict__.get("play_token") is not None:self.on_hide()
