@@ -690,6 +690,35 @@ def sander(pos, rz=0.0, obj=796, hand=True):
     return m
 
 
+def brush(tip, direction, paint="paint_white", obj=797, hand=True, width=3.2, arm=(0.7, -0.6, 0.5)):
+    """Paint brush with its bristle tip at `tip`, handle back along `direction` (tilted up)."""
+    d = np.array(direction, float)
+    d /= np.linalg.norm(d)
+    side = np.cross((0, 0, 1.0), d)
+    if np.linalg.norm(side) < 1e-3:
+        side = np.array([0, 1.0, 0])
+    side /= np.linalg.norm(side)
+    R = frame_from(d, side)
+    hw = width / 2
+    wet = prism([(0, -hw), (1.4, -hw), (1.4, hw), (0, hw)], -0.32, 0.32, mat=mat(paint), bevel=0.1)
+    bristle = prism([(1.4, -hw), (3.6, -hw), (3.6, hw), (1.4, hw)], -0.36, 0.36, mat=mat("tool_black"), bevel=0.1)
+    ferrule = prism([(3.6, -hw - 0.1), (5.4, -hw - 0.1), (5.4, hw + 0.1), (3.6, hw + 0.1)], -0.45, 0.45, mat=mat("steel"), bevel=0.12)
+    handle = lathe([(0, 0.55), (2.0, 0.75), (6.0, 0.6), (8.6, 0.5), (8.8, 0.01)], (5.4, 0, 0), (1, 0, 0), [mat("tool_handle")] * 4, seg=18)
+    m = merge([wet, bristle, ferrule, handle]).xform(R, tip)
+    m.O[:] = obj
+    if hand:                                     # nắm cán như cầm đục, cẳng tay đi về phía người xem bên phải
+        anchor = np.array(tip, float) + d * 10.5
+        a = np.array(arm, float)
+        fwd = -(a - d * (a @ d))
+        m = merge([m, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])
+    return m
+
+
+def press_hand(pos, rz=2.2, obj=798):
+    """Flat hand pressing on the work (smoothing tape)."""
+    return hand_on("flat", np.array(pos, float) + (1.0, -0.5, 0.4), rot_z(rz), obj=obj)
+
+
 def dust(seed, center, spread, z, n=60, age=1.0, obj=850):
     """Sawdust chips scattered around center; age 0..1 grows the pile."""
     rng = np.random.default_rng(seed)

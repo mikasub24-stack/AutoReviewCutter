@@ -79,6 +79,15 @@ def setup():
     material("wire_grey", PAINT, srgb(170, 172, 176), rough=0.36, f0=0.05)
     material("connector_orange", PAINT, srgb(238, 122, 30), rough=0.3, f0=0.05)
     material("connector_clear", PAINT, srgb(226, 230, 232), rough=0.2, f0=0.06)
+    # sơn: băng dính giấy xanh, các màu sơn, tấm MDF
+    material("tape_blue", PLASTER, srgb(64, 132, 214), fiber=0.04, pore=0.4, rough=0.85, f0=0.0)
+    material("paint_white", PAINT, srgb(244, 242, 236), rough=0.3, f0=0.05)
+    material("paint_navy", PAINT, srgb(36, 52, 92), rough=0.3, f0=0.05)
+    material("paint_sage", PAINT, srgb(132, 158, 124), rough=0.3, f0=0.05)
+    material("paint_terracotta", PAINT, srgb(196, 104, 70), rough=0.3, f0=0.05)
+    material("paint_yellow", PAINT, srgb(240, 196, 60), rough=0.3, f0=0.05)
+    material("paint_black", PAINT, srgb(28, 28, 30), rough=0.3, f0=0.05)
+    material("mdf", PLASTER, srgb(196, 160, 118), fiber=0.08, pore=0.45, rough=0.8, f0=0.02)
 
 
 def ground(matname="wall", z=0.0):

@@ -138,3 +138,26 @@ test('Điện: dây bọc nhựa, tuốt vỏ, cút nối dây; lời dặn nh�
   assert.equal(ops.find(o => o.op === 'fitting').type, 'wago', 'loại cút lạ thành cút bấm');
   assert.deepEqual(r.issues, []);
 });
+
+test('thể loại sơn: băng dính, quét sơn, bóc băng', () => {
+  const c = P.options({ genre: 'painting' });
+  assert.equal(c.genre, 'painting');
+  assert.match(P.buildOutlineInstruction(c), /băng dính/);
+  const ins = P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(ins, /"op":"paint"/);
+  assert.doesNotMatch(ins, /"op":"cut"/);
+  const st = (k, d) => ({ label: 'L' + k, say: ['Step ' + ['one', 'two', 'three', 'four'][k - 1] + ', press the tape down firmly along the pencil line here.'], do: d });
+  const raw = { boards: [{ id: 'A', length: 46, width: 20, thick: 1.8, wood: 'mdf' }], steps: [
+    { key: 'intro', say: ['Paint always creeps under the tape and ruins the line.', 'Here is the fix that stops it every time.'], do: [] },
+    st(1, [{ op: 'measure', board: 'A', from: 0, to: 10 }]), st(2, [{ op: 'tape', board: 'A', from: [1, 10.8], to: [45, 10.8] }]),
+    st(3, [{ op: 'paint', board: 'A', area: [0, 0, 99, 11.6], color: 'paint_navy' }, { op: 'cut', board: 'A', at: 5 }]), st(4, [{ op: 'peel', board: 'A', tape: 1 }]),
+    { key: 'result', say: ['A razor sharp line between the two colors, with no bleeding at all.', 'Peeling while wet stops the dried paint film from tearing off with the tape.'], do: [{ op: 'check', text: 'Crisp line' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'painting');
+  assert.equal(r.tip.boards[0].wood, 'mdf');
+  const ops = r.tip.steps.flatMap(s => s.do);
+  const paint = ops.find(o => o.op === 'paint');
+  assert.deepEqual(paint.area, [0, 0, 46, 11.6]);
+  assert.equal(paint.color, 'paint_navy');
+  assert.ok(r.issues.some(i => /cut/.test(i)));
+  assert.ok(!ops.some(o => o.op === 'cut'));
+});

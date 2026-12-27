@@ -18,11 +18,12 @@ from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp,
 from film import Piece, PipePiece, CablePiece, Scene, chrome, ground, setup
 import script
 
-WOODS = ("pine", "oak", "walnut", "maple", "teak", "cherry")
+WOODS = ("pine", "oak", "walnut", "maple", "teak", "cherry", "mdf")
+PAINTS = ("paint_white", "paint_navy", "paint_sage", "paint_terracotta", "paint_yellow", "paint_black")
 PIPES = ("pvc", "pvc_grey", "pvc_blue")       # ống nước: «board» kind "pipe", tròn, dài theo u
 WIRES = ("wire_red", "wire_blue", "wire_black", "wire_brown", "wire_green", "wire_grey")   # dây điện: kind "cable"
 GAP = 7.0                                  # between boards laid side by side
-DUR = {"fitting": 4.6, "strip": 5.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
+DUR = {"fitting": 4.6, "strip": 5.2, "tape": 4.4, "paint": 7.0, "peel": 4.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
        "glue": 3.8, "join": 4.4, "clamp": 3.2, "sand": 4.2, "note": 3.0, "check": 2.8}
 FACTOR = 1.15                              # working steps play a little slower (warp.py)
 
@@ -198,6 +199,7 @@ def build_n(n):
     saw = Saw(sfx)
     carry = Carry()
     stickers = []          # (t_from, t_until, board, rest point, fn(t) -> mesh in rest frame)
+    tapes = []             # sơn: băng dính đã dán {b, a, c, w, p0, p1} (p0..p1: lúc bóc)
     events = []            # (t0, t1, fn(t, objs, ov)) props and labels, world frame
     joins = []             # (t, board a, board b, seam points (rest frame of a))
     focus = []             # (t0, t1, world point, dist, tilt)
@@ -483,6 +485,135 @@ def build_n(n):
                     stickers.append((t_cut, 1e9, b, b.p(uc - sgn * 0.5, b.W / 2), core))
                     sfx.append((t_cut + 0.3, "slide", 0.6))
                 focus.append((t0, t1, world_of(b, b.p(uc, b.W / 2), t0), 0.3, 40))
+            elif kind == "tape":
+                # băng dính giấy dán thẳng từ «from» tới «to», tay miết theo
+                f_, e_ = o.get("from") or [0, b.W / 2], o.get("to") or [b.L, b.W / 2]
+                a = np.array(b.p(*(list(f_) + [0, 0])[:2]), float)
+                c = np.array(b.p(*(list(e_) + [0, 0])[:2]), float)
+                g0, g1 = t0 + 0.5, t1 - 0.6
+                rec = {"b": b, "a": a, "c": c, "w": 1.6, "p0": 1e9, "p1": 1e9}
+                tapes.append(rec)
+                mid = tuple((a + c) / 2)
+
+                def tape_mesh(tt, a=a, c=c, g0=g0, g1=g1, rec=rec, z=z):
+                    u = clamp01((tt - g0) / (g1 - g0))
+                    s0 = clamp01((tt - rec["p0"]) / max(0.1, rec["p1"] - rec["p0"])) if tt >= rec["p0"] else 0.0
+                    if u <= 0.01 or s0 >= u - 0.01:
+                        return None
+                    pa, pb = a + (c - a) * s0, a + (c - a) * u
+                    return ribbon([(pa[0], pa[1], z + 0.03), (pb[0], pb[1], z + 0.03)], rec["w"], mat("tape_blue"), z=None, obj=961)
+
+                stickers.append((g0, 1e9, b, mid, tape_mesh))
+
+                def tape_hand(tt, objs, ov, b=b, a=a, c=c, g0=g0, g1=g1, z=z):
+                    if not (g0 - 0.3 <= tt < g1 + 0.4):
+                        return
+                    u = clamp01((tt - g0) / (g1 - g0))
+                    w = world_of(b, tuple(a + (c - a) * u), tt, z)
+                    objs.append(props.press_hand(tuple(w)))
+
+                events.append((g0 - 0.3, g1 + 0.4, tape_hand))
+                sfx.append((g0, "zip", g1 - g0))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.5, 40))
+            elif kind == "paint":
+                # cọ quét từng hàng trên vùng «area» [u0, v0, u1, v1]; sơn đè lên băng dính, bóc băng thì chỗ đó sạch
+                ar = o.get("area") or [0, 0, b.L, b.W]
+                u0, v0, u1, v1 = [_num(x) for x in (list(ar) + [0, 0, b.L, b.W])[:4]]
+                u0, u1 = sorted((max(0.0, u0), min(b.L, u1)))
+                v0, v1 = sorted((max(0.0, v0), min(b.W, v1)))
+                color = str(o.get("color") or "paint_white")
+                color = color if color in PAINTS else "paint_white"
+                rows = max(2, int(math.ceil((v1 - v0) / 1.5)))
+                rh = (v1 - v0) / rows
+                pieces = []                               # (x0, x1, y, tape rec or None)
+                for i in range(rows):
+                    y = b.y0 + v0 + rh * (i + 0.5)
+                    xa, xb = b.x0 + u0, b.x0 + u1
+                    cuts = [(xa, xb, None)]
+                    for rec in tapes:
+                        if rec["b"] is not b:
+                            continue
+                        lo, hi = np.minimum(rec["a"], rec["c"]) - rec["w"] / 2, np.maximum(rec["a"], rec["c"]) + rec["w"] / 2
+                        if not (lo[1] <= y <= hi[1]):
+                            continue
+                        nxt = []
+                        for x0_, x1_, r_ in cuts:
+                            if r_ is not None or x1_ <= lo[0] or x0_ >= hi[0]:
+                                nxt.append((x0_, x1_, r_))
+                                continue
+                            if x0_ < lo[0]:
+                                nxt.append((x0_, lo[0], None))
+                            nxt.append((max(x0_, lo[0]), min(x1_, hi[0]), rec))
+                            if x1_ > hi[0]:
+                                nxt.append((hi[0], x1_, None))
+                        cuts = nxt
+                    pieces.append((i, cuts, y))
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                span = (u1 - u0) * rows
+                mid = (b.x0 + (u0 + u1) / 2, b.y0 + (v0 + v1) / 2)
+
+                def where(tt, g0=g0, g1=g1, rows=rows, u0=u0, u1=u1, v0=v0, rh=rh):
+                    q = clamp01((tt - g0) / (g1 - g0)) * rows
+                    i = min(rows - 1, int(q))
+                    f = q - i
+                    x = u0 + (u1 - u0) * (f if i % 2 == 0 else 1 - f)   # đi rồi về như quét cọ thật
+                    return i, f, b.x0 + x, b.y0 + v0 + rh * (i + 0.5)
+
+                def paint_mesh(tt, pieces=pieces, rh=rh, z=z, color=color, where=where, rows=rows, g1=g1):
+                    i, f, xc, _ = where(tt)
+                    done = rows if tt >= g1 else i
+                    ms = []
+                    for k, cuts, y in pieces:
+                        if k > done:
+                            break
+                        for x0_, x1_, rec in cuts:
+                            if rec is not None and tt >= rec["p1"]:
+                                continue                  # bóc băng xong: chỗ dưới băng sạch
+                            if k == done:                 # hàng đang quét: phần cọ đã qua
+                                if k % 2 == 0:
+                                    x1_ = min(x1_, xc)
+                                else:
+                                    x0_ = max(x0_, xc)
+                                if x1_ - x0_ < 0.05:
+                                    continue
+                            m = ribbon([(x0_, y, z + 0.045), (x1_, y, z + 0.045)], rh * 1.04, mat(color), z=None, obj=962)
+                            if m is not None:
+                                ms.append(m)
+                    return merge(ms) if ms else None
+
+                stickers.append((g0, 1e9, b, mid, paint_mesh))
+
+                def brush_ev(tt, objs, ov, b=b, g0=g0, g1=g1, z=z, color=color, where=where):
+                    if not (g0 - 0.5 <= tt < g1 + 0.5):
+                        return
+                    i, f, xc, yc = where(min(max(tt, g0), g1))
+                    lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                    w = world_of(b, (xc, yc), tt, z + 0.25 + lift)
+                    sway = 0.35 if i % 2 == 0 else -0.35
+                    objs.append(props.brush(tuple(w), (0.35 + sway * 0.3, -0.75, 0.55), paint=color, arm=(0.6, -0.7, 0.6)))
+
+                events.append((g0 - 0.5, g1 + 0.5, brush_ev))
+                sfx.append((g0, "squeeze", (g1 - g0) * 0.5))
+                sfx.append((g0 + (g1 - g0) * 0.5, "squeeze", (g1 - g0) * 0.5))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.6, 38))
+            elif kind == "peel":
+                k = int(_num(o.get("tape"), len(tapes))) - 1
+                if not tapes:
+                    continue
+                rec = tapes[max(0, min(len(tapes) - 1, k))]
+                rec["p0"], rec["p1"] = t0 + 0.5, t1 - 0.6
+
+                def peel_hand(tt, objs, ov, rec=rec):
+                    if not (rec["p0"] - 0.3 <= tt < rec["p1"] + 0.5):
+                        return
+                    u = clamp01((tt - rec["p0"]) / (rec["p1"] - rec["p0"]))
+                    pt = rec["a"] + (rec["c"] - rec["a"]) * u
+                    w = world_of(rec["b"], tuple(pt), tt, top(rec["b"]) + 1.6 + 2.0 * u)
+                    objs.append(props.press_hand(tuple(w), rz=2.6))
+
+                events.append((rec["p0"] - 0.3, rec["p1"] + 0.5, peel_hand))
+                sfx.append((rec["p0"], "zip", rec["p1"] - rec["p0"]))
+                focus.append((t0, t1, world_of(rec["b"], tuple((rec["a"] + rec["c"]) / 2), t0), 0.5, 40))
             elif kind == "fitting":
                 # ống nước: cút nối / co / tê lồng vào đầu ống rồi đi theo ống
                 end = str(o.get("end") or "right")
