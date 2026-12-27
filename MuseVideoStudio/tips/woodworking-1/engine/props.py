@@ -860,6 +860,9 @@ def watering_can(spout, pour=1.0, obj=774, hand=True, yaw=0.55, drop=9.0):
     return out
 
 
+CHAIN_PITCH = 1.9
+
+
 def part_top(kind):
     """Độ cao mặt trên của chi tiết xe máy nằm trên thảm (để vết bẩn, giọt dầu nằm đúng chỗ)."""
     return {"chain": 1.75, "disc": 0.62, "plug": 2.2}.get(kind, 1.0)
