@@ -34,9 +34,27 @@ jobs:
         continue-on-error: true
         run: |
           pip install -q edge-tts
-          for v in vi-VN-HoaiMyNeural vi-VN-NamMinhNeural; do
-            if edge-tts --voice $v --text "Xin chào các bạn" --write-media /tmp/$v.mp3 >/tmp/edge.log 2>&1; then echo "::notice::edge-tts $v ok $(stat -c %s /tmp/$v.mp3) bytes"; else echo "::warning::edge-tts $v failed $(tail -1 /tmp/edge.log)"; fi
-          done
+          cat > /tmp/try.py <<'PY'
+          import asyncio, edge_tts
+          short = "Xin chào các bạn"
+          long = "Xin chào các bạn, hôm nay chúng ta cùng làm video bằng điện thoại."
+          two = "Xin chào các bạn. Hôm nay mình làm video nhé."
+          async def main():
+              out = []
+              for voice in ("vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"):
+                  for name, text in (("short", short), ("long", long), ("two", two)):
+                      for rate in ("+0%", "+10%"):
+                          got = 0
+                          try:
+                              async for part in edge_tts.Communicate(text, voice, rate=rate, max_retries=0).stream():
+                                  if part["type"] == "audio": got += len(part["data"])
+                              out.append(f"{voice[6:-6]} {name} {rate}: {got}")
+                          except Exception as e:
+                              out.append(f"{voice[6:-6]} {name} {rate}: FAIL {type(e).__name__}")
+              print("::notice::matrix " + " | ".join(out))
+          asyncio.run(main())
+          PY
+          python3 /tmp/try.py
       - name: Pronunciation library for this computer
         run: cargo build --release --locked --manifest-path native/g2p/Cargo.toml
       - name: Read and copy voices
