@@ -149,7 +149,12 @@ class ExportTest {
             "dissolve" to one(a, image(1500).copy(transition = Transition.DISSOLVE), b.copy(transition = Transition.BLUR)),
             "speed" to one(a, b.copy(speed = 2f)),
             "turned" to one(a.copy(mirror = true, rotation = 90)),
-            "titles" to one(a).copy(layers = listOf(Layer(LayerKind.TEXT, 0, 1500, "ATCut", anim = Anim.POP))).addCaption(100, "xin chao"),
+            "titles" to one(a).copy(
+                layers = listOf(
+                    Layer(LayerKind.TEXT, 0, 1500, "ATCut", anim = Anim.POP),
+                    Layer(LayerKind.TEXT, 0, 1500, "Xin chào", y = 0.7f, style = TextStyle("paytone", effect = TextFx.GOLD, bubble = Bubble.CLOUD), anim = Anim.FLIP, animOut = Anim.SPIN, loop = Loop.JELLY),
+                ),
+            ).addCaption(100, "xin chao"),
             "music" to one(a, b).copy(sounds = listOf(Sound(tune, "bg", length, loop = true, volume = 0.4f))),
             "sound" to one(a, b).copy(sounds = listOf(Sound(tune, "fx", length, startMs = 800, outMs = minOf(1500L, length), speed = 1.5f, fadeInMs = 500, fadeOutMs = 500))),
         )
@@ -585,6 +590,45 @@ class TouchTest {
             runCatching { shot(name) }
             throw e
         }
+    }
+
+    /** The text tool: a ready-made look, an effect, a bubble and the animations, each seen in the project. */
+    @Test
+    fun theTextToolDressesATitle() = explained("0-text-failed") {
+        ui {
+            newProject()
+            addMedia(listOf(Uri.fromFile(asset("a.mp4"))))
+        }
+        rule.waitUntil(30_000) { vm.project.clips.size == 1 }
+        ui { selectedId = null }
+        tool("Text")
+        fun title() = vm.project.layers.first { it.kind == LayerKind.TEXT }
+        rule.onNodeWithTag("look-2").performClick()
+        rule.waitForIdle()
+        assertTrue("template: ${title().style}", title().style.box != 0)
+        shot("14-text-templates")
+        tool("Effects")
+        rule.onNodeWithTag("look-1").performClick()
+        rule.waitForIdle()
+        assertEquals(TextFx.NEON_PINK, title().style.effect)
+        tool("Bubble")
+        rule.onNodeWithTag("look-3").performClick()
+        rule.waitForIdle()
+        assertEquals(Bubble.SPEECH, title().style.bubble)
+        shot("15-text-bubble")
+        tool("Animation")
+        rule.onNodeWithText("Fade").performClick()
+        tool("Out")
+        rule.onNodeWithText("Fade").performClick()
+        tool("Loop")
+        rule.onNodeWithText("Pulse").performClick()
+        rule.waitForIdle()
+        assertEquals(Anim.FADE, title().anim)
+        assertEquals(Anim.FADE, title().animOut)
+        assertEquals(Loop.PULSE, title().loop)
+        ui { pause() }
+        shot("16-text-animation")
+        ui { assertEquals(null, message) }
     }
 
     /** A slider under a finger: the one Android sends, and the three kinds a test can make up. */
