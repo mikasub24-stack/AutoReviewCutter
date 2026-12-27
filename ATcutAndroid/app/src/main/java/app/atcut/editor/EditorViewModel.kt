@@ -98,6 +98,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private var shownAt = -1L
     private var drawing: Job? = null
     private var watching: Job? = null
+    private var resume = false
     private var stale = false
     private var drawWhenReady = false
     /** Where a "watch this part" stops; -1 when playing normally. */
@@ -1094,7 +1095,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             val composition = withContext(Dispatchers.Default) { buildComposition(context, snapshot, previewShortSide, burnText = false, live = live) }
             // A new player for every new composition. Handed another one, the old player gives its decoders half a
             // second to close and fails for good when a slow phone takes longer.
-            val wasPlaying = player?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true
+            val wasPlaying = resume || player?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true
+            resume = false
             dropPlayer()
             val target = newPlayer().also { player = it }
             val at = positionMs.coerceIn(0, (snapshot.durationMs - 1).coerceAtLeast(0))
@@ -1161,7 +1163,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         if (++failures > 3) return
         Log.w("ATCUT", "preview stuck at $positionMs, building another")
         viewModelScope.launch {
+            // Asked to play when it stuck: the new one plays.
+            val again = player?.playWhenReady == true
             releasePlayer()
+            resume = again
             reload()
         }
     }
@@ -1264,10 +1269,12 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         shownAt = -1
         if (p.playbackState == Player.STATE_IDLE) p.prepare()
         p.play()
+        watch()
     }
 
     fun pause() {
         stopAt = -1
+        resume = false
         player?.pause()
     }
 
@@ -1296,7 +1303,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         watching = viewModelScope.launch {
             delay(90)
             val p = player ?: return@launch
-            if (!p.playWhenReady && !drawn(p)) unstick()
+            if (!drawn(p)) unstick()
         }
     }
 
