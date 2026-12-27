@@ -857,6 +857,116 @@ def watering_can(spout, pour=1.0, obj=774, hand=True):
     return out
 
 
+CHAIN_PITCH = 1.9
+
+
+def part_top(kind):
+    """Độ cao mặt trên của chi tiết xe máy nằm trên thảm (để vết bẩn, giọt dầu nằm đúng chỗ)."""
+    return {"chain": 1.75, "disc": 0.62, "plug": 2.2}.get(kind, 1.0)
+
+
+def chain_mesh(x0, x1, y, z0=0.0, obj=960):
+    """Đoạn xích nằm thẳng dọc x (phóng to cho dễ nhìn)."""
+    parts = []
+    n = max(2, int((x1 - x0) / CHAIN_PITCH))
+    for i in range(n):
+        x = x0 + i * CHAIN_PITCH
+        outer = i % 2 == 0
+        w = 0.95 if outer else 0.72
+        plate = _rounded_rect(x - 0.35, -0.7, x + CHAIN_PITCH + 0.35, 0.7, 0.6)
+        for sgn in (-1, 1):
+            parts.append(prism(plate, -0.12, 0.12, mat=mat("chain_steel" if outer else "chain_dark"), bevel=0.05).xform(rot_x(math.pi / 2), (0, y + sgn * w, z0 + 0.9)))
+        parts.append(rod((x, y - 0.9, z0 + 0.9), (x, y + 0.9, z0 + 0.9), 0.48, mat("chain_dark"), seg=12))
+        parts.append(rod((x, y - 1.15, z0 + 0.9), (x, y + 1.15, z0 + 0.9), 0.2, mat("chain_steel"), seg=8))
+    m = merge(parts)
+    m.O[:] = obj
+    return m
+
+
+def disc_mesh(cx, cy, R, z0=0.0, bolts=6, marked=(), obj=960):
+    """Đĩa phanh nằm phẳng, lỗ khoan và bulông quanh tâm."""
+    parts = [lathe([(0, R * 0.42), (0, R), (0.5, R), (0.5, R * 0.42), (0, R * 0.42)], (cx, cy, z0), (0, 0, 1), [mat("disc_steel")] * 4, seg=48)]
+    parts.append(lathe([(0, R * 0.15), (0, R * 0.46), (0.55, R * 0.46), (0.55, R * 0.15), (0, R * 0.15)], (cx, cy, z0), (0, 0, 1), [mat("steel_dark")] * 4, seg=36))
+    for k in range(18):
+        a = k * 2 * math.pi / 18
+        rr = R * (0.62 + 0.18 * (k % 2))
+        parts.append(disc((cx + rr * math.cos(a), cy + rr * math.sin(a), z0 + 0.52), R * 0.035, mat("hole"), n=10))
+    for i, (bx, by) in enumerate(bolt_points(cx, cy, R, bolts)):
+        hexp = [(0.62 * math.cos(j * math.pi / 3), 0.62 * math.sin(j * math.pi / 3)) for j in range(6)]
+        parts.append(prism(hexp, z0 + 0.55, z0 + 1.15, mat=mat("bolt_black"), bevel=0.06).xform(np.eye(3), (bx, by, 0)))
+        if i in marked:
+            parts.append(box(bx - 0.08, by - 0.55, bx + 0.08, by + 1.3, z0 + 0.58, z0 + 1.18, mat=mat("torque_mark"), bevel=0.02))
+    m = merge(parts)
+    m.O[:] = obj
+    return m
+
+
+def bolt_points(cx, cy, R, n=6):
+    return [(cx + R * 0.32 * math.cos(i * 2 * math.pi / n + 0.3), cy + R * 0.32 * math.sin(i * 2 * math.pi / n + 0.3)) for i in range(n)]
+
+
+def plug_mesh(x0, y, z0=0.0, obj=960):
+    """Bugi nằm dọc x, đầu điện cực ở bên phải (phóng to 1.6 lần)."""
+    k = 1.6
+    prof = [(0, 0.01), (0, 0.45), (0.9, 0.45), (1.0, 0.65), (4.4, 0.62), (4.6, 0.75), (4.7, 0.55)]
+    parts = [lathe([(s * k, r * k) for s, r in prof], (x0, y, z0 + 1.35), (1, 0, 0), [mat("plug_ceramic")] * 6, seg=20)]
+    hexp = [(0.0, 1.05 * k * math.cos(j * math.pi / 3 + math.pi / 6)) for j in range(6)]
+    parts.append(lathe([(0, 0.7 * k), (0, 1.0 * k), (1.1 * k, 1.0 * k), (1.1 * k, 0.7 * k)], (x0 + 4.7 * k, y, z0 + 1.35), (1, 0, 0), [mat("steel")] * 3, seg=6))
+    t0 = x0 + 5.8 * k
+    for j in range(8):
+        parts.append(lathe([(0, 0.48 * k), (0.12 * k, 0.56 * k), (0.25 * k, 0.48 * k)], (t0 + j * 0.25 * k, y, z0 + 1.35), (1, 0, 0), [mat("steel")] * 2, seg=16))
+    tip = t0 + 2.0 * k
+    parts.append(rod((tip, y, z0 + 1.35), (tip + 0.5 * k, y, z0 + 1.35), 0.12 * k, mat("steel_dark")))
+    parts.append(box(tip + 0.45 * k, -0.12 * k + y, tip + 0.62 * k, 0.12 * k + y, z0 + 1.35 - 0.45 * k, z0 + 1.35 + 0.32 * k, mat=mat("steel_dark"), bevel=0.02))
+    parts.append(box(tip - 0.1 * k, -0.12 * k + y, tip + 0.62 * k, 0.12 * k + y, z0 + 1.35 - 0.62 * k, z0 + 1.35 - 0.45 * k, mat=mat("steel_dark"), bevel=0.02))
+    m = merge(parts)
+    m.O[:] = obj
+    return m
+
+
+def plug_gap_point(x0, y, z0=0.0):
+    k = 1.6
+    return (x0 + 5.8 * k + 2.0 * k + 0.55 * k, y, z0 + 1.35 + 0.18 * k)
+
+
+def wrench(bolt, turn=0.0, obj=788, hand=True):
+    """Cờ lê vòng ôm bulông, xoay quanh bulông theo turn (rad)."""
+    R = rot_z(2.4 + turn)
+    ring = lathe([(0, 0.75), (0, 1.25), (0.35, 1.25), (0.35, 0.75), (0, 0.75)], (0, 0, 0), (0, 0, 1), [mat("steel")] * 4, seg=20)
+    arm = box(1.0, -0.5, 14.0, 0.5, 0.0, 0.35, mat=mat("steel"), bevel=0.12)
+    m = merge([ring, arm]).xform(R, tuple(np.array(bolt, float)))
+    m.O[:] = obj
+    if hand:
+        a = np.array(bolt, float) + R @ np.array((11.5, 0, 0.6))
+        m = merge([m, hand_on("fist", a, R @ frame_from((0, 1.0, 0), (1.0, 0, 0.0)), obj=obj + 1)])
+    return m
+
+
+def wire_brush(pos, rz=0.0, obj=789, hand=True):
+    """Bàn chải cước đang chà."""
+    R = rot_z(rz)
+    head = box(-3.0, -0.9, 3.0, 0.9, 0.7, 1.5, mat=mat("tool_handle"), bevel=0.2)
+    bris = box(-2.8, -0.75, 2.8, 0.75, 0.0, 0.7, mat=mat("steel"), bevel=0.05)
+    handle = box(3.0, -0.6, 11.0, 0.6, 0.9, 1.7, mat=mat("tool_handle"), bevel=0.3)
+    m = merge([head, bris, handle]).xform(R, tuple(pos))
+    m.O[:] = obj
+    if hand:
+        m = merge([m, hand_on("fist", np.array(pos) + R @ np.array((8.5, 0, 1.3)), R @ frame_from((0, 1.0, 0), (1.0, 0, 0.0)), obj=obj + 1)])
+    return m
+
+
+def feeler(gap, depth=1.0, obj=791, hand=True):
+    """Thước lá nhét vào khe điện cực bugi từ phía trước."""
+    g = np.array(gap, float)
+    blade = box(-0.35, -9.0 * depth, 0.35, 0.6, -0.04, 0.04, mat=mat("steel"), bevel=0.01)
+    hold = box(-1.2, -14.0 * depth - 1.0, 1.2, -9.0 * depth, -0.4, 0.4, mat=mat("tool_red"), bevel=0.2)
+    m = merge([blade, hold]).xform(np.eye(3), tuple(g + (0, -0.6, 0)))
+    m.O[:] = obj
+    if hand:
+        m = merge([m, hand_on("grab", g + (0.4, -12.5 * depth, 1.2), rot_z(1.6), obj=obj + 1)])
+    return m
+
+
 def press_hand(pos, rz=2.2, obj=798):
     """Flat hand pressing on the work (smoothing tape)."""
     return hand_on("flat", np.array(pos, float) + (1.0, -0.5, 0.4), rot_z(rz), obj=obj)

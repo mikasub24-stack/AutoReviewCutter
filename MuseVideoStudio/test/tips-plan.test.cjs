@@ -201,3 +201,24 @@ test('thể loại làm vườn: đào trước rồi mới trồng', () => {
   assert.ok(r.issues.some(i => /40, 14/.test(i)));
   assert.ok(!r.issues.some(i => /10, 14/.test(i)));
 });
+
+test('thể loại xe máy: siết chỉ trên đĩa, đo khe chỉ trên bugi, không xịt dầu lên đĩa', () => {
+  const c = P.options({ genre: 'motorbike' });
+  assert.equal(c.genre, 'motorbike');
+  assert.match(P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] }), /"op":"tighten"/);
+  const st = (k, d) => ({ label: 'L' + k, say: ['Step ' + ['one', 'two', 'three', 'four'][k - 1] + ', snug the next bolt across the disc from the last one you did.'], do: d });
+  const raw = { boards: [{ id: 'A', kind: 'part', part: 'disc', length: 99 }, { id: 'B', kind: 'part', part: 'plug' }], steps: [
+    { key: 'intro', say: ['Bolts tightened in a circle can pull a brake disc out of true.', 'Here is the pattern mechanics use to keep it flat.'], do: [] },
+    st(1, [{ op: 'tighten', board: 'A', bolt: 1 }, { op: 'tighten', board: 'B', bolt: 2 }]), st(2, [{ op: 'tighten', board: 'A', bolt: 9 }]),
+    st(3, [{ op: 'gauge', board: 'B' }, { op: 'gauge', board: 'A' }]), st(4, [{ op: 'spray', board: 'A', with: 'lube' }]),
+    { key: 'result', say: ['An evenly clamped disc that runs true with no wobble.', 'Working across the circle pulls the disc down evenly, so it never warps.'], do: [{ op: 'check', text: 'Even clamp' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'motorbike');
+  assert.equal(r.tip.boards[0].length, 30);
+  assert.equal(r.tip.boards[1].part, 'plug');
+  const ops = r.tip.steps.flatMap(s => s.do);
+  assert.equal(ops.filter(o => o.op === 'tighten').length, 2);
+  assert.equal(ops.filter(o => o.op === 'tighten')[1].bolt, 6);
+  assert.equal(ops.filter(o => o.op === 'gauge').length, 1);
+  assert.ok(r.issues.some(i => /dầu lên đĩa/.test(i)));
+  assert.ok(r.issues.some(i => /tighten/.test(i)) && r.issues.some(i => /gauge/.test(i)));
+});

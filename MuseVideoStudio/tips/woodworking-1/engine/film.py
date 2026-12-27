@@ -79,6 +79,15 @@ def setup():
     material("wire_grey", PAINT, srgb(170, 172, 176), rough=0.36, f0=0.05)
     material("connector_orange", PAINT, srgb(238, 122, 30), rough=0.3, f0=0.05)
     material("connector_clear", PAINT, srgb(226, 230, 232), rough=0.2, f0=0.06)
+    # xe máy: thảm cao su, xích, đĩa phanh, bugi, dầu
+    material("shop_mat", PLASTER, srgb(46, 48, 52), fiber=0.02, pore=0.6, rough=0.85, f0=0.02)
+    material("chain_steel", METAL, (0.52, 0.53, 0.55), rough=0.3)
+    material("chain_dark", METAL, (0.30, 0.30, 0.31), rough=0.4)
+    material("disc_steel", METAL, (0.72, 0.73, 0.75), rough=0.18)
+    material("bolt_black", METAL, (0.22, 0.22, 0.23), rough=0.35)
+    material("plug_ceramic", PAINT, srgb(240, 238, 230), rough=0.15, f0=0.06)
+    material("oil", PAINT, srgb(140, 96, 30), rough=0.05, f0=0.1)
+    material("torque_mark", PAINT, srgb(250, 210, 40), rough=0.4, f0=0.04)
     # làm vườn: đất, lá, hoa, quả, vỏ bào phủ gốc
     material("soil", PLASTER, srgb(92, 66, 44), fiber=0.02, pore=0.95, rough=0.95, f0=0.0)
     material("soil_dark", PLASTER, srgb(48, 34, 24), fiber=0.02, pore=0.95, rough=0.95, f0=0.0)
