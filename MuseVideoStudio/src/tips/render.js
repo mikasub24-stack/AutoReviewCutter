@@ -871,10 +871,13 @@ function setupStep(st, seg, tip, list) {
         view.decals(piece.decals);
         const k = busy(t), rise = ease((k - 0.26) / 0.44), lift = ease((k - 0.74) / 0.22);
         const y = 0.0008 + 0.031 * rise + lift * 0.075;
-        screw.position.copy(surface).add(V(0, y, 0)); screw.rotation.y = (t - a) * 26 * (rise > 0 && rise < 1 ? 1 : 0); screw.visible = true;
+        // vít đã rút ra đi theo mũi vít khi tay rút máy đi, không treo lại giữa không khí
+        const base = surface.clone().add(V(0, y, 0)), off = away(t, ax.armR);
+        screw.position.copy(base).add(off); screw.rotation.y = (t - a) * 26 * (rise > 0 && rise < 1 ? 1 : 0); screw.visible = true;
         const drop = 0.09 * (1 - ease((k - 0.04) / 0.2));
-        tool.position.copy(screw.position).add(V(0, 0.0006 + drop, 0)).add(away(t, ax.armR)); tool.visible = present(t);
-        if (band) { band.position.copy(screw.position).add(V(0, 0.0016, 0)).addScaledVector(ax.r, -0.06 * lift); band.visible = true; }
+        tool.position.copy(base).add(V(0, 0.0006 + drop, 0)).add(off); tool.visible = present(t);
+        // dây thun ở trên mũ vít khi vít lên, rồi tuột sang một bên và rơi xuống mặt gỗ (không lơ lửng giữa không khí)
+        if (band) { band.position.copy(base).add(V(0, 0.0016, 0)); band.position.y = lerp(band.position.y, surface.y + 0.0024, lift); band.position.addScaledVector(ax.r, -0.06 * lift); band.visible = true; }
         const handle = dirOf([ax.r, 0.72], [ax.f, 0.68]);
         tool.rotation.y = Math.atan2(-handle.z, handle.x);
         tool.userData.spin.rotation.y = k > 0.22 && k < 0.75 ? -(t - a) * 41 : 0;
