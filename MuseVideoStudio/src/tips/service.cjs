@@ -247,7 +247,7 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
       if (!project) {
         const stamp = now(), two = n => String(n).padStart(2, '0');
         dir = path.join(root, `${stamp.getFullYear()}-${two(stamp.getMonth() + 1)}-${two(stamp.getDate())}-${two(stamp.getHours())}${two(stamp.getMinutes())}${two(stamp.getSeconds())}`);
-        project = { options: { genre: options.genre === 'tile' ? 'tile' : 'wood', count: options.count, note: String(options.note || '').slice(0, 300), long: options.long !== false, shorts: options.shorts !== false, thumbs: options.thumbs !== false, shortThumbs: Boolean(options.shortThumbs), musicVolume: Number.isFinite(Number(options.musicVolume)) ? Math.max(0, Math.min(2, Number(options.musicVolume))) : 1 } };
+        project = { options: { genre: options.genre === 'tile' ? 'tile' : 'wood', count: options.count, note: String(options.note || '').slice(0, 300), long: options.long !== false, shorts: options.shorts !== false, thumbs: options.thumbs !== false, shortThumbs: Boolean(options.shortThumbs), musicVolume: Number.isFinite(Number(options.musicVolume)) ? Math.max(0, Math.min(2, Number(options.musicVolume))) : 1, workers: Math.max(0, Math.min(16, Math.round(Number(options.workers)) || 0)) } };
       }
       const opt = project.options;
       if (!opt.long && !opt.shorts) throw Error('Chọn ít nhất một loại: video dài hoặc Shorts.');
@@ -294,7 +294,7 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
         const timeline = Plan.compile(script, { aspect: job.aspect, only: job.only, durations });
         const pack = job.only == null ? longPack(script, timeline) : shortPack(script, job.only);
         await fs.writeFile(path.join(job.folder, job.name + '.txt'), packText(pack), 'utf8');
-        if (!(await exists(out))) await buildOne({ tools, script, assets, timeline, voices, bank, music, out, temp, label: job.label, signal, workers: Number(settings.tipsWorkers) || 0, log, musicVolume: opt.musicVolume });
+        if (!(await exists(out))) await buildOne({ tools, script, assets, timeline, voices, bank, music, out, temp, label: job.label, signal, workers: Number(options.workers) || Number(opt.workers) || Number(settings.tipsWorkers) || 0, log, musicVolume: opt.musicVolume });
         state.outputs.push(out);
         say(`${job.label} đã xong`, { phase: 'render', preview: '', previewAt: 0 });
       }
