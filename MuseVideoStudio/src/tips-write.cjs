@@ -64,57 +64,71 @@ function createTipsWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
   }
 
   // resume = { outline, tips:{n: tip} }; onDraft(draft) sau mỗi lượt.
+  // Lỗi do cửa sổ / mạng của một tài khoản (đóng cửa sổ, không tải được muse.ai, không thấy ô chat): đổi tài khoản khác và viết tiếp từ bản nháp.
+  const accountTrouble = e => Boolean(e && (e.infra || e.noComposer || /ERR_[A-Z_]+|đã đóng|Chưa mở được Muse|net::/i.test(String(e.message))));
+  const ACCOUNT_TRIES = 3;
+
   async function write({ options: input = {}, resume = null, onDraft = () => {} }) {
     if (state.busy) throw Error('Muse đang nghĩ mẹo. Chờ xong hoặc bấm Dừng.');
     const config = plan.options(input);
-    let lease = null;
-    if (leaseAccount) {
-      await ensureAllowed();
-      lease = leaseAccount('tips');
-      if (!lease) throw Error('Mọi tài khoản Muse đang mở đều bận. Chờ xong hoặc mở thêm một tài khoản Muse rồi bấm lại.');
-    } else {
-      if (isBusy()) throw Error('Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse nghĩ mẹo.');
-      await ensureAllowed();
-    }
-    const account = lease ? lease.index : 0;
+    if (!leaseAccount && isBusy()) throw Error('Dừng hàng đợi và các thao tác trình duyệt trước khi nhờ Muse nghĩ mẹo.');
+    await ensureAllowed();
     controller = new AbortController();
     const signal = controller.signal;
     Object.assign(state, { busy: true, error: '', progress: 'Đang mở Muse…', done: 0, total: config.count });
     notify();
+    let outline = resume && resume.outline && Array.isArray(resume.outline.tips) && resume.outline.tips.length ? resume.outline : null;
+    const tips = new Map();
+    for (const [k, v] of Object.entries((resume && resume.tips) || {})) { const n = Number(k); if (v && n >= 1) tips.set(n, v); }
+    const draft = () => ({ outline, tips: Object.fromEntries(tips) });
     try {
-      let muse = null;
-      if (!askOverride) {
-        await openMuse(account);
-        check(signal);
-        muse = getMuse(account);
-        if (!muse) throw infra(`Chưa mở được Muse tài khoản ${account + 1}.`);
+      for (let tryNo = 1; ; tryNo++) {
+        let lease = null;
+        if (leaseAccount) {
+          lease = leaseAccount('tips');
+          if (!lease) throw Error('Mọi tài khoản Muse đang mở đều bận. Chờ xong hoặc mở thêm một tài khoản Muse rồi bấm lại.');
+        }
+        const account = lease ? lease.index : 0;
+        try {
+          let muse = null;
+          if (!askOverride) {
+            say(`Đang mở Muse tài khoản ${account + 1}…`);
+            await openMuse(account);
+            check(signal);
+            muse = getMuse(account);
+            if (!muse || muse.isDestroyed?.()) throw infra(`Chưa mở được Muse tài khoản ${account + 1}.`);
+          }
+          if (!outline) { outline = await outlineOf(muse, config, signal); onDraft(draft()); }
+          state.total = outline.tips.length;
+          for (const n of [...tips.keys()]) if (n > outline.tips.length) tips.delete(n);
+          for (let a = 1; a <= outline.tips.length; a += plan.BATCH) {
+            const range = [a, Math.min(outline.tips.length, a + plan.BATCH - 1)];
+            if (tips.has(range[0]) && tips.has(range[1])) { state.done = range[1]; continue; }
+            const label = `Muse viết chi tiết mẹo ${range[0]}–${range[1]}/${outline.tips.length}`;
+            try { for (const [n, t] of await batch(muse, config, outline, range, tips, signal, label)) tips.set(n, t); }
+            catch (e) { for (const [n, t] of e.partial || []) tips.set(n, t); onDraft(draft()); throw e; }
+            state.done = range[1];
+            onDraft(draft());
+            say(`Muse đã viết ${range[1]}/${outline.tips.length} mẹo`);
+          }
+          if (lease && lease.good) lease.good();
+          const script = plan.assemble(outline, tips);
+          say(`Muse đã nghĩ xong ${outline.tips.length} mẹo`);
+          return { script, outline, config };
+        } catch (e) {
+          if (e.name === 'AbortError' || signal.aborted || !accountTrouble(e) || tryNo >= ACCOUNT_TRIES || !lease) throw e;
+          if (lease.fail) lease.fail();   // bỏ qua tài khoản này một lúc, lần sau thuê tài khoản khác
+          say(`Muse tài khoản ${account + 1} lỗi (${String(e.message).slice(0, 80)}). Đổi sang tài khoản khác và viết tiếp…`);
+          for (let i = 0; i < 8; i++) { check(signal); await delay(250); }
+        } finally {
+          if (lease) lease.release();
+        }
       }
-      let outline = resume && resume.outline && Array.isArray(resume.outline.tips) && resume.outline.tips.length ? resume.outline : null;
-      if (!outline) { outline = await outlineOf(muse, config, signal); onDraft({ outline, tips: {} }); }
-      state.total = outline.tips.length;
-      const tips = new Map();
-      for (const [k, v] of Object.entries((resume && resume.tips) || {})) { const n = Number(k); if (v && n >= 1 && n <= outline.tips.length) tips.set(n, v); }
-      const draft = () => ({ outline, tips: Object.fromEntries(tips) });
-      for (let a = 1; a <= outline.tips.length; a += plan.BATCH) {
-        const range = [a, Math.min(outline.tips.length, a + plan.BATCH - 1)];
-        if (tips.has(range[0]) && tips.has(range[1])) { state.done = range[1]; continue; }
-        const label = `Muse viết chi tiết mẹo ${range[0]}–${range[1]}/${outline.tips.length}`;
-        try { for (const [n, t] of await batch(muse, config, outline, range, tips, signal, label)) tips.set(n, t); }
-        catch (e) { for (const [n, t] of e.partial || []) tips.set(n, t); onDraft(draft()); throw e; }
-        state.done = range[1];
-        onDraft(draft());
-        say(`Muse đã viết ${range[1]}/${outline.tips.length} mẹo`);
-      }
-      const script = plan.assemble(outline, tips);
-      say(`Muse đã nghĩ xong ${outline.tips.length} mẹo`);
-      return { script, outline, config };
     } catch (error) {
       state.error = error.name === 'AbortError' ? '' : String(error.message);
-      if (error.noComposer && lease && lease.fail) lease.fail();
       throw error;
     } finally {
       state.busy = false; controller = null;
-      if (lease) lease.release();
       notify();
     }
   }

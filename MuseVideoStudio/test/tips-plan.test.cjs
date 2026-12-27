@@ -74,3 +74,24 @@ test('Muse viết: dàn ý rồi từng lượt 2 mẹo, hỏi lại mẹo lỗi
   await w.write({ options: { count: 6 }, resume: { outline: o, tips: have } });
   assert.equal(asked.length, 1);
 });
+
+test('Muse viết: cửa sổ Muse đóng giữa chừng thì đổi tài khoản và viết tiếp từ chỗ dừng', async () => {
+  const asked = [], used = [], failed = [];
+  let broken = 2;   // hai lần hỏi đầu ở mẹo 3–4 gặp cửa sổ đã đóng
+  const ask = async (m, instruction, marker) => {
+    asked.push(instruction);
+    if (!/Viết CHI TIẾT/.test(instruction)) return outlineReply(6);
+    const r = /các mẹo số (\d+)–(\d+)/.exec(instruction), a = +r[1], b = +r[2];
+    if (a === 3 && broken > 0) { broken--; throw Object.assign(Error('Cửa sổ Muse đã đóng.'), { infra: true, noComposer: true }); }
+    const tips = []; for (let n = a; n <= b; n++) { const t = tip(n); t.steps[4].do = t.steps[4].do.slice(0, 1); tips.push(t); }
+    return JSON.stringify({ tips }) + '\nMSDONE' + marker;
+  };
+  let next = 6;
+  const leaseAccount = () => { const index = next++; used.push(index); return { index, release() {}, good() {}, fail() { failed.push(index); } }; };
+  const w = createTipsWriter({ ask, delay: async () => {}, getSettings: () => ({}), leaseAccount });
+  const r = await w.write({ options: { count: 6 } });
+  assert.equal(r.script.tips.length, 6);
+  assert.deepEqual(used, [6, 7]); assert.deepEqual(failed, [6]);
+  assert.equal(asked.filter(i => !/Viết CHI TIẾT/.test(i)).length, 1, 'không hỏi lại dàn ý');
+  assert.equal(asked.filter(i => /các mẹo số 1–2/.test(i)).length, 1, 'không viết lại mẹo 1–2');
+});
