@@ -102,6 +102,7 @@ def setup():
     material("mulch", PLASTER, srgb(122, 82, 46), fiber=0.3, pore=0.5, rough=0.9, f0=0.0)
     material("can_green", PAINT, srgb(46, 120, 90), rough=0.3, f0=0.06)
     material("water_stream", CLEAR, srgb(170, 200, 230), alpha=0.35)
+    material("water_blue", PAINT, srgb(120, 170, 220), rough=0.05, f0=0.1)
     # dọn dẹp: mặt bếp, vết bẩn, bọt, nước, bột
     material("counter_white", PAINT, srgb(236, 234, 228), rough=0.25, f0=0.05)
     material("stove_glass", PAINT, srgb(22, 22, 24), rough=0.07, f0=0.08)

@@ -676,8 +676,8 @@ def build_n(n):
                             return
                         pour = seg(tt, g0, g0 + 0.4) * (1 - seg(tt, g1 - 0.3, g1))
                         lift = 5 * (1 - seg(tt, g0 - 0.6, g0)) + 5 * seg(tt, g1, g1 + 0.6)
-                        w = world_of(b, (cx + 1.0, cy), tt, z + 9.0 + lift)
-                        objs.append(props.watering_can(tuple(w), pour=pour))
+                        w = world_of(b, (cx + 2.6, cy - 0.4), tt, z + 6.0 + lift)
+                        objs.append(props.watering_can(tuple(w), pour=pour, drop=6.0 + lift))
                     events.append((g0 - 0.6, g1 + 0.6, wt_ev))
                     sfx.append((g0 + 0.3, "squeeze", g1 - g0 - 0.6))
                 focus.append((t0, t1, world_of(b, (cx, cy), t0), 0.5, 36))
@@ -879,7 +879,10 @@ def build_n(n):
                                     x0_ = max(x0_, xc)
                                 if x1_ - x0_ < 0.05:
                                     continue
-                            m = ribbon([(x0_, y, z + 0.045), (x1_, y, z + 0.045)], rh * 1.04, mat(color), z=None, obj=962)
+                            ext = rh * 1.04 * 0.5 * 0.55       # ribbon kéo dài hai đầu: bù lại để sơn không tràn ra ngoài tấm
+                            if x1_ - x0_ <= 2 * ext + 0.02:
+                                continue
+                            m = ribbon([(x0_ + ext, y, z + 0.045), (x1_ - ext, y, z + 0.045)], rh * 1.04, mat(color), z=None, obj=962)
                             if m is not None:
                                 ms.append(m)
                     return merge(ms) if ms else None

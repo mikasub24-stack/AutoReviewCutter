@@ -832,32 +832,32 @@ def trowel(tip, obj=772, hand=True):
     return m
 
 
-def watering_can(spout, pour=1.0, obj=774, hand=True):
-    """Watering can tipped toward `spout`; pour 0..1 shows the stream."""
+def watering_can(spout, pour=1.0, obj=774, hand=True, yaw=0.55, drop=9.0):
+    """Watering can whose rose sits at `spout`, tipped forward by pour 0..1, stream falling to the soil."""
     s = np.array(spout, float)
-    R = rot_z(0.6) @ rot_y(0.35 * pour)
-    body = lathe([(0, 0.01), (0, 3.2), (6.4, 3.0), (6.9, 2.0), (7.0, 0.01)], (0, 0, 0), (0, 0, 1), [mat("can_green")] * 4, seg=24)
-    sp = rod((-3.5, 0, 1.5), (-13.0, 0, 9.0), 0.45, mat("can_green"))
-    rose = lathe([(0, 0.5), (1.0, 1.1), (1.1, 0.01)], (-13.0, 0, 9.0), (-0.79, 0, 0.62), [mat("can_green")] * 2, seg=16)
-    hd = rod((2.5, 0, 8.4), (5.5, 0, 11.5), 0.4, mat("can_green"))
-    hd2 = rod((5.5, 0, 11.5), (7.0, 0, 6.0), 0.4, mat("can_green"))
-    m = merge([body, sp, rose, hd, hd2])
-    tipw = R @ np.array((-13.9, 0, 9.7))
-    m = m.xform(R, tuple(s - tipw))
-    parts = [m]
+    body = lathe([(0, 0.01), (0, 3.0), (6.4, 3.0), (6.6, 2.2), (6.7, 0.01)], (0, 0, 0), (0, 0, 1), [mat("can_green")] * 4, seg=24)
+    sp = rod((-2.6, 0, 1.2), (-11.0, 0, 7.5), 0.42, mat("can_green"))
+    rose = lathe([(0, 0.45), (1.0, 1.0), (1.1, 0.01)], (-11.0, 0, 7.5), (-0.79, 0, 0.61), [mat("can_green")] * 2, seg=16)
+    hd = merge([rod((-1.6, 0, 6.5), (-0.6, 0, 9.2), 0.38, mat("can_green")), rod((-0.6, 0, 9.2), (2.4, 0, 9.2), 0.38, mat("can_green")),
+                rod((2.4, 0, 9.2), (3.0, 0, 5.5), 0.38, mat("can_green"))])
+    R = rot_z(yaw) @ rot_y(-0.55 * pour)
+    tip_local = np.array((-11.9, 0, 8.2))
+    off = s - R @ tip_local
+    parts = [merge([body, sp, rose, hd]).xform(R, tuple(off))]
     if pour > 0.05:
-        for k in range(5):
-            o = np.array((0.35 * math.cos(k * 1.26), 0.35 * math.sin(k * 1.26), 0))
-            parts.append(rod(tuple(s + o), tuple(np.array((s[0] + o[0] * 2.5 - 1.2, s[1] + o[1] * 2.5, 0.2))), 0.09, mat("water_drop"), seg=6))
+        for k in range(4):
+            o = np.array((0.35 * math.cos(k * 1.57), 0.35 * math.sin(k * 1.57), 0))
+            bot = np.array((s[0] + o[0] * 2.2 - 0.8, s[1] + o[1] * 2.2, s[2] - drop * min(1.0, pour * 1.4)))
+            parts.append(rod(tuple(s + o * 0.5), tuple(bot), 0.08, mat("water_blue"), seg=6))
     out = merge(parts)
     out.O[:] = obj
     if hand:
-        a = R @ np.array((5.5, 0, 11.5)) + (s - tipw)
-        out = merge([out, hand_on("fist", a, frame_from((0.3, -0.9, 0.3), R @ np.array((0.45, 0, -0.9))), obj=obj + 1)])
+        d = R @ np.array((1.0, 0, 0))
+        anchor = R @ np.array((0.9, 0, 9.2)) + off
+        a = np.array((0.7, -0.6, 0.5))
+        fwd = -(a - d * (a @ d))
+        out = merge([out, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])
     return out
-
-
-CHAIN_PITCH = 1.9
 
 
 def part_top(kind):
