@@ -97,6 +97,14 @@ export function createWoods(aniso = 8) {
   return function wood(name) {
     const sp = SPECIES[name] || SPECIES.pine;
     if (cache.has(name)) return cache.get(name);
+    if (name === 'tile') {   // gạch men: mặt men bóng có đốm nhẹ, cạnh cắt màu xương gốm
+      const c = canvas(1024, 1024), x = c.getContext('2d'), rand = rng(4242);
+      x.fillStyle = '#ecebe7'; x.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 40; i++) { x.strokeStyle = `rgba(150,150,155,${0.04 + rand() * 0.06})`; x.lineWidth = 6 + rand() * 30; x.beginPath(); let px = rand() * 1024, py = rand() * 1024; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (rand() - 0.5) * 260; py += (rand() - 0.5) * 260; x.lineTo(px, py); } x.stroke(); }
+      for (let i = 0; i < 16000; i++) { x.fillStyle = `rgba(${rand() < 0.5 ? '120,120,128' : '255,255,255'},${rand() * 0.18})`; x.fillRect(rand() * 1024, rand() * 1024, 2, 2); }
+      const made = { face: new THREE.MeshStandardMaterial({ map: texture(c, true, aniso), roughness: 0.16, metalness: 0.02 }), end: new THREE.MeshStandardMaterial({ color: 0xcbb28e, roughness: 0.92 }) };
+      cache.set(name, made); return made;
+    }
     if (name === 'white') {   // hộp ốp ống: gỗ sơn trắng như tường
       const made = { face: new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.86 }), end: new THREE.MeshStandardMaterial({ color: 0xe2ded5, roughness: 0.9 }) };
       cache.set(name, made); return made;

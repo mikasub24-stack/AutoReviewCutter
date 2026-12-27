@@ -14,7 +14,7 @@
     'crack', 'tape', 'peel', 'toothpick', 'rubberband', 'unscrew', 'salt', 'peg', 'soap', 'blunt', 'kerf', 'bend', 'corner'];
   // Thời gian tối thiểu của một thao tác (giây): cố ý chậm để người xem kịp làm theo.
   const MIN = { mark: 3.6, line: 4.6, measure: 4.6, xwaste: 4.6, circle: 5, saw: 8, chisel: 8, drill: 6, nail: 6.5, screw: 6, glue: 6, sand: 6, clamp: 5, place: 5, flip: 4, string: 5, check: 3.4,
-    crack: 3.6, tape: 5, peel: 4.4, toothpick: 6.5, rubberband: 5, unscrew: 6, salt: 4.6, peg: 4.6, soap: 5, blunt: 4.6, kerf: 9, bend: 6.5, corner: 11, split: 6.5, arrange: 9 };
+    crack: 3.6, tape: 5, peel: 4.4, toothpick: 6.5, rubberband: 5, unscrew: 6, salt: 4.6, peg: 4.6, soap: 5, blunt: 4.6, kerf: 9, bend: 6.5, corner: 11, split: 6.5, arrange: 9, oval: 12 };
   const NEEDS_AT = ['mark', 'drill', 'nail', 'screw', 'clamp', 'circle', 'crack', 'toothpick', 'rubberband', 'unscrew', 'peg', 'soap', 'blunt', 'corner'];
   const NEEDS_LINE = ['line', 'measure', 'saw', 'string', 'tape'];
   const NEEDS_AREA = ['xwaste', 'chisel', 'glue', 'salt', 'kerf'];
@@ -351,6 +351,7 @@
         next.pieces.push(made);
         break;
       }
+      case 'oval': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'oval', u, v, a: step.a, b: step.b }); break; }   // bộ cảnh: dây vòng qua hai đinh, bút vẽ hình bầu dục
       case 'arrange':   // chỉ bộ cảnh dùng: đưa từng tấm về đúng chỗ ráp; nét đo trên vật cố định (hộp ống) được lau đi
         for (const q of next.pieces) if (q.fixed) q.decals = q.decals.filter(d => !PENCIL.includes(d.k));
         for (const m of step.moves) { const q = pieceOf(next, m.piece); q.cx = m.cx; q.cz = m.cz; q.angle = m.angle || 0; if (m.y != null) q.y = m.y; q.on = ''; }
@@ -402,6 +403,7 @@
       return [moving, after, piece].flatMap(p => [world(p, 0, p.W / 2, p.t), world(p, p.L, p.W / 2, p.t)]);
     }
     if (step.do === 'corner') return outline(pieceOf(applyStep(state, step), step.on)).concat(outline(piece));
+    if (step.do === 'oval') { const [u, v] = uv(piece, step.at); return [world(piece, u - step.a, v - step.b), world(piece, u + step.a, v + step.b)]; }
     if (step.do === 'arrange') { const after = applyStep(state, step); return state.pieces.flatMap(outline).concat(after.pieces.flatMap(outline)); }
     if (step.do === 'bend') return outline(pieceOf(applyStep(state, step), step.on)).concat(outline(piece));
     if (step.area) return [at([step.area[0], step.area[1]]), at([step.area[2], step.area[3]])];
@@ -482,9 +484,10 @@
     const [a, b] = actWindow(seg), out = [];
     if (step.do === 'check') out.push({ name: step.ok ? 'ting' : 'wrong', at: seg.start + 0.55, gain: 0.9 });
     if (step.do === 'nail' || step.do === 'chisel') for (const at of strikes(step, seg)) out.push({ name: 'hammer', at, gain: step.do === 'nail' ? 0.85 : 0.7 });
-    if (['line', 'mark', 'xwaste', 'circle'].includes(step.do)) out.push({ name: 'pencil', at: a + 0.1, dur: Math.max(1, b - a - 0.2), gain: 0.7 });
+    if (['line', 'mark', 'xwaste', 'circle', 'oval'].includes(step.do)) out.push({ name: 'pencil', at: a + 0.1, dur: Math.max(1, b - a - 0.2), gain: 0.7 });
     if (step.do === 'arrange') step.moves.forEach((m, i) => out.push({ name: 'knock', at: a + (b - a) * (i + 0.92) / step.moves.length, gain: 0.5 }));
-    if (step.do === 'saw' || step.do === 'kerf' || step.do === 'split') out.push({ name: 'saw', at: a, dur: b - a, gain: 0.75 });
+    if (step.tile && (step.do === 'saw' || step.do === 'split')) { out.push({ name: 'pencil', at: a + (b - a) * 0.08, dur: (b - a) * 0.56, gain: 0.9 }); out.push({ name: 'knock', at: a + (b - a) * 0.8, gain: 0.9 }); }
+    else if (step.do === 'saw' || step.do === 'kerf' || step.do === 'split') out.push({ name: 'saw', at: a, dur: b - a, gain: 0.75 });
     if (step.do === 'corner') { out.push({ name: 'saw', at: a, dur: (b - a) * 0.5, gain: 0.75 }); out.push({ name: 'knock', at: a + (b - a) * 0.93, gain: 0.7 }); }
     if (step.do === 'crack') out.push({ name: 'knock', at: a + 0.2, gain: 0.95 });
     if (step.do === 'blunt') for (const f of [0.35, 0.6]) out.push({ name: 'hammer', at: a + (b - a) * f, gain: 0.55 });

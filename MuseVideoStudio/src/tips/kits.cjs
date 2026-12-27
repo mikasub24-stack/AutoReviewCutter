@@ -273,7 +273,197 @@ const oneCutCorner = {
   }
 };
 
-const KITS = [trimBox, circleCentre, crossLap, equalStrips, kerfBend, oneCutCorner];
+// ---------- 7. nối góc bất kỳ không cần thước đo góc ----------
+const anyAngle = {
+  id: 'any-angle',
+  shows: 'Two trim strips meet at an odd angle, like the floor trim meeting the slope of a staircase. Lay one over the other, mark where their edges cross, join the marks: a perfect miter at any angle, no protractor and no maths.',
+  numbers: { slope: [20, 50, 35, 'angle of the slope, degrees'], trim_width: [40, 80, 60, 'width of both strips, mm'] },
+  beats: [
+    ['First strip past the corner', 'the first strip is laid along the floor and runs past the corner'],
+    ['Second strip on top', 'the second strip is laid along the slope, right on top of the first'],
+    ['Mark where the edges cross', 'two ticks where their edges cross, one inside, one outside'],
+    ['Join the marks', 'the top strip comes off; a line joins the two marks on each strip'],
+    ['X the waste', 'a big X on the end of each strip that goes past the line'],
+    ['Cut on the lines', 'the saw cuts each strip on its line and the ends fall away'],
+    ['Dry fit', 'the two strips go back together at the corner'],
+    ['Done', 'a tight miter with the inlay lines meeting dead center']
+  ],
+  need: ['Two trim strips', 'Pencil', 'Ruler', 'Fine saw'],
+  example: {
+    hook: 'This corner is not ninety degrees, like the slope under a staircase. You do not need a protractor, or any math.',
+    say: ['Lay the first strip along the flat edge, and let it run past the corner.',
+      'Lay the second strip along the slope, right on top of the first one.',
+      'Mark the two points where their edges cross. One inside, one outside.',
+      'Lift them apart, and join the two marks on each strip.',
+      'Put a big X on the ends you will throw away, so you never cut on the wrong side.',
+      'Saw on the waste side of each line, right up against it.',
+      'Dry fit the two pieces at the corner.',
+      'A tight joint, with the inlays meeting dead center, whatever the angle.'],
+    why: 'Both strips are the same width, so their edges cross exactly on the line that splits the corner in half.'
+  },
+  build(n) {
+    const phi = n.slope * Math.PI / 180, W = n.trim_width, c = Math.cos(phi), sn = Math.sin(phi);
+    const Lleft = 260, LA = Lleft + 2 * W, ext = 2 * W, LB = 380, Zf = 60, tan2 = (1 - c) / sn;
+    const Ix = W * (c - 1) / sn;
+    // tấm A: nằm ngang, mép dưới trên vạch sàn, góc ngoài O ở x = 0
+    const A = { id: 'A', shape: 'board', wood: 'cherry', length: LA, width: W, thickness: 14, inlay: [0.3, 0.7] };
+    const poseA = { cx: -Lleft + LA / 2, cz: Zf - W / 2, angle: 0 };
+    // tấm B: dọc theo dốc, bắt đầu trước góc một đoạn ext (chồng lên A)
+    const B = { id: 'B', shape: 'board', wood: 'cherry', length: LB, width: W, thickness: 14, inlay: [0.3, 0.7] };
+    const rot = (u, v) => { const lx = u - LB / 2, lz = -(v - W / 2); return [lx * c + lz * sn, -lx * sn + lz * c]; };
+    const r0 = rot(ext, 0), poseB = { cx: 0 - r0[0], cz: Zf - r0[1], angle: phi };
+    const away = (p, dx, dz, y) => ({ ...p, cx: p.cx + dx, cz: p.cz + dz, ...(y != null ? { y } : {}) });
+    const nOff = [-sn * (W + 80), -c * (W + 80)];
+    A.pose = away(poseA, 0, -260); B.pose = away(poseB, 120, -340);
+    const fa = (u, v) => [u / LA, v / W], fb = (u, v) => [u / LB, v / W];
+    const steps = [
+      [0, { do: 'arrange', on: 'A', moves: [{ piece: 'A', ...poseA }] }],
+      [1, { do: 'arrange', on: 'A', moves: [{ piece: 'B', ...poseB, y: 14 }] }],
+      [2, { do: 'mark', on: 'B', at: fb(ext, 0.03 * W) }, { do: 'mark', on: 'B', at: fb(ext + W * tan2, 0.97 * W) }],
+      [3, { do: 'arrange', on: 'A', moves: [{ piece: 'B', ...away(poseB, nOff[0], nOff[1]), y: 0 }] }, { do: 'line', on: 'B', from: fb(ext, 0), to: fb(ext + W * tan2, W) }, { do: 'line', on: 'A', from: fa(Lleft, 0), to: fa(Lleft + Ix, W) }],
+      [4, { do: 'xwaste', on: 'A', area: [(Lleft + 6) / LA, 0.08, 0.97, 0.92] }, { do: 'xwaste', on: 'B', area: [0.03, 0.08, (ext - 6) / LB, 0.92] }],
+      [5, { do: 'saw', on: 'A', from: fa(Lleft, 0), to: fa(Lleft + Ix, W) }, { do: 'saw', on: 'B', from: fb(ext, 0), to: fb(ext + W * tan2, W) }],
+      [6, { do: 'arrange', on: 'A', moves: [{ piece: 'B', ...poseB, y: 0 }] }],
+      [7, { do: 'check', on: 'A', ok: true }]
+    ];
+    return { set: { kind: 'wall', floorZ: Zf }, pieces: [A, B], steps };
+  }
+};
+
+// ---------- 8. vẽ hình bầu dục bằng sợi dây ----------
+const ovalString = {
+  id: 'oval-string',
+  shows: 'A perfect oval for a tabletop drawn with two pins and a loop of string: measure half the length from the end of the short line onto the long line to find the two pins, then a pencil pulls the loop tight all the way round.',
+  numbers: { length: [360, 560, 480, 'length of the oval, mm'], width: [200, 340, 280, 'width of the oval, mm'] },
+  beats: [
+    ['Draw a cross', 'a long line and a short line cross at the centre: the length and the width of the oval'],
+    ['Find the two pins', 'the ruler measures half the length from the end of the short line onto the long line, twice: two ticks'],
+    ['Pins and a loop', 'two pins go in at the ticks and a loop of string goes round them and the pencil'],
+    ['Trace the oval', 'the pencil keeps the string tight and goes all the way round'],
+    ['Done', 'a perfect oval, ready to cut']
+  ],
+  need: ['Board', 'Ruler', 'Pencil', 'Two pins', 'String'],
+  example: {
+    hook: 'A round table is easy. A perfect oval looks impossible, until you try this.',
+    say: ['Draw a cross: a long line for the length of the oval, and a short line for its width.',
+      'Measure half the length, from the end of the short line onto the long line. Tick it, then do the same on the other side.',
+      'Push a pin into each tick, and tie a loop of string around both pins and your pencil.',
+      'Keep the string tight, and draw all the way around.',
+      'A perfect oval, and you never touched a compass.'],
+    why: 'Every point you draw keeps the same total distance to the two pins, and that is exactly what an oval is.'
+  },
+  build(n) {
+    const Lx = n.length, Wy = Math.min(n.width, n.length - 60), A = Lx / 2, B = Wy / 2, c = Math.sqrt(A * A - B * B);
+    const L = Lx + 120, W = Wy + 110, f = (u, v) => [u / L, v / W], cu = L / 2, cv = W / 2;
+    const steps = [
+      [0, { do: 'line', on: 'A', from: f(cu - A, cv), to: f(cu + A, cv) }, { do: 'line', on: 'A', from: f(cu, cv - B), to: f(cu, cv + B) }],
+      [1, { do: 'measure', on: 'A', from: f(cu, cv + B), to: f(cu - c, cv), text: cm(A) }, { do: 'mark', on: 'A', at: f(cu - c, cv) }, { do: 'measure', on: 'A', from: f(cu, cv + B), to: f(cu + c, cv), text: cm(A) }, { do: 'mark', on: 'A', at: f(cu + c, cv) }],
+      [2, { do: 'string', on: 'A', from: f(cu - c, cv), to: f(cu + c, cv) }],
+      [3, { do: 'oval', on: 'A', at: f(cu, cv), a: A, b: B }],
+      [4, { do: 'check', on: 'A', ok: true }]
+    ];
+    return { set: { kind: 'mat' }, pieces: [{ id: 'A', shape: 'board', wood: 'plywood', length: L, width: W, thickness: 18, pose: { cx: 0, cz: 0, angle: 0 } }], steps };
+  }
+};
+
+// ================= LÁT GẠCH =================
+// Sàn: tường ở Z = wallZ (phía trên màn hình), hàng gạch đã lát bắt đầu ở Z = rowZ. Gạch 300 mm, ron 3 mm.
+const TILE = 300, GROUT = 3, TT = 9;
+
+// ---------- T1. cắt viên gạch cuối sát tường ----------
+const lastTile = {
+  id: 'last-tile', genre: 'tile',
+  shows: 'The last row against the wall needs every tile cut to a different width. A loose tile on the last full tile, a second tile pushed against the wall on top of it, one line along its edge: the part you cut off fits the gap exactly, with no tape measure.',
+  numbers: { gap: [80, 240, 150, 'gap between the last full row and the wall, mm'] },
+  beats: [
+    ['Loose tile on the last tile', 'a loose tile is laid exactly on top of the last full tile next to the gap'],
+    ['Second tile against the wall', 'another tile goes on top and slides until it touches the wall'],
+    ['Mark along its edge', 'the marker draws a line on the loose tile along the edge of the top tile'],
+    ['X the waste', 'the top tile comes off; a big X on the part that was under it'],
+    ['Score and snap', 'a tile scorer runs once along a ruler on the line, and the tile snaps clean'],
+    ['Drop it in', 'the cut piece drops into the gap, cut edge to the wall'],
+    ['Done', 'a perfect fit against the wall, no measuring']
+  ],
+  need: ['Spare tile', 'Marker', 'Ruler', 'Tile scorer'],
+  example: {
+    hook: 'The last row against the wall is where most tiling jobs go wrong. Every gap is a different size.',
+    say: ['Lay a loose tile exactly on top of the last full tile, right next to the gap.',
+      'Put a second tile on top, and slide it until it touches the wall.',
+      'Now draw a line on the loose tile, right along the edge of the top tile.',
+      'Take the top tile off, and put an X on the part that was under it. That part goes.',
+      'Score the line once with a tile scorer, firm and steady, then snap it.',
+      'Drop the cut piece into the gap, with the cut edge against the wall.',
+      'A perfect fit, and you never touched a tape measure.'],
+    why: 'The top tile is exactly one tile wide, so what it leaves uncovered is exactly the size of the gap.'
+  },
+  build(n) {
+    const G = n.gap, Zw = -Math.round((G + TILE) / 2) - 40, rowZ = Zw + G;
+    const slot = { cx: 0, cz: rowZ + TILE / 2, angle: 0 };
+    const A = { id: 'A', shape: 'board', wood: 'tile', length: TILE, width: TILE, thickness: TT, pose: { cx: 420, cz: rowZ + TILE * 1.5 + GROUT, angle: 0.12 } };
+    const B = { id: 'B', shape: 'board', wood: 'tile', length: TILE, width: TILE, thickness: TT, pose: { cx: -430, cz: rowZ + TILE * 1.5 + GROUT, angle: -0.1 } };
+    const v = (G - 4) / TILE;   // vạch: cách mép gần 4 mm ít hơn khe (chừa ron sát tường)
+    const steps = [
+      [0, { do: 'arrange', on: 'A', moves: [{ piece: 'A', ...slot, y: 0 }] }],
+      [1, { do: 'arrange', on: 'A', moves: [{ piece: 'B', cx: 0, cz: Zw + 4 + TILE / 2, angle: 0, y: TT }] }],
+      [2, { do: 'line', on: 'A', from: [0.02, v], to: [0.98, v] }],
+      [3, { do: 'arrange', on: 'A', moves: [{ piece: 'B', ...B.pose, y: 0 }] }, { do: 'xwaste', on: 'A', area: [0.08, v + 0.05, 0.92, 0.95] }],
+      [4, { do: 'saw', on: 'A', from: [0, v], to: [1, v], tile: true }],
+      [5, { do: 'arrange', on: 'A', moves: [{ piece: 'A', cx: 0, cz: slot.cz - TILE - GROUT, angle: 0, y: 0 }] }],
+      [6, { do: 'check', on: 'A', ok: true }]
+    ];
+    return { set: { kind: 'floor', wallZ: Zw, rowZ, tile: TILE }, pieces: [A, B], steps };
+  }
+};
+
+// ---------- T2. khoét lỗ quanh ống nước ----------
+const pipeHole = {
+  id: 'pipe-hole', genre: 'tile',
+  shows: 'A pipe comes up out of the floor right where a tile goes. Hold the tile in front of the pipe and beside it to mark its four sides, drill one hole where the lines cross, cut through the hole and slide the two halves round the pipe.',
+  numbers: { pipe_size: [20, 50, 32, 'outside diameter of the pipe, mm'], offset: [60, 240, 140, 'how far the pipe is from the left edge of its tile, mm'] },
+  beats: [
+    ['Mark the sides of the pipe', 'the tile lies in front of its place; two lines continue the left and right sides of the pipe onto it'],
+    ['Mark the front and back', 'the tile lies beside its place; two lines continue the front and back of the pipe onto it'],
+    ['Draw the hole', 'a circle in the square where the four lines cross'],
+    ['Drill it', 'a hole saw drills the hole'],
+    ['Cut through the hole', 'one straight cut through the middle of the hole splits the tile in two'],
+    ['Slide the halves in', 'the two halves slide in from both sides and close round the pipe'],
+    ['Done', 'a tile that hugs the pipe with one neat round hole']
+  ],
+  need: ['Tile', 'Marker', 'Ruler', 'Hole saw', 'Tile scorer'],
+  example: {
+    hook: 'A pipe comes up right where your tile goes. Here is how to make the hole in exactly the right spot.',
+    say: ['Lay the tile right in front of its place, and draw two lines that continue the sides of the pipe.',
+      'Now lay it beside its place, and draw two lines for the front and back of the pipe.',
+      'The four lines make a little square. Draw the hole right inside it.',
+      'Drill it with a hole saw, slow and steady.',
+      'Cut straight through the middle of the hole.',
+      'Slide the two halves in from both sides, and they close right around the pipe.',
+      'One neat round hole, exactly where the pipe is.'],
+    why: 'Each pair of lines copies the pipe in one direction, so where they cross is the only spot the pipe can be.'
+  },
+  build(n) {
+    const D = n.pipe_size, r = D / 2, off = Math.max(r + 25, Math.min(TILE - r - 25, n.offset));
+    const Zw = -260, rowZ = Zw + TILE + GROUT, slot = { cx: 0, cz: Zw + TILE / 2 + 1, angle: 0 };
+    const pz = Zw + 150 + 12, px = -TILE / 2 + off;
+    const front = { ...slot, cz: slot.cz + TILE + GROUT }, beside = { ...slot, cx: slot.cx + TILE + GROUT };
+    const u = x => (x - (slot.cx - TILE / 2)) / TILE, vv = z => (TILE / 2 - (z - slot.cz)) / TILE;
+    const A = { id: 'A', shape: 'board', wood: 'tile', length: TILE, width: TILE, thickness: TT, pose: { cx: 470, cz: rowZ + TILE * 1.4, angle: 0.15 } };
+    const c = [u(px), vv(pz)];
+    const steps = [
+      [0, { do: 'arrange', on: 'A', moves: [{ piece: 'A', ...front, y: 0 }] }, { do: 'line', on: 'A', from: [u(px - r), 0.04], to: [u(px - r), 0.96] }, { do: 'line', on: 'A', from: [u(px + r), 0.04], to: [u(px + r), 0.96] }],
+      [1, { do: 'arrange', on: 'A', moves: [{ piece: 'A', ...beside, y: 0 }] }, { do: 'line', on: 'A', from: [0.04, vv(pz - r)], to: [0.96, vv(pz - r)] }, { do: 'line', on: 'A', from: [0.04, vv(pz + r)], to: [0.96, vv(pz + r)] }],
+      [2, { do: 'circle', on: 'A', at: c, r: r + 3 }],
+      [3, { do: 'drill', on: 'A', at: c, d: D + 6 }],
+      [4, { do: 'split', on: 'A', into: 'B', from: [c[0], 0], to: [c[0], 1], tile: true }],
+      [5, { do: 'arrange', on: 'A', moves: [{ piece: 'A', ...slot, y: 0 }, { piece: 'B', ...slot, y: 0 }] }],
+      [6, { do: 'check', on: 'A', ok: true }]
+    ];
+    return { set: { kind: 'floor', wallZ: Zw, rowZ, tile: TILE, fillRow: true, pipe: { x: px, z: pz, r } }, pieces: [A], steps };
+  }
+};
+
+const KITS = [trimBox, circleCentre, crossLap, equalStrips, kerfBend, oneCutCorner, anyAngle, ovalString, lastTile, pipeHole];
+for (const k of KITS) k.genre = k.genre || 'wood';
 const byId = new Map(KITS.map(k => [k.id, k]));
 
 // Mẹo Muse viết theo bộ cảnh → mẹo đã soát (cùng dạng normalizeScript trả về).
@@ -292,7 +482,7 @@ function build(raw) {
   const title = text(raw.title, 64);
   if (!title) throw Error('"title" is empty');
   const need = (Array.isArray(raw.need) ? raw.need : []).map(x => text(x, 26)).filter(Boolean).slice(0, 6);
-  return { kit: kit.id, title, hook: text(raw.hook, 320), why: text(raw.why, 320), need: need.length ? need : kit.need.slice(), set: made.set, pieces: made.pieces, steps, numbers: n };
+  return { kit: kit.id, genre: kit.genre, title, hook: text(raw.hook, 320), why: text(raw.why, 320), need: need.length ? need : kit.need.slice(), set: made.set, pieces: made.pieces, steps, numbers: n };
 }
 
 // Phần dặn Muse: danh sách bộ cảnh, số đo, các nhịp, một ví dụ lời đọc.

@@ -35,6 +35,24 @@ export function pencil() {
   return g;
 }
 
+// Dao rạch gạch cầm tay: bánh xe ở gốc (y = 0), cán cam đi lên +Y như cây bút.
+export function tileScorer() {
+  const g = group(
+    cyl(0.0048, 0.0048, 0.0016, MAT.steel, 0, 0.0048, 0, 24),
+    box(0.0045, 0.012, 0.009, MAT.dark, 0, 0.012, 0),
+    cyl(0.0035, 0.0055, 0.03, MAT.steel, 0, 0.033, 0),
+    cyl(0.0078, 0.0078, 0.1, std(0xe8711a, 0.45), 0, 0.098, 0),
+    cyl(0.0082, 0.0082, 0.012, MAT.black, 0, 0.142, 0)
+  );
+  g.children[0].rotation.z = Math.PI / 2;
+  return g;
+}
+
+// Ống nước nhô lên khỏi sàn: gốc ở mặt sàn, cao h (m).
+export function pipe(r = 0.016, h = 0.14) {
+  return group(cyl(r, r, h, std(0xf1efe8, 0.4), 0, h / 2, 0, 36), cyl(r * 1.25, r * 1.25, 0.012, std(0xdedbd2, 0.5), 0, h - 0.006, 0, 36));
+}
+
 // Êke trong như thợ dùng: cạnh kẻ dọc trục X từ 0 tới len, thân mở về phía +Z; mặt dưới ở y = 0.
 export function setSquare(len = 0.19) {
   const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(len, 0), new THREE.Vector2(0, -len * 0.82)]);

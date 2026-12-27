@@ -181,7 +181,8 @@ function pieceView(piece, seed) {
           }
         } else if (d.k === 'plug') {
           for (const [du, dv] of [[-1.7, -1], [1.7, -0.6], [0, 1.8]]) { ctx.beginPath(); ctx.arc(X(d.u + du), Y(d.v + dv), 2 * px, 0, 7); ctx.fillStyle = '#efdcab'; ctx.fill(); ctx.strokeStyle = 'rgba(90,58,24,.9)'; ctx.lineWidth = 0.7 * px; ctx.stroke(); }
-        } else if (d.k === 'inlay') { stroke(d.a, d.b, 1, 3.2, 'rgba(60,30,10,.5)'); stroke(d.a, d.b, 1, 2.2, 'rgba(240,206,120,.98)'); }
+        } else if (d.k === 'oval') { ctx.strokeStyle = lead; ctx.lineWidth = 1.5 * px; ctx.beginPath(); ctx.ellipse(X(d.u), Y(d.v), d.a * px, d.b * px, 0, 0, -Math.PI * 2 * k, true); ctx.stroke(); }
+        else if (d.k === 'inlay') { stroke(d.a, d.b, 1, 3.2, 'rgba(60,30,10,.5)'); stroke(d.a, d.b, 1, 2.2, 'rgba(240,206,120,.98)'); }
         else if (d.k === 'mark') { stroke([d.u - 6, d.v - 9], [d.u, d.v], sat(k * 2), 1.5, lead); stroke([d.u, d.v], [d.u + 6, d.v - 9], sat(k * 2 - 1), 1.5, lead); }   // dấu chân chim (chữ V nhọn chỉ đúng điểm), không lẫn với dấu X phần bỏ
         else if (d.k === 'line') stroke(d.a, d.b, k, 1.4, lead);
         else if (d.k === 'measure') {
@@ -339,9 +340,9 @@ function cameraKeys() {
     const tip = script.tips[seg.tip], st = states[seg.tip];
     const all = state => state.pieces.flatMap(p => P.outline(p).map(q => V(q[0] / 1000, q[1] / 1000, q[2] / 1000)));
     let k;
-    const flatSet = tip.set && (tip.set.kind === 'wall' || tip.set.kind === 'mat');
+    const flatSet = tip.set && ['wall', 'mat', 'floor'].includes(tip.set.kind);
     if (flatSet && seg.kind !== 'intro' && seg.kind !== 'outro') {   // nhìn gần như thẳng xuống như clip mẫu
-      const wall = tip.set.kind === 'wall', top = (wall ? 80 : 66) * rad, ang = v ? 0 : 0;
+      const wall = tip.set.kind === 'wall', top = (wall ? 80 : tip.set.kind === 'floor' ? 68 : 66) * rad, ang = v ? 0 : 0;
       let pts = all(seg.kind === 'step' ? st[seg.step] : seg.kind === 'card' ? st[0] : st[st.length - 1]);
       if (seg.kind === 'step') {
         const step = tip.steps[seg.step], focus = P.focusPoints(st[seg.step], step).map(p => V(p[0] / 1000, p[1] / 1000, p[2] / 1000));
@@ -418,9 +419,41 @@ function sawLine(piece, cut) {
 const setCache = new Map();
 function setProps(set) {
   const kind = set && set.kind || 'bench';
-  roomBench.visible = kind !== 'wall';
-  scene.background.set(kind === 'wall' ? 0xd9d4cc : 0x2a1d14);
+  roomBench.visible = kind !== 'wall' && kind !== 'floor';
+  scene.background.set(kind === 'wall' || kind === 'floor' ? 0xd9d4cc : 0x2a1d14);
   const g = new THREE.Group();
+  if (kind === 'floor') {   // sàn đang lát: nền vữa xám, các hàng gạch đã lát, tường phía trên màn hình, có thể có ống nước
+    const key = JSON.stringify(set);
+    if (!setCache.has(key)) {
+      const S = set.tile || 300, gap = 3, Zw = set.wallZ, rowZ = set.rowZ, X0 = -900, Z0 = Zw, w = 1800, h = 1300, px = 1;
+      const c = document.createElement('canvas'); c.width = w * px; c.height = h * px; const x = c.getContext('2d');
+      x.fillStyle = '#9a968e'; x.fillRect(0, 0, w, h);
+      for (let i = 0; i < 30000; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '60,58,54' : '200,196,188'},${Math.random() * 0.25})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+      const tile = (tx, tz) => {
+        const g2 = x.createLinearGradient(tx, tz, tx + S, tz + S); g2.addColorStop(0, '#c9c3b8'); g2.addColorStop(1, '#bbb4a8');
+        x.fillStyle = '#8f897f'; x.fillRect(tx - gap / 2, tz - gap / 2, S + gap, S + gap);
+        x.fillStyle = g2; x.fillRect(tx, tz, S, S);
+        x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(tx + 6, tz + 6, S * 0.5, 3); for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '90,86,80' : '235,232,226'},${Math.random() * 0.25})`; x.fillRect(tx + Math.random() * S, tz + Math.random() * S, 2, 2); }
+      };
+      for (let col = -4; col <= 4; col++) {
+        const tx = col * (S + gap) - S / 2 - X0;
+        for (let tz = rowZ - Z0; tz < h; tz += S + gap) tile(tx, tz);
+        if (set.fillRow && col !== 0) tile(tx, rowZ - Z0 - S - gap);
+      }
+      const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+      setCache.set(key, new THREE.MeshStandardMaterial({ map, roughness: 0.35 }));
+    }
+    const fz = set.wallZ / 1000;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.3), setCache.get(key));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, -0.0003, fz + 0.65); floor.receiveShadow = true;
+    if (!setCache.has('wall')) setProps({ kind: 'wall', floorZ: 0 });
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 0.12), setCache.get('wall'));
+    wall.position.set(0, 0.15, fz - 0.06); wall.castShadow = wall.receiveShadow = true;
+    g.add(floor, wall);
+    if (set.pipe) { const pp = Tools.pipe(set.pipe.r / 1000, 0.14); pp.position.set(set.pipe.x / 1000, 0, set.pipe.z / 1000); g.add(pp); }
+    roomBench.visible = false; scene.background.set(0xd9d4cc);
+    return g;
+  }
   if (kind === 'wall') {
     if (!setCache.has('wall')) {
       const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d');
@@ -489,7 +522,9 @@ function buildStage(seg) {
     if (ops.some(o => ['mark', 'line', 'measure', 'xwaste'].includes(o))) flat(Tools.pencil(), Math.PI / 2, 0.005, 1.2);
     if (ops.includes('line')) flat(Tools.setSquare(0.13), 0, 0.001, 0);
     if (ops.includes('measure') && lay.length < 4) flat(Tools.ruler(0.2), 0, 0.001, 0.2);
-    if (ops.includes('saw')) flat(Tools.backSaw(), -Math.PI / 2, 0.009, 0.15);
+    const tiled = tip.genre === 'tile';
+    if (ops.includes('saw') && !tiled) flat(Tools.backSaw(), -Math.PI / 2, 0.009, 0.15);
+    if (tiled && (ops.includes('saw') || ops.includes('split'))) flat(Tools.tileScorer(), Math.PI / 2, 0.008, 0.9);
     if (ops.includes('chisel')) flat(Tools.chisel(), Math.PI / 2, 0.012, -0.8);
     if (ops.includes('nail') || ops.includes('chisel')) flat(Tools.hammer(), Math.PI / 2, 0.014, -0.2);
     if (ops.includes('drill') || ops.includes('screw')) flat(Tools.drill(), -Math.PI / 2, 0.03, 2.3);
@@ -550,7 +585,46 @@ function setupStep(st, seg, tip, list) {
       sq.position.copy(C).add(V(0, 0.0006, 0)).addScaledVector(V(0.4, 0, 0.3), slide + gone); sq.visible = present(t);
     });
   }
-  switch (step.do) {
+  const op = piece.wood === 'tile' && (step.do === 'saw' || step.do === 'split') ? 'tile-' + step.do : step.do;
+  switch (op) {
+    case 'tile-saw': case 'tile-split': {   // gạch: rạch một đường bằng dao rạch dọc thước, rồi bẻ
+      const isSplit = op === 'tile-split', cut = isSplit ? P.splitParts(piece, step) : P.sawParts(piece, step);
+      const { far, near, fa, na, d } = sawLine(piece, cut), len = far.distanceTo(near);
+      const tool = hold(Tools.tileScorer()), rule = hold(Tools.ruler(Math.max(0.3, Math.round((len + 0.1) * 100) / 100)));
+      const perp = V(-d.z, 0, d.x);
+      rule.rotation.y = Math.atan2(-d.z, d.x);
+      const home = far.clone().addScaledVector(d, -0.03).addScaledVector(perp, 0.0045);
+      let made = null, mv = null, gap = null, keep = null;
+      const after2 = P.pieceOf(after, piece.id);
+      if (isSplit) {
+        made = P.pieceOf(after, step.into); mv = pieceView({ ...made }, seg.tip * 37 + seg.step * 7 + 91);
+        mv.pose(made); mv.blocks(made.blocks); mv.decals(made.decals); mv.root.visible = false; st.group.add(mv.root); st.views.set(step.into, mv);
+        gap = W3(piece, cut.p[0] + cut.n[0], cut.p[1] + cut.n[1], 0).sub(W3(piece, cut.p[0], cut.p[1], 0)).normalize().multiplyScalar(2200);
+        keep = after2.blocks;
+      }
+      let snapped = false;
+      update((t, ax) => {
+        const k = busy(t), s = ease((k - 0.08) / 0.56), snap = k >= 0.8;
+        if (snap !== snapped) {
+          snapped = snap;
+          if (isSplit) { view.blocks(snap ? keep : piece.blocks); mv.root.visible = snap; }
+          else { const now = snap ? after2 : piece; view.blocks(now.blocks); view.off(now.off); }
+        }
+        if (snap && !isSplit) { view.decals(after2.decals); view.slide(ease((t - (a + span * 0.82)) / 0.6) * 0.55); }
+        else if (!snap) view.decals([...piece.decals, { k: 'kerf', a: fa, b: na, p: s * 0.35 }]);
+        if (snap && isSplit) { const g2 = ease((t - (a + span * 0.8)) / 0.4); mv.pose({ ...made, cx: made.cx + gap.x * g2, cz: made.cz + gap.z * g2 }); }
+        const slide = 1 - ease((t - seg.start - 0.1) / 0.7), gone = ease((t - (a + span * 0.7)) / 0.6);
+        rule.position.copy(home).addScaledVector(perp, 0.3 * slide + 0.34 * gone); rule.position.y = piece.y / 1000 + piece.t / 1000 + 0.0004; rule.visible = present(t);
+        const tipPos = far.clone().lerp(near, s); tipPos.y = piece.y / 1000 + piece.t / 1000 + (s <= 0 || s >= 1 ? 0.014 : 0.0002);
+        tipPos.add(away(t, ax.armR)).addScaledVector(UP, 0.12 * gone);
+        const pd = dirOf([d, -0.45], [ax.r, 0.3], [UP, 0.85]);
+        tool.position.copy(tipPos); tool.quaternion.setFromUnitVectors(UP, pd); tool.visible = present(t) && k < 0.9;
+        if (k < 0.9) hands.pencil('right', tipPos, pd, ax.armR);
+        const holdAt = far.clone().lerp(near, 0.35).addScaledVector(perp, 0.03); holdAt.y = rule.position.y + 0.004;
+        if (k < 0.75) hands.press('left', holdAt.addScaledVector(perp, 0.3 * slide), dirOf([ax.r, 0.75], [ax.f, -0.6], [UP, -0.28]));
+      });
+      break;
+    }
     case 'mark': {
       const [u, v] = uv(step.at), draw = addDecal({ k: 'mark', u, v }), pen = hold(Tools.pencil());
       update((t, ax) => {
@@ -892,6 +966,27 @@ function setupStep(st, seg, tip, list) {
         const [lo, hi] = [end(-1), end(1)].sort((p, q) => p.dot(ax.r) - q.dot(ax.r));
         hands.pinch('left', lo.add(away(t, ax.armL)), dirOf([ax.r, 0.55], [ax.f, -0.45], [UP, -0.6]));
         hands.pinch('right', hi.add(away(t, ax.armR)), dirOf([ax.r, -0.55], [ax.f, -0.45], [UP, -0.6]));
+      });
+      break;
+    }
+    case 'oval': {   // hai đinh ở hai tiêu điểm, vòng dây, bút căng dây đi một vòng
+      const [u, v] = uv(step.at), A = step.a, B = step.b, c = Math.sqrt(Math.max(0, A * A - B * B)), h = piece.t + 6;
+      const draw = addDecal({ k: 'oval', u, v, a: A, b: B }), pen = hold(Tools.pencil());
+      const f1 = W3(piece, u - c, v, h), f2 = W3(piece, u + c, v, h);
+      const p1 = hold(Tools.pin()), p2 = hold(Tools.pin());
+      p1.position.copy(W3(piece, u - c, v, piece.t)); p2.position.copy(W3(piece, u + c, v, piece.t));
+      let lines = [];
+      update((t, ax) => {
+        const k = ease((busy(t) - 0.08) / 0.84); draw(k);
+        const th = -Math.PI * 2 * k, q = [u + A * Math.cos(th), v + B * Math.sin(th)];
+        for (const l of lines) { st.group.remove(l); l.geometry.dispose(); }
+        const tipPos = at(q[0], q[1], k <= 0 || k >= 1 ? 12 : 0.3), knot = tipPos.clone(); knot.y = f1.y;
+        lines = present(t) ? [cord(f1, knot, 1), cord(knot, f2, 1), cord(f1, f2, 1)] : [];
+        for (const l of lines) st.group.add(l);
+        tipPos.add(away(t, ax.armR));
+        const pd = dirOf([ax.r, 0.5], [ax.f, 0.25], [UP, 0.83]);
+        pen.position.copy(tipPos); pen.quaternion.setFromUnitVectors(UP, pd); pen.visible = present(t);
+        hands.pencil('right', tipPos, pd, ax.armR);
       });
       break;
     }
