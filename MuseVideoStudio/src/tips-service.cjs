@@ -18,10 +18,14 @@ const exists = f => fsp.stat(f).then(s => s.isFile() || s.isDirectory(), () => f
 const stopped = () => Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
 
 // Số tiến trình vẽ: mỗi tiến trình một lõi CPU và khoảng 0,7 GB RAM; chừa một lõi cho máy.
-function defaultWorkers() {
-  const cpus = Math.max(1, (os.cpus() || []).length), ram = Math.floor(os.freemem() / (0.7 * 1024 ** 3));
-  return Math.max(1, Math.min(cpus - 1 || 1, ram || 1, 32));
+// Mỗi tiến trình vẽ dùng khoảng 0,55 GB (đo trên bộ 10 mẹo, 1080p); tính 1 GB cho chắc và chừa 2 GB cho app, Chatterbox, Windows.
+const GB = 1024 ** 3, PER_WORKER = 1 * GB, RESERVE = 2 * GB;
+function defaultWorkers({ cpus = (os.cpus() || []).length, free = os.freemem() } = {}) {
+  const byRam = Math.floor((free - RESERVE) / PER_WORKER);
+  return Math.max(1, Math.min(Math.max(1, cpus - 1), byRam, 12));
 }
+// Lỗi hết RAM của Python/numpy/C++: vẽ lại với ít tiến trình hơn (khúc đã vẽ xong được giữ).
+const isOutOfMemory = e => /MemoryError|Unable to allocate|Cannot allocate memory|out of memory|bad_alloc|paging file is too small/i.test(String(e && e.message || e));
 
 // Python đi kèm app (Windows: resources/tips-runtime/python/python.exe), hoặc python của máy khi chạy từ mã nguồn.
 function findPython({ resourcesPath = process.resourcesPath, configured = '' } = {}) {
@@ -175,7 +179,17 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
       VO_DIR: path.join(pack.dir, 'vo'), SCAN_ASSETS: path.join(pack.dir, 'assets', 'scan'), HAND_ASSETS: path.join(pack.dir, 'assets', 'hand'), FONT_DIR: path.join(pack.dir, 'fonts'), ...extra };
     delete env.VERTICAL;
     if (!extra.TIPS_SCRIPT) delete env.TIPS_SCRIPT;
-    const n = Math.max(1, Math.min(64, Math.round(Number(workers)) || defaultWorkers()));
+    let n = Math.max(1, Math.min(64, Math.round(Number(workers)) || defaultWorkers()));
+    // Chạy farm.py / shorts.py; nếu máy hết RAM thì giảm một nửa số tiến trình và chạy tiếp (khúc nào đã xong thì bỏ qua).
+    const pooled = async (make, options) => {
+      for (;;) {
+        try { return await run(python, make(n), options()); } catch (e) {
+          if (!isOutOfMemory(e) || n <= 1 || signal.aborted) throw e;
+          n = Math.max(1, Math.floor(n / 2));
+          set({ progress: `Máy thiếu RAM, vẽ tiếp với ${n} tiến trình vẽ…` });
+        }
+      }
+    };
     const opt = (onLine = () => {}) => ({ cwd: engine, env, signal, onLine });
     set({ phase: 'prepare', progress: 'Đang chuẩn bị bộ vẽ mẹo…' });
     const result = { dir: out, long: '', shorts: [], texts: [] };
@@ -189,7 +203,7 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
       if (long) {
         const t0 = Date.now(); let first = -1;
         set({ phase: 'render', progress: `Đang vẽ video dài 16:9 (${n} tiến trình vẽ)…`, done: 0, total: acc });
-        await run(python, ['farm.py', path.join(work, 'chunks'), String(n)], opt(l => {
+        await pooled(k => ['farm.py', path.join(work, 'chunks'), String(k)], () => opt(l => {
           const d = farmDone(l); if (!d) return;
           if (first < 0) first = 0;
           set({ done: d.done, total: d.total, progress: `Đang vẽ video dài 16:9: khung ${d.done}/${d.total} (${n} tiến trình vẽ)${speed(d.done, d.total, t0)}` });
@@ -219,7 +233,7 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
           await fsp.mkdir(dir, { recursive: true });
           const have = () => fs.readdirSync(dir).filter(f => f.startsWith(t.id + '_') && f.endsWith('.mp4')).length;
           set({ phase: 'render', progress: `Đang vẽ Short ${k + 1}/${picked.length} (${t.title})…`, done: base, total });
-          await run(python, ['shorts.py', dir, String(n), t.id], { ...opt(l => { if (!/^chunk /.test(l)) return; const d = base + Math.min(si.frames, have() * info.chunk); set({ done: d, total, progress: `Đang vẽ Short ${k + 1}/${picked.length} (${t.title}): khúc ${have()}/${chunks}${speed(d, total, t0)}` }); }), env: { ...env, VERTICAL: '1' } });
+          await pooled(k => ['shorts.py', dir, String(k), t.id], () => ({ ...opt(l => { if (!/^chunk /.test(l)) return; const d = base + Math.min(si.frames, have() * info.chunk); set({ done: d, total, progress: `Đang vẽ Short ${k + 1}/${picked.length} (${t.title}): khúc ${have()}/${chunks}${speed(d, total, t0)}` }); }), env: { ...env, VERTICAL: '1' } }));
           base += si.frames;
           // ghép khúc hình + đoạn tiếng đúng chỗ của mẹo này trong tiếng video dài (như mkshorts.py)
           const parts = fs.readdirSync(dir).filter(f => f.startsWith(t.id + '_') && f.endsWith('.mp4')).sort().map(f => path.join(dir, f));
@@ -271,4 +285,4 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
   return { make, makeMuse, cancel, status, packs: () => listPacks(findPackRoot({ resourcesPath })), get busy() { return state.busy; } };
 }
 
-module.exports = { createTipsService, listPacks, findPython, findPackRoot, defaultWorkers, farmDone, FOLDER };
+module.exports = { createTipsService, listPacks, findPython, findPackRoot, defaultWorkers, isOutOfMemory, farmDone, FOLDER };
