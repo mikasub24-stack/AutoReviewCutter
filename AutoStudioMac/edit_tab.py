@@ -4682,6 +4682,7 @@ class Page(tk.Frame):
     def save_frame_dialog(self):
         """📷 Luu khung hinh dang xem thanh anh (kieu CapCut «Xuat khung hinh»): cung do phan giai voi du an, co chu va lop chong nhu ban xuat."""
         if not self.p["clips"]:self.message.set("Chưa có hình để lưu. Thêm một clip trước.");return
+        import edit_export_ui
         saved=edit_export_ui.load_settings()                                          # nho thu muc lan truoc: anh cua cung bai nam canh nhau
         where=saved.get("frame_folder") or str(Path(os.path.expanduser("~"))/"Pictures")
         name=edit_names.next_numbered(where,self.piece_name())+".png"

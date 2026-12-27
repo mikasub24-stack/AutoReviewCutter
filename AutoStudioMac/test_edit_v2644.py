@@ -191,6 +191,56 @@ class Names(unittest.TestCase):
             self.assertEqual(edit_names.free_name(folder, "Bài", "mp4"), "Bài_2")
 
 
+class SaveFrame(unittest.TestCase):
+    def test_camera_button_suggests_numbered_names_and_remembers_the_folder(self):
+        import os
+        from unittest import mock
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+        except Exception:
+            self.skipTest("no display")
+        if not FF:
+            root.destroy()
+            self.skipTest("no ffmpeg")
+        import edit_export_ui, edit_tab, tools
+        found = dict(tools._FOUND)
+        tools._FOUND["path"] = FF
+        self.addCleanup(lambda: (tools._FOUND.clear(), tools._FOUND.update(found)))
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:      # Windows: ffmpeg xem truoc co the con giu tep
+            video = Path(folder, "chai nhựa.mp4")
+            subprocess.run([FF, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=duration=2:size=320x180:rate=25",
+                            "-pix_fmt", "yuv420p", str(video)], check=True)
+            shots = Path(folder, "shots")
+            shots.mkdir()
+            asked = []
+
+            def ask(**options):
+                asked.append(options)
+                return str(shots / options["initialfile"])
+
+            page = None
+            with mock.patch.object(edit_export_ui, "SETTINGS", Path(folder, "settings.json")), \
+                    mock.patch.object(edit_tab.filedialog, "asksaveasfilename", ask):
+                try:
+                    from types import SimpleNamespace
+                    page = edit_tab.Page(root, SimpleNamespace())
+                    page.p["clips"] = [clip(video, out=2.0)]
+                    page.t = 1.0
+                    name = page.piece_name()
+                    for number in (1, 2):
+                        page.save_frame_dialog()
+                        target = shots / ("%s_%02d.png" % (name, number))
+                        end = time.monotonic() + 30
+                        while time.monotonic() < end and not target.exists():
+                            root.update()
+                            time.sleep(.05)
+                        self.assertTrue(target.exists(), target)
+                    self.assertEqual(asked[1]["initialdir"], str(shots))
+                finally:
+                    root.destroy()
+
+
 class _Info:
     def __init__(self, name, type="tensor(float)", shape=None):
         self.name, self.type, self.shape = name, type, shape
