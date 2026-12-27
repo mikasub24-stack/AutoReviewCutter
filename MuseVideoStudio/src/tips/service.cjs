@@ -33,6 +33,50 @@ async function loadAssets() {
   };
 }
 
+// Khối JSON đầu tiên trọn vẹn trong chuỗi (bỏ phần rác phía sau); null nếu không có.
+function firstJson(text) {
+  const t = String(text || ''), open = t.indexOf('{');
+  if (open < 0) return null;
+  let depth = 0, inString = false, escaped = false;
+  for (let i = open; i < t.length; i++) {
+    const ch = t[i];
+    if (inString) { if (escaped) escaped = false; else if (ch === '\\') escaped = true; else if (ch === '"') inString = false; continue; }
+    if (ch === '"') inString = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}' && !--depth) { try { return JSON.parse(t.slice(open, i + 1)); } catch { return null; } }
+  }
+  return null;
+}
+
+// Ghi meo.json lần lượt (mỗi thư mục một hàng chờ), qua file tạm riêng rồi đổi tên.
+function createSaver() {
+  const queues = new Map();
+  let seq = 0;
+  return function saveProject(dir, project) {
+    const file = path.join(dir, 'meo.json'), text = JSON.stringify(project, null, 1);
+    const next = (queues.get(file) || Promise.resolve()).catch(() => {}).then(async () => {
+      const tmp = `${file}.${process.pid}-${++seq}.tmp`;
+      await fs.writeFile(tmp, text);
+      await fs.rename(tmp, file);
+    });
+    queues.set(file, next);
+    return next;
+  };
+}
+
+// Đọc meo.json; file đã dính đuôi rác (bản cũ) thì lấy khối JSON trọn vẹn ở đầu và ghi lại cho sạch.
+async function readProject(dir, missing) {
+  const file = path.join(dir, 'meo.json');
+  const text = await fs.readFile(file, 'utf8').catch(() => { throw Error(missing); });
+  try { return JSON.parse(text); }
+  catch {
+    const project = firstJson(text);
+    if (!project) throw Error('File nháp meo.json của video này bị hỏng. Bấm «Muse tự làm video» để làm lại từ đầu.');
+    await fs.writeFile(file, JSON.stringify(project, null, 1)).catch(() => {});
+    return project;
+  }
+}
+
 const clock = s => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, '0')}`; };
 const hashtagsOf = (script, extra = []) => [...new Set([...extra, ...script.hashtags])].join(' ');
 
@@ -70,11 +114,9 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
   const check = signal => { if (signal.aborted) throw Object.assign(Error('Đã dừng.'), { name: 'AbortError' }); };
   const exists = file => fs.stat(file).then(s => s.isFile() && s.size > 1000, () => false);
 
-  async function saveProject(dir, project) {
-    const file = path.join(dir, 'meo.json');
-    await fs.writeFile(file + '.tmp', JSON.stringify(project, null, 1));
-    await fs.rename(file + '.tmp', file);
-  }
+  // Nháp được lưu lúc Muse đang viết (không chờ) và lúc dựng: ghi lần lượt từng lần, mỗi lần một file tạm riêng.
+  // Trước đây hai lần ghi cùng lúc vào một file tạm làm meo.json dính đuôi rác («Unexpected non-whitespace character after JSON»).
+  const saveProject = createSaver();
 
   // Vẽ một dòng thời gian thành video không tiếng.
   async function renderSilent({ tools, script, assets, timeline, out, temp, label, signal, workers, log }) {
@@ -160,7 +202,7 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
   async function thumbs({ dir }) {
     if (state.busy) throw Error('Đang làm một video mẹo. Chờ xong hoặc bấm Dừng.');
     if (!thumbnail) throw Error('Chưa nối được Muse vẽ ảnh.');
-    const project = JSON.parse(await fs.readFile(path.join(dir, 'meo.json'), 'utf8').catch(() => { throw Error('Không thấy video mẹo để vẽ ảnh bìa.'); }));
+    const project = await readProject(dir, 'Không thấy video mẹo để vẽ ảnh bìa.');
     if (!project.script) throw Error('Video này chưa có kịch bản. Bấm «Làm tiếp video dang dở».');
     controller = new AbortController();
     const signal = controller.signal;
@@ -199,7 +241,7 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
       if (!voice.status().ready?.chatterbox) throw Error('Chưa cài giọng Chatterbox. Bấm «Cài Chatterbox» rồi bấm lại.');
 
       let dir = resumeDir, project = null;
-      if (dir) project = JSON.parse(await fs.readFile(path.join(dir, 'meo.json'), 'utf8').catch(() => { throw Error('Không đọc được video dang dở. Bấm «Làm video mới».'); }));
+      if (dir) project = await readProject(dir, 'Không đọc được video dang dở. Bấm «Muse tự làm video».');
       if (!project) {
         const stamp = now(), two = n => String(n).padStart(2, '0');
         dir = path.join(root, `${stamp.getFullYear()}-${two(stamp.getMonth() + 1)}-${two(stamp.getDate())}-${two(stamp.getHours())}${two(stamp.getMinutes())}${two(stamp.getSeconds())}`);
@@ -278,4 +320,4 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
   return { make, thumbs, cancel, status, get busy() { return state.busy; } };
 }
 
-module.exports = { createTipsService, loadAssets, longPack, shortPack, packText, thumbPrompt, FOLDER, VOICE };
+module.exports = { createTipsService, firstJson, createSaver, readProject, loadAssets, longPack, shortPack, packText, thumbPrompt, FOLDER, VOICE };

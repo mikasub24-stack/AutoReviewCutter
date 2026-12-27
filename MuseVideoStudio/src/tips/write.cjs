@@ -48,6 +48,7 @@ function topicsInstruction({ count, avoid = [], note = '', marker, fix = '' }) {
     ...(note ? [`The channel owner asks for: ${clean(note, 300)}`] : []),
     ...(avoid.length ? [`Already used in earlier videos, do NOT repeat: ${avoid.slice(-60).join(' | ')}`] : []),
     ...(fix ? [`Your previous reply could not be used: ${fix}`] : []),
+    'Do not ask me to confirm anything and do not ask any question: write the whole answer now, in this one reply.',
     'Reply with ONE JSON object only, no other text:',
     '{"title":"video title that makes people curious, at most 80 characters","intro":"1-2 spoken sentences that hook the viewer with the most painful problem","outro":"1 spoken sentence that asks the viewer a question","description":"3-5 sentences for the YouTube description","hashtags":["#woodworking"],"keywords":["10 to 20 search tags"],"topics":[{"title":"at most 48 characters, names the problem or the surprise","idea":"2 sentences: the problem, then what the hands do to fix it"}]}',
     ...tail(marker)
@@ -97,6 +98,7 @@ function tipsInstruction({ topics, marker, fix = '' }) {
     'Example of one trick:',
     JSON.stringify(EXAMPLE),
     ...(fix ? ['', `Your previous reply could not be used, fix these problems: ${fix}`] : []),
+    'Do not ask me to confirm anything and do not ask any question: write the whole answer now, in this one reply.',
     'Reply with ONE JSON object only, no other text: {"tips":[ ... ]}',
     ...tail(marker)
   ].join('\n');
