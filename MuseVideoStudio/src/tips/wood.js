@@ -112,8 +112,8 @@ export function createWoods(aniso = 8) {
       const made = { face: new THREE.MeshStandardMaterial({ map: texture(c, true, aniso), roughness: 0.95 }), end: new THREE.MeshStandardMaterial({ color: 0x8e8a82, roughness: 0.95 }) };
       cache.set(name, made); return made;
     }
-    if (name === 'white') {   // hộp ốp ống: gỗ sơn trắng như tường
-      const made = { face: new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.86 }), end: new THREE.MeshStandardMaterial({ color: 0xe2ded5, roughness: 0.9 }) };
+    if (name === 'white') {   // hộp ốp ống: sơn xám xanh nhạt, mặt bên tối hơn để thấy rõ khối nổi trên tường
+      const made = { face: new THREE.MeshStandardMaterial({ color: 0xc4ccd3, roughness: 0.8 }), end: new THREE.MeshStandardMaterial({ color: 0x96a0a9, roughness: 0.85 }) };
       cache.set(name, made); return made;
     }
     const rand = rng(name.split('').reduce((v, c) => v * 31 + c.charCodeAt(0), 7) % 2147483000 + 1);

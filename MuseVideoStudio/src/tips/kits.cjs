@@ -29,9 +29,10 @@ const trimBox = {
   shows: 'A trim strip with inlay lines runs along the wall into a boxed-in pipe. Four 45° cuts turn the same strip into five pieces that wrap around the box, with no offcut.',
   numbers: { box_width: [140, 300, 200, 'width of the box, mm'], box_rise: [50, 160, 80, 'how far the box rises above the top of the trim, mm'], trim_width: [40, 80, 60, 'width of the trim strip, mm'] },
   beats: [
+    ['The problem', 'the straight trim strip runs along the floor and crashes into the boxed-in pipe (red cross)'],
     ['Measure the box', 'the ruler measures the box width, then how far it rises above the trim'],
-    ['Tick off the lengths', 'four ticks along the bottom edge of the strip: side, top, side (side = rise + trim width, top = box width)'],
-    ['Draw four 45° lines', 'a set square draws a 45° line at every tick, the first two leaning one way, the last two the other'],
+    ['Tick off the lengths', 'along the bottom edge of the strip the ruler measures side, top, side, with a tick at each end (side = rise + trim width, top = box width)'],
+    ['Draw four 45° lines', 'a set square draws a 45° line at every tick, the first two leaning one way, the last two the other; then the five parts get numbers 1 to 5'],
     ['Cut every line', 'the saw cuts all four lines; the strip is now five pieces, nothing thrown away'],
     ['Swap pieces 2 and 4', 'the pieces move one by one around the box, pieces 2 and 4 trading places'],
     ['Pin it in place', 'a hammer drives a pin into the top piece'],
@@ -40,7 +41,8 @@ const trimBox = {
   need: ['Trim strip', 'Ruler', 'Set square', 'Pencil', 'Fine saw', 'Pins'],
   example: {
     hook: 'Your trim runs straight into a boxed-in pipe on the wall. Here is how to go around it with four cuts, and no offcuts.',
-    say: ['Step one, measure the box. How wide it is, and how far it rises above your trim. Here it is twenty centimeters wide, and rises eight.',
+    say: ['Run it straight, and it crashes right into the box.',
+      'First, measure the box. How wide it is, and how far it rises above your trim. Here it is twenty centimeters wide, and rises eight.',
       'Each side piece is the rise plus the width of the trim, so sixteen. Along one edge of the strip, tick off sixteen, twenty, and sixteen.',
       'Now draw a forty-five degree line at every tick. The first two lean one way, and the last two lean the other way.',
       'Saw each line with a fine-toothed saw. Keep the blade upright, and let it do the work.',
@@ -53,7 +55,9 @@ const trimBox = {
     const B = n.box_width, R = n.box_rise, W = n.trim_width, Hb = R + W, L1 = 150, L5 = 150, L = L1 + 2 * Hb + B + L5;
     const x0 = -B / 2, Zf = Math.round(Hb / 2);
     const strip = { id: 'A', shape: 'board', wood: 'cherry', length: L, width: W, thickness: 14, inlay: [0.3, 0.7], pose: { cx: 0, cz: Zf - Hb - W - 120 - W / 2, angle: 0 } };
-    const box = { id: 'BOX', shape: 'board', wood: 'white', length: B, width: Hb, thickness: 46, fixed: true, pose: { cx: 0, cz: Zf - Hb / 2, angle: 0 } };
+    const BH = 70, box = { id: 'BOX', shape: 'board', wood: 'white', length: B, width: Hb, thickness: BH, fixed: true, pose: { cx: 0, cz: Zf - Hb / 2, angle: 0 } };
+    const work = { cx: 0, cz: Zf + 150 + W / 2, angle: 0 };   // nẹp nằm trên sàn trước tường để đo, kẻ, cưa (không đè lên ống)
+    strip.pose = { cx: -60, cz: Zf - W / 2 + 160, angle: 0 };
     const t1 = L1, t2 = L1 + Hb, t3 = L1 + Hb + B, t4 = L1 + 2 * Hb + B;
     const slot = [
       [[0, 0], [t1, 0], [t1 - W, W], [0, W]],
@@ -74,15 +78,20 @@ const trimBox = {
     const poses = ids.map((id, i) => ({ piece: id, ...poseFor(L, W, slot[i], place[i]) }));
     const f = (u, v) => [u / L, v / W];
     const steps = [
-      [0, { do: 'measure', on: 'BOX', from: [0, 0.86], to: [1, 0.86], text: cm(B) }, { do: 'measure', on: 'BOX', from: [0.12, W / Hb], to: [0.12, 1], text: cm(R) }],
-      [1, ...[t1, t2, t3, t4].map(u => ({ do: 'mark', on: 'A', at: f(u, W * 0.24) }))],
-      [2, { do: 'line', on: 'A', from: f(t1, 0), to: f(t1 - W, W) }, { do: 'line', on: 'A', from: f(t2, 0), to: f(t2 - W, W) }, { do: 'line', on: 'A', from: f(t3, 0), to: f(t3 + W, W) }, { do: 'line', on: 'A', from: f(t4, 0), to: f(t4 + W, W) }],
-      [3, { do: 'split', on: 'A', into: 'B', from: f(t1, 0), to: f(t1 - W, W) }, { do: 'split', on: 'B', into: 'C', from: f(t2, 0), to: f(t2 - W, W) }, { do: 'split', on: 'C', into: 'D', from: f(t3, 0), to: f(t3 + W, W) }, { do: 'split', on: 'D', into: 'E', from: f(t4, 0), to: f(t4 + W, W) }],
-      [4, { do: 'arrange', on: 'A', moves: [poses[0], poses[3], poses[2], poses[1], poses[4]] }],
-      [5, { do: 'nail', on: 'C', at: f(t2 + B / 2, W / 2) }],
-      [6, { do: 'check', on: 'C', ok: true }]
+      [0, { do: 'arrange', on: 'A', moves: [{ piece: 'A', cx: 0, cz: Zf - W / 2, angle: 0, y: BH }] }, { do: 'check', on: 'BOX', ok: false, note: 'Boxed-in pipe', noteAt: [0.5, 0.75] }],
+      [1, { do: 'arrange', on: 'A', moves: [{ piece: 'A', ...work, y: 0 }] }, { do: 'measure', on: 'BOX', from: [0, 0.86], to: [1, 0.86], text: cm(B) }, { do: 'measure', on: 'BOX', from: [0.12, W / Hb], to: [0.12, 1], text: cm(R) }],
+      [2, { do: 'mark', on: 'A', at: f(t1, W * 0.3) }, { do: 'measure', on: 'A', from: f(t1, W * 0.14), to: f(t2, W * 0.14), text: cm(Hb) }, { do: 'mark', on: 'A', at: f(t2, W * 0.3) },
+        { do: 'measure', on: 'A', from: f(t2, W * 0.14), to: f(t3, W * 0.14), text: cm(B) }, { do: 'mark', on: 'A', at: f(t3, W * 0.3) },
+        { do: 'measure', on: 'A', from: f(t3, W * 0.14), to: f(t4, W * 0.14), text: cm(Hb) }, { do: 'mark', on: 'A', at: f(t4, W * 0.3) }],
+      [3, { do: 'line', on: 'A', from: f(t1, 0), to: f(t1 - W, W) }, { do: 'line', on: 'A', from: f(t2, 0), to: f(t2 - W, W) }, { do: 'line', on: 'A', from: f(t3, 0), to: f(t3 + W, W) }, { do: 'line', on: 'A', from: f(t4, 0), to: f(t4 + W, W) },
+        ...[[t1 / 2, '1'], [(t1 + t2) / 2 - W / 2, '2'], [(t2 + t3) / 2, '3'], [(t3 + t4) / 2 + W / 2, '4'], [(t4 + L) / 2, '5']].map(([u, n]) => ({ do: 'write', on: 'A', at: f(u, W * 0.55), text: n }))],
+      [4, { do: 'split', on: 'A', into: 'B', from: f(t1, 0), to: f(t1 - W, W) }, { do: 'split', on: 'B', into: 'C', from: f(t2, 0), to: f(t2 - W, W) }, { do: 'split', on: 'C', into: 'D', from: f(t3, 0), to: f(t3 + W, W) }, { do: 'split', on: 'D', into: 'E', from: f(t4, 0), to: f(t4 + W, W) }],
+      [5, { do: 'arrange', on: 'A', moves: [poses[0], poses[3], poses[2], poses[1], poses[4]] }],
+      [6, { do: 'nail', on: 'C', at: f(t2 + B / 2, W / 2) }],
+      [7, { do: 'check', on: 'C', ok: true }]
     ];
-    return { set: { kind: 'wall', floorZ: Zf }, pieces: [box, strip], steps };
+    // ống nước đi lên tường từ đỉnh hộp
+    return { set: { kind: 'wall', floorZ: Zf, pipes: [{ x1: 0, z1: Zf - Hb + 10, x2: 0, z2: Zf - Hb - 900, r: 16 }] }, pieces: [box, strip], steps };
   }
 };
 
@@ -326,7 +335,10 @@ const anyAngle = {
       [6, { do: 'arrange', on: 'A', moves: [{ piece: 'B', ...poseB, y: 0 }] }],
       [7, { do: 'check', on: 'A', ok: true }]
     ];
-    return { set: { kind: 'wall', floorZ: Zf }, pieces: [A, B], steps };
+    // cầu thang: thành bậc chạy dọc dốc, ngay trên nẹp B
+    const off = W + 115, sx = (ext + LB / 2) * c - sn * off, sy = (ext + LB / 2) * sn + c * off;
+    const stair = { x: sx, z: Zf - sy, w: LB + 2 * W, d: 230, h: 90, angle: phi, color: 0xb27a48 };
+    return { set: { kind: 'wall', floorZ: Zf, blocks: [stair] }, pieces: [A, B], steps };
   }
 };
 

@@ -181,9 +181,12 @@ function pieceView(piece, seed) {
           }
         } else if (d.k === 'plug') {
           for (const [du, dv] of [[-1.7, -1], [1.7, -0.6], [0, 1.8]]) { ctx.beginPath(); ctx.arc(X(d.u + du), Y(d.v + dv), 2 * px, 0, 7); ctx.fillStyle = '#efdcab'; ctx.fill(); ctx.strokeStyle = 'rgba(90,58,24,.9)'; ctx.lineWidth = 0.7 * px; ctx.stroke(); }
+        } else if (d.k === 'text') {   // số viết tay bằng bút chì
+          ctx.save(); ctx.translate(X(d.u), Y(d.v)); ctx.globalAlpha = sat(k * 1.6);
+          ctx.font = `700 ${26 * px}px TipsFont, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = lead; ctx.fillText(d.text, 0, 0); ctx.restore();
         } else if (d.k === 'oval') { ctx.strokeStyle = lead; ctx.lineWidth = 1.5 * px; ctx.beginPath(); ctx.ellipse(X(d.u), Y(d.v), d.a * px, d.b * px, 0, 0, -Math.PI * 2 * k, true); ctx.stroke(); }
         else if (d.k === 'inlay') { stroke(d.a, d.b, 1, 3.2, 'rgba(60,30,10,.5)'); stroke(d.a, d.b, 1, 2.2, 'rgba(240,206,120,.98)'); }
-        else if (d.k === 'mark') { stroke([d.u - 6, d.v - 9], [d.u, d.v], sat(k * 2), 1.5, lead); stroke([d.u, d.v], [d.u + 6, d.v - 9], sat(k * 2 - 1), 1.5, lead); }   // dấu chân chim (chữ V nhọn chỉ đúng điểm), không lẫn với dấu X phần bỏ
+        else if (d.k === 'mark') { stroke([d.u - 9, d.v - 13], [d.u, d.v], sat(k * 2), 2.3, lead); stroke([d.u, d.v], [d.u + 9, d.v - 13], sat(k * 2 - 1), 2.3, lead); }   // dấu chân chim (chữ V nhọn chỉ đúng điểm), không lẫn với dấu X phần bỏ
         else if (d.k === 'line') stroke(d.a, d.b, k, 1.4, lead);
         else if (d.k === 'measure') {
           stroke(d.a, d.b, k, 0.9, lead);
@@ -342,7 +345,7 @@ function cameraKeys() {
     let k;
     const flatSet = tip.set && ['wall', 'mat', 'floor'].includes(tip.set.kind);
     if (flatSet && seg.kind !== 'intro' && seg.kind !== 'outro') {   // nhìn gần như thẳng xuống như clip mẫu
-      const wall = tip.set.kind === 'wall', top = (wall ? 80 : tip.set.kind === 'floor' ? 68 : 66) * rad, ang = v ? 0 : 0;
+      const wall = tip.set.kind === 'wall', top = (wall ? 64 : tip.set.kind === 'floor' ? 68 : 66) * rad, ang = v ? 0 : 0;
       let pts = all(seg.kind === 'step' ? st[seg.step] : seg.kind === 'card' ? st[0] : st[st.length - 1]);
       if (seg.kind === 'step') {
         const step = tip.steps[seg.step], focus = P.focusPoints(st[seg.step], step).map(p => V(p[0] / 1000, p[1] / 1000, p[2] / 1000));
@@ -478,6 +481,16 @@ function setProps(set) {
     const line = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.006), new THREE.MeshBasicMaterial({ color: 0x9c9284, transparent: true, opacity: 0.55 }));
     line.rotation.x = -Math.PI / 2; line.position.set(0, -0.0002, fz + 0.003);
     g.add(wall, floor, line);
+    for (const pp of set.pipes || []) {   // ống nước nằm dọc tường, chui vào hộp
+      const len = Math.hypot(pp.x2 - pp.x1, pp.z2 - pp.z1) / 1000, m = new THREE.Mesh(new THREE.CylinderGeometry(pp.r / 1000, pp.r / 1000, len, 32), new THREE.MeshStandardMaterial({ color: 0xd9dcdf, roughness: 0.35, metalness: 0.2 }));
+      m.rotation.z = Math.PI / 2; m.rotation.y = -Math.atan2(pp.z2 - pp.z1, pp.x2 - pp.x1);
+      m.position.set((pp.x1 + pp.x2) / 2000, pp.r / 1000, (pp.z1 + pp.z2) / 2000); m.castShadow = m.receiveShadow = true; g.add(m);
+      for (const f of [0.25, 0.7]) { const clip = new THREE.Mesh(new THREE.TorusGeometry(pp.r / 1000 + 0.002, 0.0025, 8, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.5, metalness: 0.4 })); clip.position.set(lerp(pp.x1, pp.x2, f) / 1000, 0, lerp(pp.z1, pp.z2, f) / 1000); clip.rotation.y = Math.atan2(pp.x2 - pp.x1, pp.z2 - pp.z1); g.add(clip); }
+    }
+    for (const b of set.blocks || []) {   // khối nổi trên tường (thành cầu thang …)
+      const m = new THREE.Mesh(new THREE.BoxGeometry(b.w / 1000, b.h / 1000, b.d / 1000), new THREE.MeshStandardMaterial({ color: b.color || 0xc4ccd3, roughness: 0.75 }));
+      m.position.set(b.x / 1000, b.h / 2000, b.z / 1000); m.rotation.y = b.angle || 0; m.castShadow = m.receiveShadow = true; g.add(m);
+    }
   }
   if (kind === 'mat') {
     if (!setCache.has('mat')) {
@@ -498,10 +511,12 @@ function setProps(set) {
 function buildStage(seg) {
   const tip = script.tips[seg.tip], list = states[seg.tip];
   const group = new THREE.Group(); scene.add(group);
-  group.add(setProps(tip.set));
+  const opening = seg.kind === 'intro' || seg.kind === 'outro', flat = tip.set && tip.set.kind !== 'bench';
+  group.add(setProps(opening ? null : tip.set));
   const index = seg.kind === 'step' ? seg.step : seg.kind === 'card' || seg.kind === 'intro' ? 0 : list.length - 1;
   const state = list[index], views = new Map();
   state.pieces.forEach((source, i) => {
+    if (opening && flat) return;   // mở / kết bài: chỉ bàn thợ và dụng cụ, không bê nẹp, hộp ống lên bàn
     const piece = { ...source }, view = pieceView(piece, seg.tip * 37 + i * 11 + 5);
     const step = seg.kind === 'step' ? tip.steps[seg.step] : null;
     // đồ mà bước này tự diễn (đinh đang kẹp, vít đang gỡ) thì không dựng sẵn
@@ -516,7 +531,7 @@ function buildStage(seg) {
   if (seg.kind === 'intro' || seg.kind === 'outro') {
     const layout = Tools.spread();
     if (vertical()) layout.rotation.y = Math.PI / 2;
-    const front = Math.max(...state.pieces.map(p => p.W)) / 2000;
+    const front = opening && flat ? 0.06 : Math.max(...state.pieces.map(p => p.W)) / 2000;
     layout.position.set(0, 0, front * 0.3);
     layout.children.forEach(c => { const z = c.position.z; c.position.z = z < 0 ? z - front - 0.02 : z + front + 0.01; });
     group.add(layout);
@@ -579,6 +594,7 @@ function setupStep(st, seg, tip, list) {
   const addDecal = (extra) => (k, kerf) => view.decals([...piece.decals, { ...extra, p: k }]);
   const pill = (point, text, k, bad) => ({ point, text, k, bad });
 
+  if (step.note) { const np = at(...uv(step.noteAt || [0.5, 0.5])); update(t => st.pills.push(pill(np, step.note, t - (seg.start + 0.5), true))); }
   if (step.prop && step.prop.k === 'square') {   // êke lớn nằm sẵn, góc vuông đặt lên mép (bộ cảnh tìm tâm)
     const C = at(...uv(step.prop.corner)), dA = at(...uv(step.prop.a)).sub(C), dB = at(...uv(step.prop.b)).sub(C);
     const len = Math.max(dA.length(), dB.length() / 0.82) + 0.03;
@@ -605,7 +621,7 @@ function setupStep(st, seg, tip, list) {
       if (isSplit) {
         made = P.pieceOf(after, step.into); mv = pieceView({ ...made }, seg.tip * 37 + seg.step * 7 + 91);
         mv.pose(made); mv.blocks(made.blocks); mv.decals(made.decals); mv.root.visible = false; st.group.add(mv.root); st.views.set(step.into, mv);
-        gap = W3(piece, cut.p[0] + cut.n[0], cut.p[1] + cut.n[1], 0).sub(W3(piece, cut.p[0], cut.p[1], 0)).normalize().multiplyScalar(2200);
+        gap = W3(piece, cut.p[0] + cut.n[0], cut.p[1] + cut.n[1], 0).sub(W3(piece, cut.p[0], cut.p[1], 0)).normalize().multiplyScalar(P.SPLIT_GAP);
         keep = after2.blocks;
       }
       let snapped = false;
@@ -618,7 +634,7 @@ function setupStep(st, seg, tip, list) {
         }
         if (snap && !isSplit) { view.decals(after2.decals); view.slide(ease((t - (a + span * 0.82)) / 0.6) * 0.55); }
         else if (!snap) view.decals([...piece.decals, { k: 'kerf', a: fa, b: na, p: s * 0.35 }]);
-        if (snap && isSplit) { const g2 = ease((t - (a + span * 0.8)) / 0.4); mv.pose({ ...made, cx: made.cx + gap.x * g2, cz: made.cz + gap.z * g2 }); }
+        if (snap && isSplit) { const g2 = 1 - ease((t - (a + span * 0.8)) / 0.4); mv.pose({ ...made, cx: made.cx - gap.x * g2, cz: made.cz - gap.z * g2 }); }
         const slide = 1 - ease((t - seg.start - 0.1) / 0.7), gone = ease((t - (a + span * 0.7)) / 0.6);
         rule.position.copy(home).addScaledVector(perp, 0.3 * slide + 0.34 * gone); rule.position.y = piece.y / 1000 + piece.t / 1000 + 0.0004; rule.visible = present(t);
         const tipPos = far.clone().lerp(near, s); tipPos.y = piece.y / 1000 + piece.t / 1000 + (s <= 0 || s >= 1 ? 0.014 : 0.0002);
@@ -652,11 +668,23 @@ function setupStep(st, seg, tip, list) {
       });
       break;
     }
+    case 'write': {
+      const [u, v] = uv(step.at), draw = addDecal({ k: 'text', u, v, text: step.text }), pen = hold(Tools.pencil());
+      update((t, ax) => {
+        const k = sat((busy(t) - 0.15) / 0.55); draw(k);
+        const w = k > 0 && k < 1 ? [Math.sin(k * 19) * 5, Math.cos(k * 13) * 6] : [0, 0];
+        const tipPos = at(u + w[0], v + w[1], k > 0 && k < 1 ? 0.3 : 14).add(away(t, ax.armR));
+        const d = dirOf([ax.r, 0.5], [ax.f, 0.28], [UP, 0.82]);
+        pen.position.copy(tipPos); pen.quaternion.setFromUnitVectors(UP, d); pen.visible = present(t);
+        hands.pencil('right', tipPos, d, ax.armR);
+      });
+      break;
+    }
     case 'mark': {
       const [u, v] = uv(step.at), draw = addDecal({ k: 'mark', u, v }), pen = hold(Tools.pencil());
       update((t, ax) => {
         const k = sat((busy(t) - 0.25) / 0.45); draw(k);
-        const wig = k < 0.5 ? [-6 + k * 12, -9 + k * 18] : [(k - 0.5) * 12, -(k - 0.5) * 18];
+        const wig = k < 0.5 ? [-9 + k * 18, -13 + k * 26] : [(k - 0.5) * 18, -(k - 0.5) * 26];
         const tipPos = (k > 0 && k < 1 ? at(u + wig[0], v + wig[1]) : at(u, v, k >= 1 ? 16 : 14)).add(away(t, ax.armR));
         const d = dirOf([ax.r, 0.5], [ax.f, 0.28], [UP, 0.82]);
         pen.position.copy(tipPos); pen.quaternion.setFromUnitVectors(UP, d); pen.visible = present(t);
@@ -776,7 +804,7 @@ function setupStep(st, seg, tip, list) {
       const dust = particles(300, piece.wood === 'walnut' ? 0x8a6242 : 0xe2bd86, 0.0024); hold(dust.mesh);
       const made = P.pieceOf(after, step.into), mv = pieceView({ ...made }, seg.tip * 37 + seg.step * 7 + 91);
       mv.pose(made); mv.blocks(made.blocks); mv.decals(made.decals); mv.root.visible = false; st.group.add(mv.root); st.views.set(step.into, mv);
-      const gap = W3(piece, cut.p[0] + cut.n[0], cut.p[1] + cut.n[1], 0).sub(W3(piece, cut.p[0], cut.p[1], 0)).normalize().multiplyScalar(1600);
+      const gap = W3(piece, cut.p[0] + cut.n[0], cut.p[1] + cut.n[1], 0).sub(W3(piece, cut.p[0], cut.p[1], 0)).normalize().multiplyScalar(P.SPLIT_GAP);
       const keep = P.pieceOf(after, piece.id).blocks;
       let split = false;
       const stroke = Math.max(0.03, Math.min(0.075, (length - width) / 2));
@@ -784,7 +812,7 @@ function setupStep(st, seg, tip, list) {
         const k = sat((busy(t) - 0.04) / 0.8), depth = piece.t / 1000 * Math.min(1, k * 1.04);
         if (k >= 1 !== split) { split = k >= 1; view.blocks(split ? keep : piece.blocks); mv.root.visible = split; }
         view.decals(split ? piece.decals : [...piece.decals, { k: 'kerf', a: fa, b: na, p: k }]);
-        if (split) { const g = ease((t - (a + span * 0.82)) / 0.5); mv.pose({ ...made, cx: made.cx + gap.x * g, cz: made.cz + gap.z * g }); }
+        if (split) { const g = 1 - ease((t - (a + span * 0.82)) / 0.5); mv.pose({ ...made, cx: made.cx - gap.x * g, cz: made.cz - gap.z * g }); }
         const moving = t > a + 0.1 && k < 1;
         const s = moving ? Math.sin((t - a) * Math.PI * 2 * 1.25) * stroke : 0;
         const lift = split ? 0.07 * ease((t - (a + span * 0.84)) / 0.4) + piece.t / 1000 : 0;
