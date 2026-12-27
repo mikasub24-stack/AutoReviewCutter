@@ -34,7 +34,21 @@ const IDEAS = [
   'screw spins in a stripped hole: glued toothpicks make the thread bite again (screw, check false, unscrew, toothpick, screw, check)'
 ];
 
-function topicsInstruction({ count, avoid = [], note = '', marker, fix = '' }) {
+function topicsInstruction({ count, avoid = [], note = '', marker, fix = '', genre = 'wood' }) {
+  const g = Kits.genreOf(genre), G = Kits.GENRES[g], kits = Kits.kitsOf(g);
+  if (!G.freeform) return [   // thể loại chỉ có cảnh làm sẵn: Muse chọn thứ tự, đặt tên, viết mở bài
+    `You write an English YouTube channel of ${G.channel}.`,
+    `This video has exactly ${kits.length} tricks, one for each of these ready-made 3D scenes (the app animates each one exactly):`,
+    ...kits.map(k => `- "${k.id}": ${k.shows}`),
+    'Give each a catchy title in your own words and order them so the video is hard to leave: the most surprising one first, the most satisfying one last.',
+    ...(note ? [`The channel owner asks for: ${clean(note, 300)}`] : []),
+    ...(avoid.length ? [`Titles of earlier videos, use new wording: ${avoid.slice(-60).join(' | ')}`] : []),
+    ...(fix ? [`Your previous reply could not be used: ${fix}`] : []),
+    'Do not ask me to confirm anything and do not ask any question: write the whole answer now, in this one reply.',
+    'Reply with ONE JSON object only, no other text:',
+    `{"title":"video title that makes people curious, at most 80 characters","intro":"1-2 spoken sentences that hook the viewer with the most painful problem","outro":"1 spoken sentence that asks the viewer a question","description":"3-5 sentences for the YouTube description","hashtags":["${G.tag}"],"keywords":["10 to 20 search tags"],"topics":[{"title":"at most 48 characters","idea":"2 sentences: the problem, then the trick","kit":"its scene id"}]}`,
+    ...tail(marker)
+  ].join('\n');
   return [
     'You write an English YouTube channel of clever woodworking bench tricks, filmed as slow 3D close-ups of two hands with a pencil, square, ruler, saw and chisel.',
     `Choose ${count} different tricks. Each one must be a clever measuring, marking, cutting or joint trick that looks like magic the first time you see it (a geometry shortcut, a layout trick, a one-cut joint, a flush joint), or a surprising cheap fix for an annoying problem. Every trick must be useful at a real bench, and the viewer must be able to copy it step by step.`,
@@ -45,7 +59,7 @@ function topicsInstruction({ count, avoid = [], note = '', marker, fix = '' }) {
     'Each trick is animated as a 3D scene of two hands on a workbench with 1-3 flat boards or discs.',
     'Only these things exist in the scene: pencil, try square, ruler, compass, back saw, chisel and hammer, drill and driver, nails, screws, wood glue, sanding block, clamp, string with two pins, blue masking tape, toothpicks, a rubber band, table salt, a clothes peg, a bar of soap. No power saw, router, lathe, plane, coins, bottles, metal parts, paint or finishes.',
     'READY-MADE SCENES: these tricks have a real setting (a wall with a boxed-in pipe, a green cutting mat) and an exact finished result, so they look best. Use every one that fits this video, once each, and give that topic "kit" with its id:',
-    ...Kits.KITS.map(k => `- "${k.id}": ${k.shows}`),
+    ...kits.map(k => `- "${k.id}": ${k.shows}`),
     'Other proven ideas you may use and build on (mix them with your own, do not repeat one):',
     ...IDEAS.map(t => `- ${t}`),
     ...(note ? [`The channel owner asks for: ${clean(note, 300)}`] : []),
@@ -74,11 +88,20 @@ function kitPart(topics) {
 function tipsInstruction({ topics, marker, fix = '' }) {
   const own = topics.filter(t => !t.kit);
   return [
-    'Write the shooting script for these woodworking tricks of our video:',
+    'Write the shooting script for these tricks of our video:',
     ...topics.map(t => `${t.n}. ${t.title} — ${t.idea}${t.kit ? ` (ready-made scene "${t.kit}")` : ''}`),
     '',
     ...kitPart(topics),
-    ...(own.length ? [`TRICKS YOU BUILD YOURSELF (${own.map(t => t.n).join(', ')}):`] : []),
+    ...(own.length ? [`TRICKS YOU BUILD YOURSELF (${own.map(t => t.n).join(', ')}):`, ...ownRules()] : []),
+    ...(fix ? ['', `Your previous reply could not be used, fix these problems: ${fix}`] : []),
+    'Do not ask me to confirm anything and do not ask any question: write the whole answer now, in this one reply.',
+    'Reply with ONE JSON object only, no other text: {"tips":[ ... ]}',
+    ...tail(marker)
+  ].join('\n');
+}
+
+function ownRules() {
+  return [
     'The video is a 3D animation of hands working on a workbench, seen from above at an angle. Every step is animated exactly from your data, so the numbers must be right.',
     'STORY of every trick: do it slowly, one action per step, the way a carpenter shows an apprentice: the hand ticks with the pencil, draws the lines, puts a big X on every part that will be cut or chiselled away (always before the cut), then cuts or fits, and the last step is a check with "ok": true that proves it worked. Only a problem-and-fix trick first shows the problem (a check with "ok": false). When the trick draws a cut line, finish it in the same trick: X the waste, then saw or chisel it, so the viewer sees the finished result.',
     'COORDINATES: a board is seen flat from above. x = fraction along its length (0 = left end, 1 = right end). y = fraction across its width (0 = edge nearest the viewer, 1 = far edge).',
@@ -115,15 +138,13 @@ function tipsInstruction({ topics, marker, fix = '' }) {
     '"say": two short spoken sentences (18 to 30 words): first what the hands do, with the numbers, then why it matters; lively plain English, no numbering, no emoji. "label": at most 36 characters.',
     'Each trick also has "n" (its number above), "title", "hook" (one spoken sentence that makes the viewer feel the problem), "why" (one short spoken sentence on why it works) and "need" (up to 4 short tool names).',
     'Example of one trick:',
-    JSON.stringify(EXAMPLE),
-    ...(fix ? ['', `Your previous reply could not be used, fix these problems: ${fix}`] : []),
-    'Do not ask me to confirm anything and do not ask any question: write the whole answer now, in this one reply.',
-    'Reply with ONE JSON object only, no other text: {"tips":[ ... ]}',
-    ...tail(marker)
-  ].join('\n');
+    JSON.stringify(EXAMPLE)
+  ];
 }
 
-function parseTopics(reply, { count, avoid = [] }) {
+function parseTopics(reply, { count, avoid = [], genre = 'wood' }) {
+  const kitIds = Kits.kitsOf(genre).map(k => k.id), onlyKits = !Kits.GENRES[Kits.genreOf(genre)].freeform;
+  if (onlyKits) count = Math.min(count, kitIds.length);
   const raw = extractJson(reply);
   const used = new Set(avoid.map(t => clean(t, 64).toLowerCase()));
   const topics = [];
@@ -131,11 +152,12 @@ function parseTopics(reply, { count, avoid = [] }) {
     const title = clean(t && t.title, 64), idea = clean(t && t.idea, 320);
     if (!title || !idea || used.has(title.toLowerCase())) continue;
     used.add(title.toLowerCase());
-    const kit = Kits.KITS.some(k => k.id === String(t.kit || '').trim()) && !topics.some(q => q.kit === String(t.kit).trim()) ? String(t.kit).trim() : '';
+    const kit = kitIds.includes(String(t.kit || '').trim()) && !topics.some(q => q.kit === String(t.kit).trim()) ? String(t.kit).trim() : '';
+    if (onlyKits && !kit) continue;
     topics.push({ n: topics.length + 1, title, idea, ...(kit ? { kit } : {}) });
     if (topics.length === count) break;
   }
-  if (topics.length < Math.min(count, Math.max(MIN_TIPS, count - 2))) throw fixable(`Muse mới đưa ${topics.length}/${count} đề tài.`, `"topics" had only ${topics.length} new usable items, give ${count} new ones, each with "title" and "idea".`);
+  if (topics.length < Math.min(count, Math.max(onlyKits ? count : MIN_TIPS, count - 2))) throw fixable(`Muse mới đưa ${topics.length}/${count} đề tài.`, `"topics" had only ${topics.length} new usable items, give ${count} new ones, each with "title" and "idea".`);
   return {
     title: clean(raw.title, 90), intro: clean(raw.intro, 360), outro: clean(raw.outro, 300),
     description: String(raw.description || '').replace(/[*_`]+/g, '').trim().slice(0, 1600),
@@ -177,17 +199,18 @@ function parseTips(reply, topics, { strict = true } = {}) {
 }
 
 // Ghép đề tài + các mẹo đã viết thành kịch bản hoàn chỉnh.
-function assemble(outline, tips) {
+function assemble(outline, tips, genre = 'wood') {
+  const G = Kits.GENRES[Kits.genreOf(genre)];
   const list = outline.topics.map(t => tips.get(t.n)).filter(Boolean);
-  if (list.length < MIN_TIPS) throw Error(`Mới viết được ${list.length} mẹo, cần ít nhất ${MIN_TIPS}. Bấm lại để Muse viết tiếp.`);
+  if (list.length < Math.min(MIN_TIPS, outline.topics.length)) throw Error(`Mới viết được ${list.length} mẹo, cần ít nhất ${MIN_TIPS}. Bấm lại để Muse viết tiếp.`);
   const script = {
-    title: outline.title || `${list.length} Woodworking Tricks That Actually Work`,
+    title: outline.title || `${list.length} ${G.name[0].toUpperCase() + G.name.slice(1)} Tricks That Actually Work`, genre: Kits.genreOf(genre), endLine: G.end,
     intro: outline.intro || 'These simple tricks fix the most annoying problems in any workshop.',
     outro: outline.outro || 'Which trick will you try first? Tell us in the comments.',
     description: outline.description, hashtags: outline.hashtags, keywords: outline.keywords, tips: list
   };
   const tags = (script.hashtags || []).map(h => '#' + h.replace(/#/g, '')).filter(h => h.length > 1).slice(0, 8);
-  script.hashtags = tags.length ? tags : ['#woodworking', '#diy', '#tips'];
+  script.hashtags = tags.length ? tags : [G.tag, '#diy', '#tips'];
   return script;
 }
 
@@ -238,7 +261,7 @@ function createTipsWriter({ dom, openMuse, getMuse, getSettings, delay, notify =
   // options = { count, note, avoid }; resume = { outline, tips:[[n, tip]] }; onDraft(draft) lưu nháp sau mỗi lượt.
   async function write({ options = {}, resume = null, onDraft = () => {}, signal: outer = null } = {}) {
     if (state.busy) throw Error('Muse đang viết kịch bản mẹo. Chờ xong hoặc bấm Dừng.');
-    const count = countOf(options.count), avoid = (options.avoid || []).map(String).filter(Boolean);
+    const genre = Kits.genreOf(options.genre), count = Kits.GENRES[genre].freeform ? countOf(options.count) : Kits.kitsOf(genre).length, avoid = (options.avoid || []).map(String).filter(Boolean);
     controller = new AbortController();
     const signal = controller.signal;
     const stop = () => controller.abort();
@@ -259,8 +282,8 @@ function createTipsWriter({ dom, openMuse, getMuse, getSettings, delay, notify =
         let fix = '', last = null;
         for (let attempt = 0; attempt < ATTEMPTS && !outline; attempt++) {
           const marker = newMarker();
-          const reply = await onAccount(h, signal, topicsInstruction({ count, avoid, note: options.note, marker, fix }), marker, 'Muse đang tìm đề tài mẹo');
-          try { outline = parseTopics(reply, { count, avoid }); }
+          const reply = await onAccount(h, signal, topicsInstruction({ count, avoid, note: options.note, marker, fix, genre }), marker, 'Muse đang tìm đề tài mẹo');
+          try { outline = parseTopics(reply, { count, avoid, genre }); }
           catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
         }
         if (!outline) throw last || Error('Muse chưa chọn được đề tài. Bấm lại.');
@@ -291,7 +314,7 @@ function createTipsWriter({ dom, openMuse, getMuse, getSettings, delay, notify =
         state.done = tips.size;
         notify();
       }
-      const script = assemble(outline, tips);
+      const script = assemble(outline, tips, genre);
       say(`Muse đã viết xong ${script.tips.length} mẹo`);
       return { script };
     } catch (error) {

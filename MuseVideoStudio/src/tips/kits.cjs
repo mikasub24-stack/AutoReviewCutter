@@ -462,7 +462,103 @@ const pipeHole = {
   }
 };
 
-const KITS = [trimBox, circleCentre, crossLap, equalStrips, kerfBend, oneCutCorner, anyAngle, ovalString, lastTile, pipeHole];
+// ---------- T3. khoét chữ L quanh góc tường lồi ----------
+const outsideCorner = {
+  id: 'outside-corner', genre: 'tile',
+  shows: 'A wall corner sticks out into the last row, so the tile needs an L-shaped cut. The overlap trick gives the depth, a ruler carries the side of the corner across, and the corner piece snaps out.',
+  numbers: { depth: [60, 200, 120, 'how far the corner sticks out from the wall, mm'], side: [80, 220, 170, 'where the corner starts, from the left edge of the tile, mm'] },
+  beats: [
+    ['Tiles stacked in front', 'the tile to cut lies on the tile in front of its place; a second tile slides on top until it touches the face of the corner'],
+    ['Line for the depth', 'a line along the edge of the top tile gives how deep the cut goes'],
+    ['Carry the side across', 'the top tile comes off; a ruler carries the side of the corner straight onto the tile'],
+    ['X the corner', 'a big X on the corner that comes out'],
+    ['Score and snap the L', 'the scorer runs along both lines and the corner piece snaps out'],
+    ['Drop it in', 'the tile drops into place and wraps the corner'],
+    ['Done', 'the tile hugs the corner with an even joint']
+  ],
+  need: ['Spare tile', 'Marker', 'Ruler', 'Tile scorer'],
+  example: {
+    hook: 'A wall corner sticks out right into your last row. Here is how to cut the L shape the first time.',
+    say: ['Lay the tile you will cut on the tile in front of its place, then slide a second tile on top until it touches the corner.',
+      'Draw a line along the edge of the top tile. That is how deep the cut goes.',
+      'Take the top tile off, and carry the side of the corner straight across with a ruler.',
+      'Put a big X on the corner that has to come out.',
+      'Score both lines, then snap the corner piece out.',
+      'Drop the tile into place.',
+      'It wraps the corner, with the same joint all the way round.'],
+    why: 'The top tile is exactly one tile wide, so the strip it leaves uncovered is exactly as deep as the corner sticks out.'
+  },
+  build(n) {
+    const d = n.depth, sideU = Math.max(60, Math.min(TILE - 60, n.side));
+    const Zw = -260, rowZ = Zw + TILE + GROUT, slot = { cx: 0, cz: Zw + TILE / 2 + 1, angle: 0 };
+    const front = { ...slot, cz: slot.cz + TILE + GROUT }, px = -TILE / 2 + sideU;
+    const A = { id: 'A', shape: 'board', wood: 'tile', length: TILE, width: TILE, thickness: TT, pose: { cx: 470, cz: rowZ + TILE * 1.4, angle: 0.15 } };
+    const B = { id: 'B', shape: 'board', wood: 'tile', length: TILE, width: TILE, thickness: TT, pose: { cx: -470, cz: rowZ + TILE * 1.4, angle: -0.12 } };
+    const v = (304 - d) / TILE, u = (sideU + 3) / TILE;
+    const steps = [
+      [0, { do: 'arrange', on: 'A', moves: [{ piece: 'A', ...front, y: 0 }, { piece: 'B', cx: front.cx, cz: Zw + d + TILE / 2, angle: 0, y: TT }] }],
+      [1, { do: 'line', on: 'A', from: [0.02, v], to: [0.98, v] }],
+      [2, { do: 'arrange', on: 'A', moves: [{ piece: 'B', ...B.pose, y: 0 }] }, { do: 'line', on: 'A', from: [u, v], to: [u, 0.99] }],
+      [3, { do: 'xwaste', on: 'A', area: [u + 0.03, v + 0.03, 0.97, 0.97] }],
+      [4, { do: 'notch', on: 'A', area: [u, v, 1, 1] }],
+      [5, { do: 'arrange', on: 'A', moves: [{ piece: 'A', ...slot, y: 0 }] }],
+      [6, { do: 'check', on: 'A', ok: true }]
+    ];
+    return { set: { kind: 'floor', wallZ: Zw, rowZ, tile: TILE, fillRow: true, pillar: { x: px, w: 600, d } }, pieces: [A, B], steps };
+  }
+};
+
+// ---------- T4. bắt đầu lát từ giữa phòng để hai mép cắt bằng nhau ----------
+const centreStart = {
+  id: 'centre-start', genre: 'tile',
+  shows: 'Start the first row in the middle of the room, not against one wall: measure wall to wall, mark the middle, snap a line, dry lay a row from it, and both walls end up with the same size cut.',
+  numbers: { room_width: [900, 1500, 1180, 'width of the room, wall to wall, mm'] },
+  beats: [
+    ['Measure wall to wall', 'a tape line runs across the bare floor from one wall to the other'],
+    ['Mark the middle', 'a tick at exactly half'],
+    ['Draw the centre line', 'a long line through the middle tick, square to the walls'],
+    ['Dry lay from the line', 'tiles go down one by one from the centre line out to both walls, no glue yet'],
+    ['Done', 'the cut tile at each wall is the same size, so the floor looks centred']
+  ],
+  need: ['Tape measure', 'Marker', 'Long ruler', 'Tiles'],
+  example: {
+    hook: 'Start tiling against one wall, and you end up with a thin sliver on the other side that everyone sees.',
+    say: ['Measure the floor from one wall to the other.',
+      'Halve it, and put a tick right in the middle.',
+      'Draw a long line through that tick, square to the walls. That is where the first tiles start.',
+      'Dry lay a row from the line out to both walls, with no glue yet.',
+      'The cut at each wall is the same size, so the whole floor looks centred.'],
+    why: 'Starting from the middle splits the leftover evenly, so both walls get the same cut instead of one sliver.'
+  },
+  build(n) {
+    const Rw = n.room_width, half = Rw / 2, P = TILE + GROUT;
+    // joint on the line, or a tile centred on it: whichever leaves the bigger cut at the walls
+    const k1 = Math.floor((half - 2) / P), c1 = half - 2 - k1 * P;
+    const k2 = Math.floor((half - 2 - TILE / 2 - GROUT) / P), c2 = half - 2 - TILE / 2 - GROUT / 2 - k2 * P;
+    const centred = c2 > c1, cut = Math.round(centred ? c2 : c1) - GROUT;
+    const Zw = -330, depth = 700, floorCz = Zw + depth / 2, rowCz = Zw + 380;
+    const screed = { id: 'F', shape: 'board', wood: 'screed', length: Rw, width: depth, thickness: 1, fixed: true, pose: { cx: 0, cz: floorCz, angle: 0 } };
+    const xs = [];
+    if (centred) { xs.push([0, TILE]); for (let i = 1; i <= k2; i++) { xs.push([i * P, TILE]); xs.push([-i * P, TILE]); } }
+    else for (let i = 0; i < k1; i++) { const x = GROUT / 2 + TILE / 2 + i * P; xs.push([x, TILE]); xs.push([-x, TILE]); }
+    const edge = (centred ? TILE / 2 + GROUT + k2 * P - GROUT : k1 * P);
+    if (cut > 15) { xs.push([edge + cut / 2 + 0, cut]); xs.push([-(edge + cut / 2), cut]); }
+    xs.sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]) || a[0] - b[0]);
+    const tiles = xs.map(([x, w], i) => ({ id: 'T' + i, shape: 'board', wood: 'tile', length: w, width: TILE, thickness: TT, pose: { cx: half - 160 - (i % 3) * 8, cz: Zw + depth + 120 + i * 0.5, angle: 0.05 * (i % 2) }, target: { cx: x, cz: rowCz, angle: 0 } }));
+    tiles.forEach((t, i) => { t.pose = { cx: -half + 220 + (i % 4) * 4, cz: Zw + depth - 60 - Math.floor(i / 4) * 4, angle: 0 }; });
+    const f = (u, v) => [u / Rw, v / depth];
+    const steps = [
+      [0, { do: 'measure', on: 'F', from: f(0, depth * 0.78), to: f(Rw, depth * 0.78), text: cm(Rw) }],
+      [1, { do: 'mark', on: 'F', at: f(half, depth * 0.78) }],
+      [2, { do: 'line', on: 'F', from: f(half, depth * 0.06), to: f(half, depth * 0.94) }],
+      [3, { do: 'arrange', on: 'F', moves: tiles.map(t => ({ piece: t.id, ...t.target, y: 1 })) }],
+      [4, { do: 'check', on: 'F', ok: true }]
+    ];
+    return { set: { kind: 'floor', wallZ: Zw, rowZ: 99999, tile: TILE, sides: [-half, half] }, pieces: [screed, ...tiles.map(({ target, ...t }) => t)], steps, numbers: { cut } };
+  }
+};
+
+const KITS = [trimBox, circleCentre, crossLap, equalStrips, kerfBend, oneCutCorner, anyAngle, ovalString, lastTile, pipeHole, outsideCorner, centreStart];
 for (const k of KITS) k.genre = k.genre || 'wood';
 const byId = new Map(KITS.map(k => [k.id, k]));
 
@@ -496,4 +592,12 @@ function describe(ids = null) {
   ].join('\n')).join('\n\n');
 }
 
-module.exports = { KITS, build, describe, poseFor };
+// Thể loại của tab: chỉ những thể loại đã có cảnh vẽ được. tools: đồ có trong cảnh (để Muse không bịa).
+const GENRES = {
+  wood: { name: 'woodworking', channel: 'clever woodworking bench tricks, filmed as slow 3D close-ups of two hands with a pencil, square, ruler, saw and chisel', tag: '#woodworking', end: 'Follow for more woodworking tricks.', thumb: 'a woodworking tips video', scene: 'photorealistic close-up on a wooden workbench, two hands working on a board', freeform: true },
+  tile: { name: 'tiling', channel: 'clever floor tiling tricks for DIY, filmed as slow 3D views of two hands laying and cutting tiles with a marker, ruler, tile scorer and hole saw', tag: '#tiling', end: 'Follow for more tiling tricks.', thumb: 'a floor tiling tips video', scene: 'photorealistic view of a half-tiled floor next to a wall, two hands holding a tile', freeform: false }
+};
+const genreOf = g => (GENRES[g] ? g : 'wood');
+const kitsOf = g => KITS.filter(k => k.genre === genreOf(g));
+
+module.exports = { KITS, GENRES, genreOf, kitsOf, build, describe, poseFor };

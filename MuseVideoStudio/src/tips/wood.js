@@ -105,6 +105,13 @@ export function createWoods(aniso = 8) {
       const made = { face: new THREE.MeshStandardMaterial({ map: texture(c, true, aniso), roughness: 0.16, metalness: 0.02 }), end: new THREE.MeshStandardMaterial({ color: 0xcbb28e, roughness: 0.92 }) };
       cache.set(name, made); return made;
     }
+    if (name === 'screed') {   // nền vữa xám (sàn chưa lát)
+      const c = canvas(1024, 1024), x = c.getContext('2d'), rand = rng(77);
+      x.fillStyle = '#9e9a92'; x.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 40000; i++) { x.fillStyle = `rgba(${rand() < 0.5 ? '60,58,54' : '205,200,192'},${rand() * 0.25})`; x.fillRect(rand() * 1024, rand() * 1024, 2, 2); }
+      const made = { face: new THREE.MeshStandardMaterial({ map: texture(c, true, aniso), roughness: 0.95 }), end: new THREE.MeshStandardMaterial({ color: 0x8e8a82, roughness: 0.95 }) };
+      cache.set(name, made); return made;
+    }
     if (name === 'white') {   // hộp ốp ống: gỗ sơn trắng như tường
       const made = { face: new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.86 }), end: new THREE.MeshStandardMaterial({ color: 0xe2ded5, roughness: 0.9 }) };
       cache.set(name, made); return made;

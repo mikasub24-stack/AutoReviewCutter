@@ -167,3 +167,22 @@ test('bộ cảnh làm sẵn: mỗi bộ dựng được từ lời Muse, nhóm 
   const parsed = W.parseTips(JSON.stringify({ tips: [{ n: 1, ...tips[0] }] }), [out.topics[0]]);
   assert.equal(parsed.errors.length, 0); assert.equal(parsed.tips.get(1).kit, 'trim-box');
 });
+
+test('thể loại lát gạch: chỉ dùng cảnh làm sẵn, dặn Muse đúng thể loại, kết Shorts đúng câu', () => {
+  const W = require('../src/tips/write.cjs'), K = require('../src/tips/kits.cjs'), P = require('../src/tips/plan.js');
+  const tiles = K.kitsOf('tile');
+  assert.ok(tiles.length >= 4);
+  const ins = W.topicsInstruction({ count: 8, marker: 'm', genre: 'tile' });
+  assert.match(ins, /tiling/); assert.doesNotMatch(ins, /back saw|chisel and hammer/);
+  for (const k of tiles) assert.match(ins, new RegExp(`"${k.id}"`));
+  const reply = JSON.stringify({ title: 'T', topics: [...tiles.map(k => ({ title: k.id, idea: 'i', kit: k.id })), { title: 'x', idea: 'y' }, { title: 'w', idea: 'z', kit: 'trim-box' }] });
+  const out = W.parseTopics(reply, { count: 8, genre: 'tile' });
+  assert.equal(out.topics.length, tiles.length, 'chỉ giữ đề tài có cảnh lát gạch');
+  assert.ok(out.topics.every(t => K.kitsOf('tile').some(k => k.id === t.kit)));
+  const tips = new Map(tiles.map((k, i) => [i + 1, W.checkTip({ kit: k.id, title: k.id, hook: k.example.hook, say: k.example.say, why: k.example.why })]));
+  const script = W.assemble(out, tips, 'tile');
+  assert.equal(script.genre, 'tile'); assert.equal(script.hashtags[0], '#tiling');
+  assert.ok(P.narration(script).some(x => x.id === 'end' && /tiling/.test(x.text)));
+  assert.ok(P.compile(script, { only: 0 }).total > 10);
+  assert.doesNotMatch(W.tipsInstruction({ topics: out.topics, marker: 'm' }), /TRICKS YOU BUILD YOURSELF/);
+});

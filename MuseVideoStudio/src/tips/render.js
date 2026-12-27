@@ -351,6 +351,9 @@ function cameraKeys() {
         if (!['arrange', 'check', 'measure'].includes(step.do)) pts = pts.concat(P.outline(P.pieceOf(st[seg.step], step.on)).map(p => V(p[0] / 1000, p[1] / 1000, p[2] / 1000)));
         k = frameFor(pts, { ...lim, elev: step.do === 'split' || step.do === 'nail' || step.do === 'drill' ? top - 16 * rad : top, azim: ang + (seg.step % 2 ? 2 : -2) * rad, min: near ? lim.min * 0.9 : lim.min, max: lim.max * (near ? 0.85 : 1.25) });
       } else k = frameFor(pts, { ...lim, elev: top - (seg.kind === 'why' ? 14 : 0) * rad, azim: ang + (seg.kind === 'why' ? 8 : 0) * rad, pad: 0.08, max: lim.max * 1.35 });
+      if (tip.set.kind === 'floor' && seg.kind === 'step' && ['arrange', 'check'].includes(tip.steps[seg.step].do)) {   // thấy cả chân tường khi gạch vào chỗ
+        const z = tip.set.wallZ / 1000; k = frameFor(pts.concat([V(-0.25, 0.3, z - 0.02), V(0.25, 0.3, z - 0.02)]), { ...lim, elev: top, azim: ang, max: lim.max * 1.35 });
+      }
       list.push(k); continue;
     }
     if (seg.kind === 'step') {
@@ -447,9 +450,12 @@ function setProps(set) {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.3), setCache.get(key));
     floor.rotation.x = -Math.PI / 2; floor.position.set(0, -0.0003, fz + 0.65); floor.receiveShadow = true;
     if (!setCache.has('wall')) setProps({ kind: 'wall', floorZ: 0 });
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 0.12), setCache.get('wall'));
+    if (!setCache.has('paint')) setCache.set('paint', new THREE.MeshStandardMaterial({ color: 0xcfc9bf, roughness: 0.9 }));
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 0.12), setCache.get('paint'));
     wall.position.set(0, 0.15, fz - 0.06); wall.castShadow = wall.receiveShadow = true;
     g.add(floor, wall);
+    for (const x of set.sides || []) { const sw = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.3, 1.3), setCache.get('paint')); sw.position.set(x / 1000 + (x < 0 ? -0.06 : 0.06), 0.15, fz + 0.65); sw.castShadow = sw.receiveShadow = true; g.add(sw); }
+    if (set.pillar) { const pl = new THREE.Mesh(new THREE.BoxGeometry(set.pillar.w / 1000, 0.3, set.pillar.d / 1000 + 0.12), setCache.get('paint')); pl.position.set((set.pillar.x + set.pillar.w / 2) / 1000, 0.15, fz + (set.pillar.d / 1000 - 0.12) / 2); pl.castShadow = pl.receiveShadow = true; g.add(pl); }
     if (set.pipe) { const pp = Tools.pipe(set.pipe.r / 1000, 0.14); pp.position.set(set.pipe.x / 1000, 0, set.pipe.z / 1000); g.add(pp); }
     roomBench.visible = false; scene.background.set(0xd9d4cc);
     return g;
@@ -622,6 +628,27 @@ function setupStep(st, seg, tip, list) {
         if (k < 0.9) hands.pencil('right', tipPos, pd, ax.armR);
         const holdAt = far.clone().lerp(near, 0.35).addScaledVector(perp, 0.03); holdAt.y = rule.position.y + 0.004;
         if (k < 0.75) hands.press('left', holdAt.addScaledVector(perp, 0.3 * slide), dirOf([ax.r, 0.75], [ax.f, -0.6], [UP, -0.28]));
+      });
+      break;
+    }
+    case 'notch': {   // rạch hai cạnh trong của góc chữ L rồi bẻ miếng góc ra
+      const [u1, v1, u2, v2] = [step.area[0] * piece.L, step.area[1] * piece.W, step.area[2] * piece.L, step.area[3] * piece.W];
+      const cu = u1 > 1 ? u1 : u2, cv = v1 > 1 ? v1 : v2, eu = u1 > 1 ? u2 : u1, ev = v1 > 1 ? v2 : v1;
+      const legs = [[[cu, ev], [cu, cv]], [[eu, cv], [cu, cv]]];
+      const tool = hold(Tools.tileScorer()), after2 = P.pieceOf(after, piece.id);
+      let done = false;
+      update((t, ax) => {
+        const k = busy(t), snap = k >= 0.8;
+        if (snap !== done) { done = snap; const now = snap ? after2 : piece; view.blocks(now.blocks); view.off(now.off); view.decals(now.decals); }
+        if (snap) view.slide(ease((t - (a + span * 0.8)) / 0.6) * 0.7);
+        const j = sat((k - 0.06) / 0.6) * 2, leg = legs[Math.min(1, Math.floor(j))], s = ease(j - Math.floor(Math.min(j, 1.999)));
+        const q = [lerp(leg[0][0], leg[1][0], s), lerp(leg[0][1], leg[1][1], s)];
+        if (!snap) view.decals([...piece.decals, { k: 'kerf', a: legs[0][0], b: legs[0][1], p: sat(j) * 0.35 }, { k: 'kerf', a: legs[1][0], b: legs[1][1], p: sat(j - 1) * 0.35 }]);
+        const tipPos = at(q[0], q[1], k > 0.68 ? 14 : 0.2).add(away(t, ax.armR));
+        const pd = dirOf([ax.r, 0.35], [ax.f, 0.2], [UP, 0.88]);
+        tool.position.copy(tipPos); tool.quaternion.setFromUnitVectors(UP, pd); tool.visible = present(t) && k < 0.9;
+        if (k < 0.9) hands.pencil('right', tipPos, pd, ax.armR);
+        rest(t, ax, cu);
       });
       break;
     }
