@@ -1,13 +1,14 @@
 package app.atcut.editor
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import android.os.SystemClock
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
@@ -409,7 +410,8 @@ private fun MotionPanel(vm: EditorViewModel, actions: PanelActions) {
             val thumb = Thumbs.load(context, clip.uri, if (clip.image) 0L else clip.startMs / 1000 * 1000, clip.image)
             value = thumb?.let { withContext(Dispatchers.Default) { squarePixels(it.asAndroidBitmap(), PREVIEW) } }
         }
-        val clock by produceState(0L) { while (true) { withFrameMillis { value = it / 66 } } }
+        // Fifteen steps a second, with rest between them: asking for every screen frame would never let the screen go idle.
+        val clock by produceState(0L) { while (true) { value = SystemClock.uptimeMillis() / 66; delay(66) } }
         ChipRow { listOf(name("Cơ bản", "Basic"), name("Mặt nạ", "Mask"), name("Ánh sáng, nhiễu", "Light and glitch")).forEachIndexed { i, t -> Chip(t, family == i) { family = i } } }
         LazyVerticalGrid(
             GridCells.Adaptive(76.dp), Modifier.height(if (picked == ClipAnim.NONE) 204.dp else 160.dp).padding(horizontal = 12.dp),
