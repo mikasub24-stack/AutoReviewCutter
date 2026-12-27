@@ -36,22 +36,33 @@ jobs:
           pip install -q edge-tts
           cat > /tmp/try.py <<'PY'
           import asyncio, edge_tts
-          short = "Xin chào các bạn"
           long = "Xin chào các bạn, hôm nay chúng ta cùng làm video bằng điện thoại."
           two = "Xin chào các bạn. Hôm nay mình làm video nhé."
+          async def one(voice, text, rate="+0%", pitch="+0Hz"):
+              got = 0
+              try:
+                  async for part in edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).stream():
+                      if part["type"] == "audio": got += len(part["data"])
+                  return "ok"
+              except Exception as e:
+                  return "no"
           async def main():
               out = []
-              for voice in ("vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"):
-                  for name, text in (("short", short), ("long", long), ("two", two)):
-                      for rate in ("+0%", "+10%"):
-                          got = 0
-                          try:
-                              async for part in edge_tts.Communicate(text, voice, rate=rate, max_retries=0).stream():
-                                  if part["type"] == "audio": got += len(part["data"])
-                              out.append(f"{voice[6:-6]} {name} {rate}: {got}")
-                          except Exception as e:
-                              out.append(f"{voice[6:-6]} {name} {rate}: FAIL {type(e).__name__}")
-              print("::notice::matrix " + " | ".join(out))
+              cases = (("NamMinh", long, "+0%"), ("NamMinh", two, "+0%"), ("NamMinh", two, "+10%"), ("HoaiMy", two, "+10%"))
+              for short, text, rate in cases:
+                  voice = f"vi-VN-{short}Neural"
+                  n = int(rate[1:-1])
+                  tries = {
+                      "same": [await one(voice, text, rate) for _ in range(4)],
+                      "rate+1": [await one(voice, text, f"+{n+1}%")],
+                      "pitch+1": [await one(voice, text, rate, "+1Hz")],
+                      "space": [await one(voice, text + " ", rate)],
+                      "nodot": [await one(voice, text.rstrip("."), rate)],
+                      "commas": [await one(voice, text.replace(". ", ", "), rate)],
+                      "parts": [await one(voice, p.strip(), rate) for p in text.split(".") if p.strip()],
+                  }
+                  out.append(f"{short} {text[:6]}{len(text)} {rate}: " + " ".join(f"{k}={','.join(v)}" for k, v in tries.items()))
+              print("::notice::matrix " + " || ".join(out))
           asyncio.run(main())
           PY
           python3 /tmp/try.py
