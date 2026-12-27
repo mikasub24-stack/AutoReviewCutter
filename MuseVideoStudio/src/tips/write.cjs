@@ -6,6 +6,7 @@ const { randomBytes } = require('node:crypto');
 const { createMuseAsk, infra } = require('../muse-ask.cjs');
 const { extractJson } = require('../life-plan.js');
 const Plan = require('./plan.js');
+const Kits = require('./kits.cjs');
 
 const ATTEMPTS = 3, TIPS_PER_TURN = 2, MAX_SWAPS = 4;
 const MIN_TIPS = 4, MAX_TIPS = 12, DEFAULT_TIPS = 8;
@@ -43,23 +44,41 @@ function topicsInstruction({ count, avoid = [], note = '', marker, fix = '' }) {
     'Order them so the video is hard to leave: the most surprising one first, the most satisfying one last, never two similar tricks in a row.',
     'Each trick is animated as a 3D scene of two hands on a workbench with 1-3 flat boards or discs.',
     'Only these things exist in the scene: pencil, try square, ruler, compass, back saw, chisel and hammer, drill and driver, nails, screws, wood glue, sanding block, clamp, string with two pins, blue masking tape, toothpicks, a rubber band, table salt, a clothes peg, a bar of soap. No power saw, router, lathe, plane, coins, bottles, metal parts, paint or finishes.',
-    'Proven ideas you may use and build on (mix them with your own, do not repeat one):',
+    'READY-MADE SCENES: these tricks have a real setting (a wall with a boxed-in pipe, a green cutting mat) and an exact finished result, so they look best. Use every one that fits this video, once each, and give that topic "kit" with its id:',
+    ...Kits.KITS.map(k => `- "${k.id}": ${k.shows}`),
+    'Other proven ideas you may use and build on (mix them with your own, do not repeat one):',
     ...IDEAS.map(t => `- ${t}`),
     ...(note ? [`The channel owner asks for: ${clean(note, 300)}`] : []),
     ...(avoid.length ? [`Already used in earlier videos, do NOT repeat: ${avoid.slice(-60).join(' | ')}`] : []),
     ...(fix ? [`Your previous reply could not be used: ${fix}`] : []),
     'Do not ask me to confirm anything and do not ask any question: write the whole answer now, in this one reply.',
     'Reply with ONE JSON object only, no other text:',
-    '{"title":"video title that makes people curious, at most 80 characters","intro":"1-2 spoken sentences that hook the viewer with the most painful problem","outro":"1 spoken sentence that asks the viewer a question","description":"3-5 sentences for the YouTube description","hashtags":["#woodworking"],"keywords":["10 to 20 search tags"],"topics":[{"title":"at most 48 characters, names the problem or the surprise","idea":"2 sentences: the problem, then what the hands do to fix it"}]}',
+    '{"title":"video title that makes people curious, at most 80 characters","intro":"1-2 spoken sentences that hook the viewer with the most painful problem","outro":"1 spoken sentence that asks the viewer a question","description":"3-5 sentences for the YouTube description","hashtags":["#woodworking"],"keywords":["10 to 20 search tags"],"topics":[{"title":"at most 48 characters, names the problem or the surprise","idea":"2 sentences: the problem, then what the hands do to fix it","kit":"only for a ready-made scene: its id"}]}',
     ...tail(marker)
   ].join('\n');
 }
 
+function kitPart(topics) {
+  const used = Kits.KITS.filter(k => topics.some(t => t.kit === k.id));
+  if (!used.length) return [];
+  return [
+    'TRICKS WITH A READY-MADE SCENE (' + topics.filter(t => t.kit).map(t => t.n).join(', ') + '): the app builds the scene, the pieces and every hand movement itself. Do NOT write "pieces" or "steps" for them. Write {"n":…,"kit":"id","title":"…","hook":"…","why":"…","need":["…"],"numbers":{…},"say":["…"]}.',
+    '"numbers": the sizes in mm, inside the given ranges; change them from the defaults so each video is new, and every number you say must match them (say centimeters or inches, rounded).',
+    '"say": exactly one entry per beat, in the beat order below. Each entry is 1 to 3 spoken sentences (15 to 40 words) that say what the hands do in that beat and why, slowly, like showing an apprentice. Do not say "step one" or any step number, the screen shows it. The last entry celebrates the result.',
+    '"hook": 1 or 2 spoken sentences that make the viewer feel the problem. "why": one or two sentences on why it works.',
+    Kits.describe(used.map(k => k.id)),
+    ''
+  ];
+}
+
 function tipsInstruction({ topics, marker, fix = '' }) {
+  const own = topics.filter(t => !t.kit);
   return [
     'Write the shooting script for these woodworking tricks of our video:',
-    ...topics.map(t => `${t.n}. ${t.title} — ${t.idea}`),
+    ...topics.map(t => `${t.n}. ${t.title} — ${t.idea}${t.kit ? ` (ready-made scene "${t.kit}")` : ''}`),
     '',
+    ...kitPart(topics),
+    ...(own.length ? [`TRICKS YOU BUILD YOURSELF (${own.map(t => t.n).join(', ')}):`] : []),
     'The video is a 3D animation of hands working on a workbench, seen from above at an angle. Every step is animated exactly from your data, so the numbers must be right.',
     'STORY of every trick: do it slowly, one action per step, the way a carpenter shows an apprentice: the hand ticks with the pencil, draws the lines, puts a big X on every part that will be cut or chiselled away (always before the cut), then cuts or fits, and the last step is a check with "ok": true that proves it worked. Only a problem-and-fix trick first shows the problem (a check with "ok": false). When the trick draws a cut line, finish it in the same trick: X the waste, then saw or chisel it, so the viewer sees the finished result.',
     'COORDINATES: a board is seen flat from above. x = fraction along its length (0 = left end, 1 = right end). y = fraction across its width (0 = edge nearest the viewer, 1 = far edge).',
@@ -112,7 +131,8 @@ function parseTopics(reply, { count, avoid = [] }) {
     const title = clean(t && t.title, 64), idea = clean(t && t.idea, 320);
     if (!title || !idea || used.has(title.toLowerCase())) continue;
     used.add(title.toLowerCase());
-    topics.push({ n: topics.length + 1, title, idea });
+    const kit = Kits.KITS.some(k => k.id === String(t.kit || '').trim()) && !topics.some(q => q.kit === String(t.kit).trim()) ? String(t.kit).trim() : '';
+    topics.push({ n: topics.length + 1, title, idea, ...(kit ? { kit } : {}) });
     if (topics.length === count) break;
   }
   if (topics.length < Math.min(count, Math.max(MIN_TIPS, count - 2))) throw fixable(`Muse mới đưa ${topics.length}/${count} đề tài.`, `"topics" had only ${topics.length} new usable items, give ${count} new ones, each with "title" and "idea".`);

@@ -16,20 +16,21 @@ const dirOf = (...parts) => { const v = V(); for (const [d, k] of parts) v.addSc
 const bytes = b64 => { const s = atob(b64), out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out.buffer; };
 const image = src => new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(Error('Không đọc được ảnh.')); i.src = src; });
 
-let cfg, tl, script, out, octx, renderer, scene, camera, key, fill, woods, hands, states, stage, current = '', keys = [];
+let cfg, tl, script, out, octx, renderer, scene, camera, key, fill, woods, hands, states, stage, current = '', keys = [], roomBench = null;
 const compassCache = new Map();
 
 // ---------- bối cảnh cố định: bàn thợ, tường gỗ, giá dụng cụ ----------
 async function buildRoom() {
+  roomBench = new THREE.Group(); scene.add(roomBench);
   const aniso = renderer.capabilities.getMaxAnisotropy();
   const bench = benchTop(aniso);
   bench.map.repeat.set(2.2, 1.5); bench.normalMap.repeat.set(2.2, 1.5);
   for (const map of [bench.map, bench.normalMap]) map.wrapS = map.wrapT = THREE.MirroredRepeatWrapping;
   const top = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.3), bench);
   top.rotation.x = -Math.PI / 2; top.position.set(0, 0, 0.55); top.receiveShadow = true;
-  scene.add(top);
+  roomBench.add(top);
   const edge = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.09, 0.07), new THREE.MeshStandardMaterial({ color: 0x6d4527, roughness: 0.7 }));
-  edge.position.set(0, -0.045, -0.635); scene.add(edge);
+  edge.position.set(0, -0.045, -0.635); roomBench.add(edge);
 
   let wallMaterial = new THREE.MeshStandardMaterial({ color: 0x8a6a50, roughness: 0.85 });
   if (cfg.assets.wall) {
@@ -42,25 +43,25 @@ async function buildRoom() {
     }
   }
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.5), wallMaterial);
-  wall.position.set(0, 0.62, -0.78); wall.receiveShadow = true; scene.add(wall);
+  wall.position.set(0, 0.62, -0.78); wall.receiveShadow = true; roomBench.add(wall);
 
   const shelfMat = new THREE.MeshStandardMaterial({ color: 0x7a5030, roughness: 0.62 });
   for (const [x, y, w] of [[-0.72, 0.2, 0.62], [0.7, 0.26, 0.66]]) {
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(w, 0.028, 0.14), shelfMat);
-    shelf.position.set(x, y, -0.71); shelf.castShadow = shelf.receiveShadow = true; scene.add(shelf);
+    shelf.position.set(x, y, -0.71); shelf.castShadow = shelf.receiveShadow = true; roomBench.add(shelf);
   }
   const jarMat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.32, metalness: 0.15 });
   [[-0.95, 0x4f6d7a, 0.11], [-0.84, 0xa5563b, 0.085], [-0.74, 0xd9c9a3, 0.13], [0.86, 0x5d7052, 0.1], [0.96, 0xb98b4b, 0.075]].forEach(([x, c, h]) => {
     const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.04, h, 28), jarMat(c));
     const y = x < 0 ? 0.214 : 0.274;
-    jar.position.set(x, y + h / 2, -0.71); jar.castShadow = true; scene.add(jar);
+    jar.position.set(x, y + h / 2, -0.71); jar.castShadow = true; roomBench.add(jar);
   });
-  const hang = (obj, x, y, rz) => { const g = new THREE.Group(); obj.rotation.z = rz; g.add(obj); g.position.set(x, y, -0.755); scene.add(g); };
+  const hang = (obj, x, y, rz) => { const g = new THREE.Group(); obj.rotation.z = rz; g.add(obj); g.position.set(x, y, -0.755); roomBench.add(g); };
   hang(Tools.backSaw(), -0.44, 0.42, -0.12);
   hang(Tools.hammer(), -0.1, 0.4, -Math.PI / 2);
   for (let i = 0; i < 4; i++) hang(Tools.chisel(0.01 + i * 0.005), 0.08 + i * 0.075, 0.2, 0);
   hang(Tools.setSquare(0.2), 0.42, 0.34, 0);
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.022, 0.026), shelfMat); rail.position.set(0.19, 0.31, -0.74); rail.castShadow = true; scene.add(rail);
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.022, 0.026), shelfMat); rail.position.set(0.19, 0.31, -0.74); rail.castShadow = true; roomBench.add(rail);
 }
 
 // ---------- tấm gỗ ----------
@@ -180,7 +181,8 @@ function pieceView(piece, seed) {
           }
         } else if (d.k === 'plug') {
           for (const [du, dv] of [[-1.7, -1], [1.7, -0.6], [0, 1.8]]) { ctx.beginPath(); ctx.arc(X(d.u + du), Y(d.v + dv), 2 * px, 0, 7); ctx.fillStyle = '#efdcab'; ctx.fill(); ctx.strokeStyle = 'rgba(90,58,24,.9)'; ctx.lineWidth = 0.7 * px; ctx.stroke(); }
-        } else if (d.k === 'mark') { stroke([d.u - 6, d.v - 9], [d.u, d.v], sat(k * 2), 1.5, lead); stroke([d.u, d.v], [d.u + 6, d.v - 9], sat(k * 2 - 1), 1.5, lead); }   // dấu chân chim (chữ V nhọn chỉ đúng điểm), không lẫn với dấu X phần bỏ
+        } else if (d.k === 'inlay') { stroke(d.a, d.b, 1, 3.2, 'rgba(60,30,10,.5)'); stroke(d.a, d.b, 1, 2.2, 'rgba(240,206,120,.98)'); }
+        else if (d.k === 'mark') { stroke([d.u - 6, d.v - 9], [d.u, d.v], sat(k * 2), 1.5, lead); stroke([d.u, d.v], [d.u + 6, d.v - 9], sat(k * 2 - 1), 1.5, lead); }   // dấu chân chim (chữ V nhọn chỉ đúng điểm), không lẫn với dấu X phần bỏ
         else if (d.k === 'line') stroke(d.a, d.b, k, 1.4, lead);
         else if (d.k === 'measure') {
           stroke(d.a, d.b, k, 0.9, lead);
@@ -337,6 +339,19 @@ function cameraKeys() {
     const tip = script.tips[seg.tip], st = states[seg.tip];
     const all = state => state.pieces.flatMap(p => P.outline(p).map(q => V(q[0] / 1000, q[1] / 1000, q[2] / 1000)));
     let k;
+    const flatSet = tip.set && (tip.set.kind === 'wall' || tip.set.kind === 'mat');
+    if (flatSet && seg.kind !== 'intro' && seg.kind !== 'outro') {   // nhìn gần như thẳng xuống như clip mẫu
+      const wall = tip.set.kind === 'wall', top = (wall ? 80 : 66) * rad, ang = v ? 0 : 0;
+      let pts = all(seg.kind === 'step' ? st[seg.step] : seg.kind === 'card' ? st[0] : st[st.length - 1]);
+      if (seg.kind === 'step') {
+        const step = tip.steps[seg.step], focus = P.focusPoints(st[seg.step], step).map(p => V(p[0] / 1000, p[1] / 1000, p[2] / 1000));
+        pts = ['arrange', 'check', 'measure'].includes(step.do) ? pts.concat(all(st[seg.step + 1])) : focus;
+        const near = false;
+        if (!['arrange', 'check', 'measure'].includes(step.do)) pts = pts.concat(P.outline(P.pieceOf(st[seg.step], step.on)).map(p => V(p[0] / 1000, p[1] / 1000, p[2] / 1000)));
+        k = frameFor(pts, { ...lim, elev: step.do === 'split' || step.do === 'nail' || step.do === 'drill' ? top - 16 * rad : top, azim: ang + (seg.step % 2 ? 2 : -2) * rad, min: near ? lim.min * 0.9 : lim.min, max: lim.max * (near ? 0.85 : 1.25) });
+      } else k = frameFor(pts, { ...lim, elev: top - (seg.kind === 'why' ? 14 : 0) * rad, azim: ang + (seg.kind === 'why' ? 8 : 0) * rad, pad: 0.08, max: lim.max * 1.35 });
+      list.push(k); continue;
+    }
     if (seg.kind === 'step') {
       const before = st[seg.step], step = tip.steps[seg.step];
       const pts = P.focusPoints(before, step).map(p => V(p[0] / 1000, p[1] / 1000, p[2] / 1000));
@@ -399,9 +414,52 @@ function sawLine(piece, cut) {
 }
 
 // ---------- một đoạn: dựng cảnh một lần, cập nhật theo thời gian ----------
+// Bối cảnh riêng của mẹo dựng theo bộ cảnh: mặt tường trắng có sàn gỗ (nẹp, hộp ống) hoặc tấm thảm cắt xanh trên bàn.
+const setCache = new Map();
+function setProps(set) {
+  const kind = set && set.kind || 'bench';
+  roomBench.visible = kind !== 'wall';
+  scene.background.set(kind === 'wall' ? 0xd9d4cc : 0x2a1d14);
+  const g = new THREE.Group();
+  if (kind === 'wall') {
+    if (!setCache.has('wall')) {
+      const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d');
+      x.fillStyle = '#ecebe6'; x.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 26000; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '160,150,140'},${Math.random() * 0.09})`; x.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2); }
+      const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(3, 3);
+      setCache.set('wall', new THREE.MeshStandardMaterial({ map, roughness: 0.92 }));
+      const floor = benchTop(8); floor.map.repeat.set(1.4, 0.7); floor.normalMap.repeat.set(1.4, 0.7); floor.color = new THREE.Color(0xf3e0c4);
+      setCache.set('floor', floor);
+    }
+    const fz = (set.floorZ || 0) / 1000;
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.4), setCache.get('wall'));
+    wall.rotation.x = -Math.PI / 2; wall.position.set(0, -0.0004, fz - 1.2); wall.receiveShadow = true;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.2), setCache.get('floor'));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, -0.0012, fz + 0.6); floor.receiveShadow = true;
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.006), new THREE.MeshBasicMaterial({ color: 0x9c9284, transparent: true, opacity: 0.55 }));
+    line.rotation.x = -Math.PI / 2; line.position.set(0, -0.0002, fz + 0.003);
+    g.add(wall, floor, line);
+  }
+  if (kind === 'mat') {
+    if (!setCache.has('mat')) {
+      const c = document.createElement('canvas'); c.width = c.height = 2048; const x = c.getContext('2d');
+      x.fillStyle = '#1f7a55'; x.fillRect(0, 0, 2048, 2048);
+      for (let i = 0; i <= 80; i++) { const p = i * 2048 / 80; x.strokeStyle = i % 10 ? 'rgba(220,245,230,.28)' : 'rgba(235,250,240,.62)'; x.lineWidth = i % 10 ? 1.4 : 2.6; x.beginPath(); x.moveTo(p, 0); x.lineTo(p, 2048); x.moveTo(0, p); x.lineTo(2048, p); x.stroke(); }
+      for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * 0.05})`; x.fillRect(Math.random() * 2048, Math.random() * 2048, 3, 3); }
+      const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+      setCache.set('mat', new THREE.MeshStandardMaterial({ map, roughness: 0.78 }));
+    }
+    const mat = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), setCache.get('mat'));
+    mat.rotation.x = -Math.PI / 2; mat.position.set(0, 0.0004, 0); mat.receiveShadow = true;
+    g.add(mat);
+  }
+  return g;
+}
+
 function buildStage(seg) {
   const tip = script.tips[seg.tip], list = states[seg.tip];
   const group = new THREE.Group(); scene.add(group);
+  group.add(setProps(tip.set));
   const index = seg.kind === 'step' ? seg.step : seg.kind === 'card' || seg.kind === 'intro' ? 0 : list.length - 1;
   const state = list[index], views = new Map();
   state.pieces.forEach((source, i) => {
@@ -480,6 +538,18 @@ function setupStep(st, seg, tip, list) {
   const addDecal = (extra) => (k, kerf) => view.decals([...piece.decals, { ...extra, p: k }]);
   const pill = (point, text, k, bad) => ({ point, text, k, bad });
 
+  if (step.prop && step.prop.k === 'square') {   // êke lớn nằm sẵn, góc vuông đặt lên mép (bộ cảnh tìm tâm)
+    const C = at(...uv(step.prop.corner)), dA = at(...uv(step.prop.a)).sub(C), dB = at(...uv(step.prop.b)).sub(C);
+    const len = Math.max(dA.length(), dB.length() / 0.82) + 0.03;
+    const sq = hold(Tools.setSquare(len)); dA.y = 0; dA.normalize();
+    sq.rotation.y = Math.atan2(-dA.z, dA.x);
+    if (V(Math.sin(sq.rotation.y), 0, Math.cos(sq.rotation.y)).dot(dB) < 0) sq.scale.z = -1;
+    const prev = seg.step > 0 && tip.steps[seg.step - 1].prop, next = tip.steps[seg.step + 1] && tip.steps[seg.step + 1].prop;
+    update(t => {
+      const slide = prev ? 0 : 1 - ease((t - seg.start) / 0.7), gone = next ? 0 : ease((t - b - 0.1) / 0.7);
+      sq.position.copy(C).add(V(0, 0.0006, 0)).addScaledVector(V(0.4, 0, 0.3), slide + gone); sq.visible = present(t);
+    });
+  }
   switch (step.do) {
     case 'mark': {
       const [u, v] = uv(step.at), draw = addDecal({ k: 'mark', u, v }), pen = hold(Tools.pencil());
@@ -593,6 +663,63 @@ function setupStep(st, seg, tip, list) {
           along.y = piece.y / 1000 + piece.t / 1000 + 0.001;
           return { from: along, vel: dirOf([d, 0.4 + r[2]], [UP, 0.3 + r[3]], [ax.r, (r[4] - 0.5) * 1.5]).multiplyScalar(0.08 + r[1] * 0.16), floor: 0.001 };
         });
+      });
+      break;
+    }
+    case 'split': {   // cưa đứt, giữ cả hai phần (bộ cảnh): phần sau thành tấm mới nằm nguyên chỗ
+      const cut = P.splitParts(piece, step);
+      const { far, near, fa, na, d, width } = sawLine(piece, cut);
+      const centre = far.clone().lerp(near, 0.5);
+      const saw = hold(Tools.backSaw()), grip = saw.userData.grip, length = saw.userData.length;
+      saw.rotation.y = Math.atan2(-d.z, d.x);
+      const dust = particles(300, piece.wood === 'walnut' ? 0x8a6242 : 0xe2bd86, 0.0024); hold(dust.mesh);
+      const made = P.pieceOf(after, step.into), mv = pieceView({ ...made }, seg.tip * 37 + seg.step * 7 + 91);
+      mv.pose(made); mv.blocks(made.blocks); mv.decals(made.decals); mv.root.visible = false; st.group.add(mv.root); st.views.set(step.into, mv);
+      const gap = W3(piece, cut.p[0] + cut.n[0], cut.p[1] + cut.n[1], 0).sub(W3(piece, cut.p[0], cut.p[1], 0)).normalize().multiplyScalar(1600);
+      const keep = P.pieceOf(after, piece.id).blocks;
+      let split = false;
+      const stroke = Math.max(0.03, Math.min(0.075, (length - width) / 2));
+      update((t, ax) => {
+        const k = sat((busy(t) - 0.04) / 0.8), depth = piece.t / 1000 * Math.min(1, k * 1.04);
+        if (k >= 1 !== split) { split = k >= 1; view.blocks(split ? keep : piece.blocks); mv.root.visible = split; }
+        view.decals(split ? piece.decals : [...piece.decals, { k: 'kerf', a: fa, b: na, p: k }]);
+        if (split) { const g = ease((t - (a + span * 0.82)) / 0.5); mv.pose({ ...made, cx: made.cx + gap.x * g, cz: made.cz + gap.z * g }); }
+        const moving = t > a + 0.1 && k < 1;
+        const s = moving ? Math.sin((t - a) * Math.PI * 2 * 1.25) * stroke : 0;
+        const lift = split ? 0.07 * ease((t - (a + span * 0.84)) / 0.4) + piece.t / 1000 : 0;
+        const origin = centre.clone().addScaledVector(d, -length / 2 + s);
+        origin.y = piece.y / 1000 + piece.t / 1000 - depth + lift;
+        saw.position.copy(origin).add(away(t, ax.armR)); saw.visible = present(t);
+        const gp = grip.point.clone().applyQuaternion(saw.quaternion).add(saw.position);
+        const axis = grip.dir.clone().applyQuaternion(saw.quaternion);
+        hands.grip('right', gp, axis, dirOf([d, 1], [UP, 0.1], [ax.r, 0.15]), 0.0155);
+        dust.update(t, a + 0.15, a + span * 0.84, r => {
+          const along = far.clone().lerp(near, r[0] < 0.65 ? 1 : r[1]);
+          along.y = piece.y / 1000 + piece.t / 1000 + 0.001;
+          return { from: along, vel: dirOf([d, 0.4 + r[2]], [UP, 0.3 + r[3]], [ax.r, (r[4] - 0.5) * 1.5]).multiplyScalar(0.06 + r[1] * 0.12), floor: 0.001 };
+        });
+      });
+      break;
+    }
+    case 'arrange': {   // bộ cảnh: đưa lần lượt từng tấm về chỗ ráp
+      const parts = step.moves.map(m => ({ from: P.pieceOf(before, m.piece), to: P.pieceOf(after, m.piece), view: st.views.get(m.piece) }));
+      const n = parts.length;
+      update((t, ax) => {
+        const q = busy(t) * n;
+        let hand = null;
+        parts.forEach((p, i) => {
+          const k = ease(sat((q - i) / 0.9)), arc = Math.sin(k * Math.PI);
+          let da = p.to.angle - p.from.angle;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          const pose = { ...p.from, cx: lerp(p.from.cx, p.to.cx, k), cz: lerp(p.from.cz, p.to.cz, k), y: lerp(p.from.y, p.to.y, k) + arc * 38, angle: p.from.angle + da * k };
+          p.view.pose(pose);
+          if (q >= i - 0.15 && q < i + 1.05) {
+            const c = P.centroid(p.from.blocks[0].poly);
+            hand = W3(pose, c[0], c[1], p.from.t + (q < i || q > i + 0.9 ? 14 : 0));
+          }
+        });
+        if (hand) hands.pinch('right', hand.add(away(t, ax.armR)), dirOf([ax.r, -0.55], [ax.f, -0.45], [UP, -0.6]));
       });
       break;
     }
@@ -1092,7 +1219,7 @@ function draw(t) {
   drawOverlay(octx, tl.W, tl.H, {
     kind: seg.kind, local: t - seg.start, title: script.title, outroTitle: short ? 'Would you try this one?' : 'Which one will you try first?',
     number: seg.kind === 'intro' || seg.kind === 'outro' ? 0 : short ? '★' : seg.tip + 1, of: short ? 1 : script.tips.length,
-    tipTitle: tip.title, need: tip.need, label: step ? step.label : '', step: step ? seg.step + 1 : 0, op: step ? step.do : '', ok: step ? step.ok !== false : true, pills
+    tipTitle: tip.title, need: tip.need, label: step ? step.label : '', step: step ? (step.num || seg.step + 1) : 0, op: step ? step.do : '', ok: step ? step.ok !== false : true, pills
   });
   // chớp nhẹ khi sang mẹo mới
   const since = t - seg.start;

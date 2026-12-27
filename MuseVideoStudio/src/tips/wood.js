@@ -97,6 +97,10 @@ export function createWoods(aniso = 8) {
   return function wood(name) {
     const sp = SPECIES[name] || SPECIES.pine;
     if (cache.has(name)) return cache.get(name);
+    if (name === 'white') {   // hộp ốp ống: gỗ sơn trắng như tường
+      const made = { face: new THREE.MeshStandardMaterial({ color: 0xf4f2ec, roughness: 0.86 }), end: new THREE.MeshStandardMaterial({ color: 0xe2ded5, roughness: 0.9 }) };
+      cache.set(name, made); return made;
+    }
     const rand = rng(name.split('').reduce((v, c) => v * 31 + c.charCodeAt(0), 7) % 2147483000 + 1);
     const face = canvas(2048, 768); grain(face.getContext('2d'), 2048, 768, sp, rand);
     const end = canvas(512, 512), e = end.getContext('2d');
