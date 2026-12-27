@@ -50,6 +50,11 @@ private fun picture(): File {
     return File(app.cacheDir, "test-picture.jpg").apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) } }
 }
 
+private fun skinPicture(): File {
+    val bitmap = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(198, 148, 120)) }
+    return File(app.cacheDir, "test-skin.jpg").apply { outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) } }
+}
+
 /** An export that never ends must fail its test, not hang the whole run. */
 private suspend fun export(name: String, project: Project, quality: Int, fps: Int = 0): File {
     Log.i("ATCUT", "export $name starts")
@@ -262,7 +267,18 @@ class ExportTest {
         val without = made("overlay-none", plain)
         val normal = made("overlay-normal", plain.copy(layers = listOf(overlay)))
         // Nothing before it starts and after it ends; while it runs it covers the middle and leaves the sides.
-        assertTrue("there too early", apart(without[0], normal[0], 0.35f, 0.65f, 0.3f, 0.7f) < 12)
+        val early = apart(without[0], normal[0], 0.35f, 0.65f, 0.3f, 0.7f)
+        if (early >= 12) {
+            val both = Bitmap.createBitmap(540, 270, Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(both).apply {
+                drawBitmap(Bitmap.createScaledBitmap(without[0], 270, 270, true), 0f, 0f, null)
+                drawBitmap(Bitmap.createScaledBitmap(normal[0], 270, 270, true), 270f, 0f, null)
+            }
+            val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File) ?: File(app.filesDir, "shots")
+            dir.mkdirs()
+            File(dir, "0-overlay-early.jpg").outputStream().use { both.compress(Bitmap.CompressFormat.JPEG, 40, it) }
+        }
+        assertTrue("there too early: $early", early < 12)
         assertTrue("not drawn ${apart(without[1], normal[1], 0.4f, 0.6f, 0.3f, 0.7f)}", apart(without[1], normal[1], 0.4f, 0.6f, 0.3f, 0.7f) > 20)
         assertTrue("spills to the side", apart(without[1], normal[1], 0f, 0.12f, 0f, 1f) < 12)
         assertTrue("there too long", apart(without[2], normal[2], 0.35f, 0.65f, 0.3f, 0.7f) < 12)
@@ -911,11 +927,26 @@ class TouchTest {
         assertTrue("enhancing did nothing: ${rough.differs(better)}", rough.differs(better) > 0.5)
         shot("12-enhance")
         back()
+        // The test card's colours are pure and cannot get any lighter: skin is tried on a skin-coloured picture.
+        ui {
+            undo()
+            selectedId = null
+            addMedia(listOf(Uri.fromFile(skinPicture())))
+        }
+        rule.waitUntil(30_000) { vm.project.clips.size == 2 }
+        ui {
+            seek(project.clips[0].durationMs + 500)
+            selectedId = project.clips[1].id
+        }
+        Thread.sleep(3000)
         tool("Retouch")
+        var skin = sample()
+        repeat(4) { if (skin.light() < 100) skin = sample() }
         slide("slider-Brighten skin", true)
-        val brighter = sample()
-        assertTrue("brightening did nothing: ${better.light()} then ${brighter.light()}", brighter.light() > better.light() + 1)
+        var brighter = sample()
+        repeat(4) { if (brighter.light() <= skin.light() + 4) brighter = sample() }
         shot("13-retouch")
+        assertTrue("brightening did nothing: ${skin.light()} then ${brighter.light()}", brighter.light() > skin.light() + 4)
         back()
         ui {
             undo()

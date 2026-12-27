@@ -1088,17 +1088,17 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
         try {
             val composition = withContext(Dispatchers.Default) { buildComposition(context, snapshot, previewShortSide, burnText = false, live = live) }
-            player?.let {
-                // Its decoders are let go first: setComposition gives that half a second, which a slow phone misses.
-                it.stop()
-                delay(150)
-            }
-            val target = player ?: newPlayer().also { player = it }
+            // A new player for every new composition. Handed another one, the old player gives its decoders half a
+            // second to close and fails for good when a slow phone takes longer.
+            val wasPlaying = player?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true
+            dropPlayer()
+            val target = newPlayer().also { player = it }
             val at = positionMs.coerceIn(0, (snapshot.durationMs - 1).coerceAtLeast(0))
             target.setComposition(composition, at)
             shownAt = at
             drawWhenReady = true
-            if (target.playbackState == Player.STATE_IDLE) target.prepare()
+            target.prepare()
+            if (wasPlaying) target.play()
             loadedKey = key
             // Changed again while it was being built (an undo, say): build once more.
             if (key(project) != key) return reload()
@@ -1258,6 +1258,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private fun releasePlayer() {
         loadJob?.cancel()
         drawing?.cancel()
+        dropPlayer()
+    }
+
+    private fun dropPlayer() {
         ticker?.cancel()
         playing = false
         shownAt = -1
