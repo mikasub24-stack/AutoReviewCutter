@@ -79,6 +79,8 @@ class CapCut(private val cancelled: () -> Boolean = { false }) {
 
     /** MP3 (or WAV) bytes of [text] read by [voice]. */
     fun speak(text: String, voice: Voice, rate: Float = 1f): ByteArray {
+        // Microsoft's voices are in the list too, but CapCut will not read them.
+        if (EdgeVoice.reads(voice.type)) return EdgeVoice(cancelled).speak(text, voice.type, rate)
         val ssml = "<speak version=\"1.0\" xmlns=\"http://www.w3.org/2001/10/synthesis\" xml:lang=\"en-US\">\n" +
             "    <voice name=\"${voice.type}\" mock_tone_info=\"\" platform=\"sami\" resource_id=\"${voice.resource}\" emotion=\"\" emotion_scale=\"0\" style=\"\" role=\"\" " +
             "moyin_emotion=\"\" is_clone_tone=\"false\" need_subtitle_timestamp=\"false\">\n" +

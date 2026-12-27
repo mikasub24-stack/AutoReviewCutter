@@ -34,6 +34,27 @@ class LiveCapCutTest {
         assertTrue(vietnamese.isNotEmpty())
     }
 
+    /** Hoài My and Nam Minh are Microsoft's voices: read one long and one short line with each, then listen back. */
+    @Test
+    fun microsoftVoices() {
+        assumeTrue(System.getenv("ATCUT_LIVE") == "1")
+        val log = File("build/edge.txt").apply { parentFile.mkdirs(); writeText("") }
+        for (name in listOf("vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural", "en-US-JennyMultilingualNeural")) {
+            val text = if (name.startsWith("vi")) "Xin chào các bạn, hôm nay chúng ta cùng làm video bằng điện thoại." else "Hello, this is how my voice sounds."
+            val audio = try {
+                CapCut().speak(text, Voice(name, name, "", name.take(2)), 1.1f)
+            } catch (e: Exception) {
+                log.appendText("$name FAILED $e\n")
+                throw e
+            }
+            val heard = runCatching {
+                CapCut().transcribe(File.createTempFile("edge", ".mp3").apply { writeBytes(audio) }, if (name.startsWith("vi")) "vi-VN" else "en-US").joinToString(" ") { it.text }
+            }.getOrElse { "(not transcribed: ${it.message})" }
+            log.appendText("$name ok ${audio.size} bytes, heard: ${heard.replace('\n', ' ')}\n")
+            assertTrue(audio.size > 3000)
+        }
+    }
+
     @Test
     fun translateRealLines() {
         assumeTrue(System.getenv("ATCUT_LIVE") == "1")
