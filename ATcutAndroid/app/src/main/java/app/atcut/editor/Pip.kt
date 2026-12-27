@@ -310,3 +310,5 @@ class PipEffect(private val layers: () -> List<Layer>, private val startUs: Long
 private val IDENTITY = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
 
 private fun rgbOf(color: Int) = floatArrayOf((color shr 16 and 255) / 255f, (color shr 8 and 255) / 255f, (color and 255) / 255f)
+
+internal val PIP_PROGRAM: Triple<String, String, String> get() = Triple("overlay", PIP_VERTEX, PIP_FRAGMENT)

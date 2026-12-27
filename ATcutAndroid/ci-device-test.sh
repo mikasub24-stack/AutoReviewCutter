@@ -34,6 +34,9 @@ PY
   echo "::warning title=preview::${trace:-nothing}"
   broke=$(timeout 60 adb logcat -d -s ATCUT:* | grep -A40 "preview failed" | sed -E 's/^.* ATCUT *: ?//' | grep -E "Exception|Error|Caused by|at androidx.media3|at app.atcut" | head -24 | tr '\n' ' ' | cut -c1-1700)
   [ -n "$broke" ] && echo "::warning title=preview-error::$broke"
+  # what the graphics driver said about a picture program (its own lines, not Java's)
+  driver=$(timeout 60 adb logcat -d -s ATCUT:* | grep -E "(ERROR|WARNING): [0-9]+:|GlException" | sed -E 's/^.* ATCUT *: ?//' | sort -u | head -8 | tr '\n' ' ' | cut -c1-900)
+  [ -n "$driver" ] && echo "::warning title=preview-driver::$driver"
   timeout 60 adb logcat -d | grep -E "FATAL EXCEPTION|ExportException|MuxerWrapper|TransformerInternal|Caused by|VideoFrameProcessingException|GlException|MediaCodec.*(rror|xception)" | head -12 | cut -c1-600 | while IFS= read -r line; do echo "::warning::$line"; done
   exit 1
 fi
