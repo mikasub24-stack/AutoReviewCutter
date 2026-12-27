@@ -714,6 +714,62 @@ def brush(tip, direction, paint="paint_white", obj=797, hand=True, width=3.2, ar
     return m
 
 
+def sponge(pos, rz=0.0, obj=780, hand=True):
+    """Kitchen sponge, green scrub side down, flat hand on top."""
+    R = rot_z(rz)
+    pad = box(-3.6, -2.2, 3.6, 2.2, 0.0, 0.5, mat=mat("sponge_green"), bevel=0.12)
+    foam = box(-3.6, -2.2, 3.6, 2.2, 0.5, 2.2, mat=mat("sponge_yellow"), bevel=0.45)
+    m = merge([pad, foam]).xform(R, pos)
+    m.O[:] = obj
+    if hand:
+        m = merge([m, hand_on("flat", np.array(pos) + (1.0, -0.5, 2.3), rot_z(2.2), obj=obj + 1)])
+    return m
+
+
+def cloth(pos, rz=0.0, obj=782, hand=True):
+    """Folded microfiber cloth under a flat hand."""
+    R = rot_z(rz)
+    c = box(-5.0, -3.6, 5.0, 3.6, 0.0, 0.6, mat=mat("cloth_blue"), bevel=0.28)
+    m = c.xform(R, pos)
+    m.O[:] = obj
+    if hand:
+        m = merge([m, hand_on("flat", np.array(pos) + (1.0, -0.5, 0.7), rot_z(2.2), obj=obj + 1)])
+    return m
+
+
+def spray_bottle(nozzle, obj=784, hand=True, arm=(0.7, -0.6, 0.5)):
+    """Trigger spray bottle standing upright, nozzle at `nozzle` aiming down-left at the work."""
+    n = np.array(nozzle, float)
+    base = n + np.array((5.0, -3.0, -14.0))
+    body = lathe([(0, 3.0), (9.0, 3.0), (10.5, 2.4), (12.0, 1.3), (13.0, 1.3)], tuple(base), (0, 0, 1), [mat("bottle_clear")] * 4, seg=22)
+    neck = base + (0, 0, 13.0)
+    head = box(-1.6, -1.4, 1.6, 1.4, 0.0, 2.6, mat=mat("bottle_head"), bevel=0.4).xform(np.eye(3), tuple(neck))
+    d = n - (neck + (0, 0, 2.0))
+    snout = rod(tuple(neck + (0, 0, 2.0)), tuple(n), 0.55, mat("bottle_head"))
+    trig = box(-0.4, -0.5, 0.4, 0.5, -2.8, 0.0, mat=mat("bottle_head"), bevel=0.15).xform(np.eye(3), tuple(neck + d * 0.4 + (0, 0, 1.5)))
+    m = merge([body, head, snout, trig])
+    m.O[:] = obj
+    if hand:
+        up = np.array((0, 0, 1.0))
+        a = np.array(arm, float)
+        fwd = -(a - up * (a @ up))
+        m = merge([m, hand_on("fist", neck + (0.0, 0.0, -0.6), frame_from(fwd, up), obj=obj + 1)])
+    return m
+
+
+def shaker(spout, obj=786, hand=True):
+    """Box of baking soda tipped over, spout at `spout`."""
+    s = np.array(spout, float)
+    R = frame_from((0.55, -0.45, -0.7), (0.6, 0.8, 0.0))
+    bx = box(-0.2, -2.4, 9.0, 2.4, -1.6, 1.6, mat=mat("box_orange"), bevel=0.2)
+    m = bx.xform(R, tuple(s))
+    m.O[:] = obj
+    if hand:
+        anchor = s + R @ np.array((6.0, 0.0, 1.8))
+        m = merge([m, hand_on("grab", anchor, R @ rot_z(3.14), obj=obj + 1)])
+    return m
+
+
 def press_hand(pos, rz=2.2, obj=798):
     """Flat hand pressing on the work (smoothing tape)."""
     return hand_on("flat", np.array(pos, float) + (1.0, -0.5, 0.4), rot_z(rz), obj=obj)

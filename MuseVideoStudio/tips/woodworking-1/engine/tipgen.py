@@ -19,11 +19,13 @@ from film import Piece, PipePiece, CablePiece, Scene, chrome, ground, setup
 import script
 
 WOODS = ("pine", "oak", "walnut", "maple", "teak", "cherry", "mdf")
+SURFACES = ("counter_white", "stove_glass", "stainless", "tile_white", "granite_grey")
+STAINS = {"grease": "stain_grease", "coffee": "stain_coffee", "rust": "stain_rust", "limescale": "stain_lime", "dirt": "stain_dirt"}
 PAINTS = ("paint_white", "paint_navy", "paint_sage", "paint_terracotta", "paint_yellow", "paint_black")
 PIPES = ("pvc", "pvc_grey", "pvc_blue")       # ống nước: «board» kind "pipe", tròn, dài theo u
 WIRES = ("wire_red", "wire_blue", "wire_black", "wire_brown", "wire_green", "wire_grey")   # dây điện: kind "cable"
 GAP = 7.0                                  # between boards laid side by side
-DUR = {"fitting": 4.6, "strip": 5.2, "tape": 4.4, "paint": 7.0, "peel": 4.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
+DUR = {"spray": 3.8, "sprinkle": 3.8, "scrub": 6.2, "wipe": 5.6, "fitting": 4.6, "strip": 5.2, "tape": 4.4, "paint": 7.0, "peel": 4.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
        "glue": 3.8, "join": 4.4, "clamp": 3.2, "sand": 4.2, "note": 3.0, "check": 2.8}
 FACTOR = 1.15                              # working steps play a little slower (warp.py)
 
@@ -116,7 +118,7 @@ class Board:
         self.W = max(1.5, _num(spec.get("width"), 8.0))
         self.T = min(8.0, max(0.6, _num(spec.get("thick"), 2.0)))
         w = str(spec.get("wood") or "pine").lower()
-        self.mat = w if w in WOODS else "pine"
+        self.mat = w if (w in WOODS or w in SURFACES) else "pine"
         k = str(spec.get("kind") or "")
         self.kind = k if k in ("pipe", "cable") else "board"
         if self.kind == "pipe":                      # đường kính ngoài = bề rộng = bề dày
@@ -194,6 +196,32 @@ def build_n(n):
 
     def board(name):
         return boards.get(str(name or "")) or first
+
+    # ---- dọn dẹp: vết bẩn có sẵn từ đầu (thấy vấn đề trước), nước xịt, bột, bọt
+    dirt = []                                         # {b, x, y, r, mat, on, off, kind}
+    rng = np.random.default_rng(1000 + n)
+    for k, bs in enumerate(specs[:4]):
+        b = order[k]
+        for stn in (bs.get("stains") or [])[:8]:
+            at = stn.get("at") or [b.L / 2, b.W / 2]
+            cx, cy = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
+            size = min(12.0, max(1.0, _num(stn.get("size"), 4.0)))
+            m_ = STAINS.get(str(stn.get("type") or "grease"), "stain_grease")
+            for _ in range(int(10 + size * 2)):
+                a_, d_ = rng.uniform(0, 2 * math.pi), size * 0.5 * math.sqrt(rng.uniform(0, 1))
+                dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_) * 0.8,
+                             "r": size * rng.uniform(0.12, 0.24), "mat": m_, "on": -1.0, "off": 1e9, "kind": "stain"})
+
+    def sweep(b, pos, g0, g1, hx, hy, kinds=None):
+        """Đồ bẩn nằm dưới miếng bọt biển / khăn lúc nó đi qua thì biến mất."""
+        ts = np.arange(g0, g1, 0.04)
+        P = np.array([pos(tt) for tt in ts]) if len(ts) else np.zeros((0, 2))
+        for d in dirt:
+            if d["b"] is not b or d["off"] < g0 or (kinds and d["kind"] not in kinds):
+                continue
+            hit = (np.abs(P[:, 0] - d["x"]) < hx + d["r"] * 0.5) & (np.abs(P[:, 1] - d["y"]) < hy + d["r"] * 0.5) & (ts > d["on"])
+            if hit.any():
+                d["off"] = min(d["off"], float(ts[np.argmax(hit)]))
 
     pen = Pen(sfx)
     saw = Saw(sfx)
@@ -485,6 +513,90 @@ def build_n(n):
                     stickers.append((t_cut, 1e9, b, b.p(uc - sgn * 0.5, b.W / 2), core))
                     sfx.append((t_cut + 0.3, "slide", 0.6))
                 focus.append((t0, t1, world_of(b, b.p(uc, b.W / 2), t0), 0.3, 40))
+            elif kind in ("spray", "sprinkle"):
+                at = o.get("at") or [b.L / 2, b.W / 2]
+                cx, cy = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
+                rad = min(10.0, max(1.5, _num(o.get("r"), 4.0)))
+                g0, g1 = t0 + 0.6, t1 - 0.7
+                if kind == "spray":
+                    puffs = [g0 + (g1 - g0) * q for q in (0.1, 0.45, 0.8)]
+                    for pf in puffs:
+                        for _ in range(26):
+                            a_, d_ = rng.uniform(0, 2 * math.pi), rad * math.sqrt(rng.uniform(0, 1))
+                            dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_), "r": rng.uniform(0.12, 0.34),
+                                         "mat": "water_drop", "on": pf + 0.05 + d_ * 0.01, "off": 1e9, "kind": "wet"})
+                        sfx.append((pf, "zip", 0.35))
+
+                    def sp_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                        w = world_of(b, (cx, cy), tt, z)
+                        objs.append(props.spray_bottle(tuple(np.array(w) + (6.0, -5.0, 8.0 + lift))))
+                    events.append((g0 - 0.5, g1 + 0.5, sp_ev))
+                else:
+                    for _ in range(160):
+                        a_, d_ = rng.uniform(0, 2 * math.pi), rad * math.sqrt(rng.uniform(0, 1))
+                        dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_), "r": rng.uniform(0.1, 0.24),
+                                     "mat": "powder", "on": g0 + (g1 - g0) * rng.uniform(0, 0.95), "off": 1e9, "kind": "powder"})
+                    sfx.append((g0, "sand", (g1 - g0) * 0.6))
+
+                    def sh_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z, rad=rad):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                        q = (tt - g0) * 2.4
+                        w = world_of(b, (cx + rad * 0.5 * math.sin(q), cy + rad * 0.4 * math.cos(q)), tt, z)
+                        objs.append(props.shaker(tuple(np.array(w) + (1.5, -1.0, 6.0 + lift))))
+                    events.append((g0 - 0.5, g1 + 0.5, sh_ev))
+                focus.append((t0, t1, world_of(b, (cx, cy), t0), 0.5, 40))
+            elif kind in ("scrub", "wipe"):
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                if kind == "scrub":
+                    at = o.get("at") or [b.L / 2, b.W / 2]
+                    cx, cy = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
+                    rad = min(10.0, max(1.5, _num(o.get("r"), 4.0)))
+
+                    def pos(tt, cx=cx, cy=cy, rad=rad, g0=g0):
+                        q = max(0.0, tt - g0)
+                        return (cx + rad * 0.8 * math.sin(q * 5.2), cy + rad * 0.75 * math.sin(q * 3.1 + 0.7))
+                    hx, hy, prop = 3.6, 2.2, props.sponge
+                    for k_ in range(int((g1 - g0) / 0.12)):          # bọt theo đường cọ
+                        tt = g0 + k_ * 0.12
+                        px, py = pos(tt)
+                        dirt.append({"b": b, "x": px + rng.uniform(-2.6, 2.6), "y": py + rng.uniform(-1.8, 1.8), "r": rng.uniform(0.25, 0.6),
+                                     "mat": "foam", "on": tt + 0.1, "off": 1e9, "kind": "foam", "end": g1})
+                    sweep(b, pos, g0, g1, hx, hy, kinds=("stain", "wet", "powder"))
+                    sfx.append((g0, "sand", g1 - g0))
+                    mid = (cx, cy)
+                else:
+                    ar = o.get("area") or [0, 0, b.L, b.W]
+                    u0, v0, u1, v1 = [_num(x) for x in (list(ar) + [0, 0, b.L, b.W])[:4]]
+                    u0, u1 = sorted((max(0.0, u0), min(b.L, u1)))
+                    v0, v1 = sorted((max(0.0, v0), min(b.W, v1)))
+                    rows = max(1, int(math.ceil((v1 - v0) / 6.0)))
+                    rh = (v1 - v0) / rows
+
+                    def pos(tt, g0=g0, g1=g1, rows=rows, u0=u0, u1=u1, v0=v0, rh=rh, b=b):
+                        q = clamp01((tt - g0) / (g1 - g0)) * rows
+                        i = min(rows - 1, int(q))
+                        f = q - i
+                        x = u0 + (u1 - u0) * (f if i % 2 == 0 else 1 - f)
+                        return (b.x0 + x, b.y0 + v0 + rh * (i + 0.5))
+                    hx, hy, prop = 5.0, max(3.6, rh * 0.55), props.cloth
+                    sweep(b, pos, g0, g1, hx, hy)
+                    sfx.append((g0, "slide", g1 - g0))
+                    mid = (b.x0 + (u0 + u1) / 2, b.y0 + (v0 + v1) / 2)
+
+                def sc_ev(tt, objs, ov, b=b, pos=pos, g0=g0, g1=g1, z=z, prop=prop):
+                    if not (g0 - 0.5 <= tt < g1 + 0.5):
+                        return
+                    lift = 7 * (1 - seg(tt, g0 - 0.5, g0)) + 7 * seg(tt, g1, g1 + 0.5)
+                    px, py = pos(min(max(tt, g0), g1))
+                    w = world_of(b, (px, py), tt, z + 0.02 + lift)
+                    objs.append(prop(tuple(w)))
+                events.append((g0 - 0.5, g1 + 0.5, sc_ev))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.55, 38))
             elif kind == "tape":
                 # băng dính giấy dán thẳng từ «from» tới «to», tay miết theo
                 f_, e_ = o.get("from") or [0, b.W / 2], o.get("to") or [b.L, b.W / 2]
@@ -803,6 +915,25 @@ def build_n(n):
     if res is not None:
         cam.to(res.t0, res.t0 + 1.6, Camera(target=(0, 0, 0.5), dist=dist_wide * 0.95, tilt=30, azim=-14, fov=24))
         cam.to(res.t1 - 2.5, res.t1, Camera(target=(0, 0, 0.5), dist=dist_wide * 0.9, tilt=32, azim=12, fov=24))
+
+    for d in dirt:                                    # bọt không ai lau thì tan dần sau khi chà xong
+        if d["kind"] == "foam" and d["off"] > 1e8:
+            d["off"] = d["end"] + 1.2 + rng.uniform(0, 1.0)
+    for b in order:
+        mine = [d for d in dirt if d["b"] is b]
+        if not mine:
+            continue
+        zz = top(b)
+
+        def dirt_mesh(tt, mine=mine, zz=zz):
+            ms = []
+            for d in mine:
+                if d["on"] <= tt < d["off"]:
+                    lift = {"stain": 0.035, "wet": 0.07, "powder": 0.08, "foam": 0.1}.get(d["kind"], 0.05)
+                    r = d["r"] * (min(1.0, (tt - d["on"]) / 0.15) if d["kind"] != "stain" else 1.0)
+                    ms.append(disc((d["x"], d["y"], zz + lift), max(0.04, r), mat(d["mat"]), n=10, obj=963))
+            return merge(ms) if ms else None
+        stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), dirt_mesh))
 
     def xform(attach, m):
         b, p = attach

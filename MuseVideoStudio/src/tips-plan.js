@@ -10,12 +10,14 @@
   'use strict';
   const BATCH = 2;
   const MIN_TIPS = 6, MAX_TIPS = 10, DEF_TIPS = 8;
-  const OPS = ['measure', 'line', 'x', 'cut', 'dot', 'drill', 'screw', 'nail', 'glue', 'join', 'clamp', 'sand', 'note', 'check', 'fitting', 'strip', 'tape', 'paint', 'peel'];
+  const OPS = ['measure', 'line', 'x', 'cut', 'dot', 'drill', 'screw', 'nail', 'glue', 'join', 'clamp', 'sand', 'note', 'check', 'fitting', 'strip', 'tape', 'paint', 'peel', 'spray', 'sprinkle', 'scrub', 'wipe'];
   const WOODS = ['pine', 'oak', 'walnut', 'maple', 'teak', 'cherry'];
   const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   const CAP = s => s.charAt(0).toUpperCase() + s.slice(1);
   const CREDIT = 'Hand model: "Male Hand" by Lassi Kaukonen, CC BY 4.0.';
   const PIPES = ['pvc', 'pvc_grey', 'pvc_blue'];
+  const SURFACES = ['counter_white', 'stove_glass', 'stainless', 'tile_white', 'granite_grey'];
+  const STAINS = ['grease', 'coffee', 'rust', 'limescale', 'dirt'];
   const PAINTS = ['paint_white', 'paint_navy', 'paint_sage', 'paint_terracotta', 'paint_yellow', 'paint_black'];
   const WIRES = ['wire_red', 'wire_blue', 'wire_black', 'wire_brown', 'wire_green', 'wire_grey'];
   // Mỗi thể loại: chữ trong lời dặn Muse, loại phôi (board = tấm gỗ, pipe = ống tròn) và các thao tác bộ vẽ dựng được.
@@ -26,10 +28,12 @@
     electrical: { label: 'Điện (nối dây)', en: 'electrical wiring', noun: 'WIRING', piece: 'cable', tag: '#electrical',
       ops: ['measure', 'line', 'x', 'cut', 'strip', 'fitting', 'dot', 'note', 'check'] },
     painting: { label: 'Sơn (painting)', en: 'painting', noun: 'PAINTING', piece: 'panel', tag: '#painting',
-      ops: ['measure', 'line', 'dot', 'sand', 'tape', 'paint', 'peel', 'note', 'check'] }
+      ops: ['measure', 'line', 'dot', 'sand', 'tape', 'paint', 'peel', 'note', 'check'] },
+    cleaning: { label: 'Bếp và dọn nhà (cleaning)', en: 'kitchen cleaning', noun: 'CLEANING', piece: 'surface', tag: '#cleaninghacks',
+      ops: ['sprinkle', 'spray', 'scrub', 'wipe', 'dot', 'note', 'check'] }
   };
   const genreOf = g => (GENRES[g] ? g : 'woodworking');
-  const opsOf = g => GENRES[genreOf(g)].ops || OPS.filter(o => !['fitting', 'strip', 'tape', 'paint', 'peel'].includes(o));
+  const opsOf = g => GENRES[genreOf(g)].ops || OPS.filter(o => !['fitting', 'strip', 'tape', 'paint', 'peel', 'spray', 'sprinkle', 'scrub', 'wipe'].includes(o));
 
   const flat = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
   const num = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
@@ -66,7 +70,10 @@
   function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
     const g = GENRES[config.genre], n = config.count, u = config.units === 'in' ? 'inches' : 'centimeters';
     return finish([
-      ...(g.piece === 'panel' ? [
+      ...(g.piece === 'surface' ? [
+        `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (mặt bếp / bếp kính / bồn inox / gạch men có vết bẩn thật, bàn tay rắc baking soda, xịt bình xịt, chà bằng miếng bọt biển, lau bằng khăn, vết bẩn biến mất, có check xanh khi xong).`,
+        `Hãy nghĩ ${n} mẹo vệ sinh bếp và nhà THẬT SỰ HỮU ÍCH, an toàn, người xem làm theo được ngay với đồ có sẵn (baking soda, giấm trắng, nước rửa chén, chanh…): dầu mỡ bếp kính, vết cà phê, vết gỉ inox, cặn vôi gạch men, chà mặt nhẹ không trầy… Không trộn hóa chất nguy hiểm (không trộn javel với giấm hay amoniac), không bịa số liệu. Chỉ một thể loại: vệ sinh bếp và nhà.`,
+        `Mỗi mẹo phải làm được CHỈ với 1–2 mặt phẳng nằm trên thảm (mặt bếp trắng, bếp kính đen, tấm inox, gạch men trắng, đá granite xám) có sẵn vết bẩn, và các thao tác: rắc bột, xịt dung dịch, chà tròn bằng miếng bọt biển, lau sạch bằng khăn, chấm điểm, ghi chú. Đơn vị đo: ${u}.`] : g.piece === 'panel' ? [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút đo và kẻ vạch, dán băng dính giấy, cầm cọ quét sơn từng đường, bóc băng ra đường ranh sắc nét, có check xanh khi xong).`,
         `Hãy nghĩ ${n} mẹo sơn THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay (đường ranh hai màu sắc nét, chống sơn lem dưới băng dính, bóc băng lúc sơn còn ướt, chà nhám trước khi sơn, quét theo một chiều, sơn sọc, viền khung, khoảng hở đều…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: sơn.`,
         `Mỗi mẹo phải làm được CHỈ với 1–2 tấm ván phẳng (MDF hoặc gỗ) nằm trên thảm cắt và các thao tác: đo bằng thước dây, kẻ vạch, chấm điểm, chà nhám, dán băng dính giấy thẳng, quét sơn một vùng chữ nhật (sơn đè lên băng thì phần dưới băng vẫn sạch), bóc băng, ghi chú. Đơn vị đo: ${u}.`] : g.piece === 'cable' ? [
@@ -86,7 +93,7 @@
       `"hookText":{"words":["<2–3 chữ IN HOA, dụng cụ 1>","<dụng cụ 2>","<dụng cụ 3 hoặc SMART IDEAS>"],"teaserText":"<mẹo cuối, IN HOA, ≤ 24 ký tự>"},` +
       '"outro":["<câu kết 1>","<câu kết 2: lưu video, bình luận sẽ thử mẹo nào>"],' +
       '"upload":{"title":"<tiêu đề YouTube hút nhấp, 55–90 ký tự>","description":"<mô tả 3–6 câu, có danh sách mẹo>","hashtags":["' + g.tag + '","…5–8 cái"],"tags":["…12–20 tag"],"shortsHashtags":["#shorts","…3–5 cái"]},' +
-      '"thumbs":{"long":["<lệnh vẽ ảnh bìa 16:9 bằng tiếng Anh: bàn tay, ' + (g.piece === 'pipe' ? 'ống nhựa PVC và cút nối' : g.piece === 'cable' ? 'dây điện đã tuốt vỏ và cút nối' : g.piece === 'panel' ? 'cọ sơn, băng dính giấy xanh và tấm ván sơn hai màu' : 'tấm gỗ') + ', mẹo nổi bật, chữ to 2–4 từ trên ảnh, nền xanh thảm cắt>","<biến thể 2>"],"shorts":["<lệnh vẽ ảnh bìa 9:16 cho từng mẹo, cùng thứ tự>"]}}',
+      '"thumbs":{"long":["<lệnh vẽ ảnh bìa 16:9 bằng tiếng Anh: bàn tay, ' + (g.piece === 'pipe' ? 'ống nhựa PVC và cút nối' : g.piece === 'cable' ? 'dây điện đã tuốt vỏ và cút nối' : g.piece === 'panel' ? 'cọ sơn, băng dính giấy xanh và tấm ván sơn hai màu' : g.piece === 'surface' ? 'miếng bọt biển, bình xịt và mặt bếp nửa bẩn nửa sạch bóng' : 'tấm gỗ') + ', mẹo nổi bật, chữ to 2–4 từ trên ảnh, nền xanh thảm cắt>","<biến thể 2>"],"shorts":["<lệnh vẽ ảnh bìa 9:16 cho từng mẹo, cùng thứ tự>"]}}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
       '',
@@ -171,7 +178,28 @@
       'Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:',
       '{"tips":[{"n":' + range[0] + ',"tools":["MDF panel","Pencil","Masking tape","Brush"],"boards":[{"id":"A","length":46,"width":20,"thick":1.8,"wood":"mdf"}],"steps":[{"key":"intro","say":["…","…"],"do":[]},{"label":"Tape the line","say":["Step one, …"],"do":[{"op":"tape","board":"A","from":[1,10.8],"to":[45,10.8]}]},…,{"key":"result","say":["…","…"],"do":[{"op":"check","text":"…"}]}]}]}'
     ] : null;
-    const body = panel || cable || (pipe ? [
+    const ssz = config.units === 'in' ? 'dài 14–28, rộng 10–18' : 'dài 35–70, rộng 25–45';
+    const surface = g.piece === 'surface' ? [
+      `Viết CHI TIẾT các mẹo số ${range[0]}–${range[1]} của video «${outline.title}» (kênh mẹo vệ sinh bếp và nhà 3D, tiếng Anh). Video dài 8–15 phút nên mỗi mẹo đi CHẬM, từng bước rõ ràng để người xem làm theo được.`,
+      'Bộ vẽ 3D CHỈ dựng được các thao tác dưới đây trên một mặt phẳng đặt nằm trên thảm, có sẵn vết bẩn từ đầu (để người xem thấy vấn đề trước). Tọa độ trong một mặt: u đo dọc từ ĐẦU TRÁI (0 → dài), v đo ngang từ MÉP TRƯỚC (0 → rộng). Mọi số đo cùng đơn vị ' + u + '.',
+      'THAO TÁC (trường "do" là danh sách, mỗi bước 1–3 thao tác):',
+      '- {"op":"sprinkle","board":"A","at":[u,v],"r":4} – rắc bột (baking soda, muối…) lên vùng tròn bán kính r',
+      '- {"op":"spray","board":"A","at":[u,v],"r":4} – xịt dung dịch (giấm, nước rửa chén…) lên vùng tròn, thấy giọt nước',
+      '- {"op":"scrub","board":"A","at":[u,v],"r":5} – chà tròn bằng miếng bọt biển, nổi bọt; vết bẩn, bột, nước trong vùng biến mất khi miếng chà đi qua',
+      '- {"op":"wipe","board":"A","area":[u0,v0,u1,v1]} – lau từng hàng bằng khăn, sạch hết mọi thứ trong vùng',
+      '- {"op":"dot","board":"A","at":[u,v]} · {"op":"note","text":"<chữ ngắn ≤ 30 ký tự, ví dụ Wait 10 min>","board":"A","at":[u,v]} · {"op":"check","text":"<≤ 22 ký tự>"} – check xanh + tiếng ting',
+      'LUẬT:',
+      `- "boards": 1–2 mặt, id "A","B"; kích thước hợp lý (${ssz} ${unit}), "thick":1.2; "wood" là một trong ${SURFACES.join(', ')}; "stains": 1–5 vết bẩn {"at":[u,v],"size":2–10,"type":"${STAINS.join('|')}"} nằm trong mặt.`,
+      '- "steps" theo thứ tự: bước đầu "key":"intro" (không "label", "do": []), rồi 4–7 bước làm, cuối cùng "key":"result" (không "label", "do" có một "check").',
+      '- Bước làm: "label" ngắn ≤ 26 ký tự, "say" 1–3 câu tiếng Anh, câu đầu bắt đầu đúng «Step one, …», «Step two, …» theo thứ tự; tùy chọn "extra": một câu mẹo nhỏ.',
+      '- "intro" "say": 2 câu: câu 1 nêu vấn đề (vết dầu cháy bám, cặn vôi, gỉ…), câu 2 hứa cách giải. KHÔNG viết «Trick number…».',
+      '- "result" "say": 2 câu: câu 1 khoe kết quả sạch bóng, câu 2 giải thích VÌ SAO cách này hiệu quả.',
+      '- Lời đọc phải KHỚP thao tác (nói xịt giấm thì có spray). Mỗi mẹo tổng 90–190 từ. Thao tác đặt đúng chỗ vết bẩn. Mỗi mẹo phải làm sạch HẾT các vết bẩn (scrub hoặc wipe phủ lên chúng). Không trộn hóa chất nguy hiểm.',
+      '- "tools": 3–5 dụng cụ tiếng Anh ngắn (Baking soda, White vinegar, Dish soap, Sponge, Microfiber cloth, Lemon…).',
+      'Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:',
+      '{"tips":[{"n":' + range[0] + ',"tools":["Baking soda","White vinegar","Sponge","Microfiber cloth"],"boards":[{"id":"A","length":46,"width":30,"thick":1.2,"wood":"stove_glass","stains":[{"at":[12,10],"size":6,"type":"grease"}]}],"steps":[{"key":"intro","say":["…","…"],"do":[]},{"label":"Sprinkle soda","say":["Step one, …"],"do":[{"op":"sprinkle","board":"A","at":[12,10],"r":4}]},…,{"key":"result","say":["…","…"],"do":[{"op":"check","text":"…"}]}]}]}'
+    ] : null;
+    const body = surface || panel || cable || (pipe ? [
       `Viết CHI TIẾT các mẹo số ${range[0]}–${range[1]} của video «${outline.title}» (kênh mẹo ống nước PVC 3D, tiếng Anh). Video dài 8–15 phút nên mỗi mẹo đi CHẬM, từng bước rõ ràng để người xem làm theo được.`,
       'Bộ vẽ 3D CHỈ dựng được các thao tác dưới đây trên đoạn ống nhựa PVC tròn nằm ngang trên thảm cắt. Tọa độ trên một ống: u đo dọc ống từ ĐẦU TRÁI (0 → dài), v đo ngang qua ống từ mép trước (0 → đường kính; giữa đỉnh ống là v = đường kính/2). Mọi số đo cùng đơn vị ' + u + '.',
       'THAO TÁC (trường "do" là danh sách, mỗi bước 1–3 thao tác):',
@@ -244,6 +272,15 @@
     const piece = GENRES[genreOf(genre)].piece, pipe = piece === 'pipe' || piece === 'cable', allowed = opsOf(genre);
     const boards = (Array.isArray(raw && raw.boards) ? raw.boards : []).slice(0, 3).map((b, i) => {
       const id = flat(b && b.id).toUpperCase().slice(0, 2) || 'ABC'[i];
+      if (piece === 'surface') {
+        const w = flat(b && b.wood).toLowerCase(), L = clampN(num(b && b.length, 46), 15, 120), W = clampN(num(b && b.width, 30), 10, 80);
+        const stains = (Array.isArray(b && b.stains) ? b.stains : []).slice(0, 5).map(st => {
+          const at = Array.isArray(st && st.at) && st.at.length >= 2 ? [clampN(num(st.at[0], L / 2), 0, L), clampN(num(st.at[1], W / 2), 0, W)] : [L / 2, W / 2];
+          const ty = flat(st && st.type).toLowerCase();
+          return { at, size: clampN(num(st && st.size, 4), 1, 12), type: STAINS.includes(ty) ? ty : 'grease' };
+        });
+        return { id, length: L, width: W, thick: 1.2, wood: SURFACES.includes(w) ? w : 'counter_white', stains };
+      }
       if (piece === 'cable') {
         const d = clampN(num(b && b.diameter, 1.6), 1.0, 2.6), c = flat(b && (b.color || b.wood)).toLowerCase();
         return { id, kind: 'cable', length: clampN(num(b && b.length, 30), 4, 120), width: d, thick: d, diameter: d, wood: WIRES.includes(c) ? c : 'wire_red' };
@@ -286,6 +323,11 @@
       } else if (op === 'glue') {
         r.edge = ['right', 'left', 'back', 'top'].includes(flat(o.edge)) ? flat(o.edge) : 'right';
         if (pipe) { if (!['right', 'left'].includes(r.edge)) r.edge = 'right'; if (o.at != null) r.at = clampN(num(o.at, b.length), 0, b.length); }
+      } else if (['spray', 'sprinkle', 'scrub'].includes(op)) {
+        r.at = pt(o.at, b) || [b.length / 2, b.width / 2]; r.r = clampN(num(o.r, op === 'scrub' ? 5 : 4), 1.5, 10);
+      } else if (op === 'wipe') {
+        const a = Array.isArray(o.area) && o.area.length >= 4 ? o.area.map(x => num(x, 0)) : [0, 0, b.length, b.width];
+        r.area = [clampN(Math.min(a[0], a[2]), 0, b.length), clampN(Math.min(a[1], a[3]), 0, b.width), clampN(Math.max(a[0], a[2]), 0, b.length), clampN(Math.max(a[1], a[3]), 0, b.width)];
       } else if (op === 'tape') {
         r.from = pt(o.from, b) || [0.5, b.width / 2]; r.to = pt(o.to, b) || [b.length - 0.5, b.width / 2];
         if (Math.hypot(r.to[0] - r.from[0], r.to[1] - r.from[1]) < 1) issues.push(`${where}: băng dính quá ngắn.`);
@@ -343,13 +385,22 @@
     // phần bỏ phải được đánh X trước khi cưa
     const ops = steps.flatMap(s => s.do);
     if (ops.some(o => o.op === 'cut') && !ops.some(o => o.op === 'x')) issues.push(`${tag}: có cưa nhưng chưa đánh X phần bỏ trước khi cưa.`);
+    if (piece === 'surface') {
+      if (!ops.some(o => o.op === 'scrub' || o.op === 'wipe')) issues.push(`${tag}: mẹo dọn dẹp cần «scrub» hoặc «wipe» để làm sạch vết bẩn.`);
+      if (!boards.some(b => b.stains && b.stains.length)) issues.push(`${tag}: mặt phẳng cần «stains» (vết bẩn có sẵn) để thấy vấn đề trước.`);
+      for (const b of boards) for (const st of b.stains || []) {
+        const cl = ops.some(o => o.board === b.id && ((o.op === 'wipe' && st.at[0] >= o.area[0] - 1 && st.at[0] <= o.area[2] + 1 && st.at[1] >= o.area[1] - 1 && st.at[1] <= o.area[3] + 1) ||
+          (o.op === 'scrub' && Math.hypot(st.at[0] - o.at[0], st.at[1] - o.at[1]) <= o.r + 3)));
+        if (!cl) issues.push(`${tag}: vết bẩn ở [${st.at.join(', ')}] trên ${b.id} chưa được chà hoặc lau sạch.`);
+      }
+    }
     if (piece === 'panel') {
       if (!ops.some(o => o.op === 'paint')) issues.push(`${tag}: mẹo sơn cần ít nhất một «paint».`);
       const nt = ops.filter(o => o.op === 'tape').length;
       if (ops.some(o => o.op === 'peel' && o.tape > nt)) issues.push(`${tag}: «peel» bóc băng chưa dán.`);
     }
     const tools = (Array.isArray(raw && raw.tools) ? raw.tools : []).map(flat).filter(Boolean).slice(0, 5).map(t => t.slice(0, 16));
-    return { tip: { title: outlineTip.title, short: outlineTip.short || outlineTip.title.toUpperCase(), tools: tools.length ? tools : (piece === 'panel' ? ['Pencil', 'Masking tape', 'Brush'] : piece === 'cable' ? ['Cable', 'Tape', 'Marker', 'Wire stripper'] : pipe ? ['PVC pipe', 'Tape', 'Marker', 'Hacksaw'] : ['Tape', 'Pen', 'Saw']), boards, steps }, issues };
+    return { tip: { title: outlineTip.title, short: outlineTip.short || outlineTip.title.toUpperCase(), tools: tools.length ? tools : (piece === 'surface' ? ['Baking soda', 'Vinegar', 'Sponge', 'Cloth'] : piece === 'panel' ? ['Pencil', 'Masking tape', 'Brush'] : piece === 'cable' ? ['Cable', 'Tape', 'Marker', 'Wire stripper'] : pipe ? ['PVC pipe', 'Tape', 'Marker', 'Hacksaw'] : ['Tape', 'Pen', 'Saw']), boards, steps }, issues };
   }
 
   function assemble(outline, tips) {
@@ -384,8 +435,8 @@
 
   function thumbPrompts(outline) {
     const pc = GENRES[genreOf(outline.genre)].piece;
-    const thing = pc === 'panel' ? 'a paint brush and blue masking tape on a two-tone painted panel' : pc === 'pipe' ? 'a white PVC pipe and a grey elbow fitting' : pc === 'cable' ? 'a stripped red wire with bare copper and a lever connector' : 'a pine board';
-    const kind = pc === 'panel' ? 'painting' : pc === 'pipe' ? 'plumbing' : pc === 'cable' ? 'electrical wiring' : 'woodworking';
+    const thing = pc === 'surface' ? 'a yellow sponge and a spray bottle on a stovetop that is half greasy, half sparkling clean' : pc === 'panel' ? 'a paint brush and blue masking tape on a two-tone painted panel' : pc === 'pipe' ? 'a white PVC pipe and a grey elbow fitting' : pc === 'cable' ? 'a stripped red wire with bare copper and a lever connector' : 'a pine board';
+    const kind = pc === 'surface' ? 'cleaning' : pc === 'panel' ? 'painting' : pc === 'pipe' ? 'plumbing' : pc === 'cable' ? 'electrical wiring' : 'woodworking';
     const long = outline.thumbs.long.length ? outline.thumbs.long : [`YouTube thumbnail, 3D render, a hand holding a pencil over ${thing} on a green cutting mat, big bold text "${outline.tips.length} TRICKS"`];
     const shorts = outline.tips.map((t, i) => outline.thumbs.shorts[i] || `Vertical 9:16 thumbnail, 3D render of a ${kind} trick: ${t.title}, a hand holding a pencil, green cutting mat, big bold text "${t.short.replace(/\n/g, ' ')}"`);
     const fmt = list => list.map((p, i) => `PROMPT ${String(i + 1).padStart(2, '0')}\n${p}`).join('\n\n') + '\n';

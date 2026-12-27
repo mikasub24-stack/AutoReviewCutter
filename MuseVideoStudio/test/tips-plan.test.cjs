@@ -161,3 +161,24 @@ test('thể loại sơn: băng dính, quét sơn, bóc băng', () => {
   assert.ok(r.issues.some(i => /cut/.test(i)));
   assert.ok(!ops.some(o => o.op === 'cut'));
 });
+
+test('thể loại bếp và dọn nhà: vết bẩn có sẵn, rắc, xịt, chà, lau', () => {
+  const c = P.options({ genre: 'cleaning' });
+  assert.equal(c.genre, 'cleaning');
+  assert.match(P.buildOutlineInstruction(c), /baking soda/);
+  const ins = P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(ins, /"op":"scrub"/);
+  const st = (k, d) => ({ label: 'L' + k, say: ['Step ' + ['one', 'two', 'three', 'four'][k - 1] + ', work over the greasy spot slowly and evenly here.'], do: d });
+  const raw = { boards: [{ id: 'A', length: 46, width: 30, wood: 'stove_glass', stains: [{ at: [12, 10], size: 6, type: 'grease' }, { at: [40, 25], size: 3, type: 'blood' }] }], steps: [
+    { key: 'intro', say: ['Baked on grease will not wipe off a glass stovetop.', 'Here is a gentle fix that never scratches it.'], do: [] },
+    st(1, [{ op: 'sprinkle', board: 'A', at: [12, 10] }]), st(2, [{ op: 'spray', board: 'A', at: [12, 10] }]),
+    st(3, [{ op: 'scrub', board: 'A', at: [12, 10], r: 4 }, { op: 'cut', board: 'A', at: 5 }]), st(4, [{ op: 'note', board: 'A', text: 'Wait 5 min', at: [12, 10] }]),
+    { key: 'result', say: ['A sparkling stovetop with no grease left at all.', 'The soda lifts the grease while the vinegar loosens it, so nothing scratches.'], do: [{ op: 'check', text: 'Grease gone' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'cleaning');
+  const b = r.tip.boards[0];
+  assert.equal(b.wood, 'stove_glass');
+  assert.equal(b.stains[1].type, 'grease');
+  assert.ok(r.issues.some(i => /cut/.test(i)));
+  assert.ok(r.issues.some(i => /40, 25/.test(i)), 'vết bẩn không ai chà phải báo');
+  assert.ok(!r.issues.some(i => /12, 10/.test(i)));
+});
