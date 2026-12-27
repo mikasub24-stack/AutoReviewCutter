@@ -10,3 +10,7 @@
     public static int w(...);
     public static int e(...);
 }
+
+# The on-device voices: native code reaches these classes by name.
+-keep class ai.onnxruntime.** { *; }
+-keep class app.atcut.editor.SeaG2p { *; }

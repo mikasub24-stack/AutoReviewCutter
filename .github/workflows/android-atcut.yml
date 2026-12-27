@@ -31,6 +31,8 @@ jobs:
         with:
           path: /home/runner/.android/debug.keystore
           key: autostudio-android-debug-key-2
+      - name: Pronunciation library for phones
+        run: bash native/build-android.sh
       - name: Unit tests and APK
         run: |
           set -o pipefail
@@ -58,7 +60,6 @@ jobs:
           gradle --no-daemon :app:testDebugUnitTest --tests app.atcut.editor.LiveCapCutTest --rerun 2>&1 | tail -20
           status=${PIPESTATUS[0]}
           if [ -f app/build/live.txt ]; then while IFS= read -r line; do echo "::notice::live $line"; done < app/build/live.txt; fi
-          if [ -f app/build/edge.txt ]; then while IFS= read -r line; do echo "::notice::edge $line"; done < app/build/edge.txt; fi
           if [ -f app/build/translate.txt ]; then while IFS= read -r line; do echo "::notice::translate $line"; done < app/build/translate.txt; fi
           exit $status
       - uses: actions/upload-artifact@v7
@@ -78,6 +79,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.1.0'
+      - name: Pronunciation library for phones
+        run: bash ATcutAndroid/native/build-android.sh
       - name: Build the APK people install
         working-directory: ATcutAndroid
         run: set -o pipefail; gradle --no-daemon :app:assembleRelease 2>&1 | tail -5

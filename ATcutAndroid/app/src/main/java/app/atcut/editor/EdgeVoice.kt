@@ -15,6 +15,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
@@ -24,7 +25,7 @@ import javax.net.ssl.SSLSocketFactory
  * This is not an official API either: it can change or be blocked at any time, and the text leaves the phone.
  */
 
-class EdgeVoice(private val cancelled: () -> Boolean = { false }) {
+class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val connect: (() -> Socket)? = null) {
 
     /** MP3 bytes of [text] read by [voice], such as "vi-VN-HoaiMyNeural". */
     fun speak(text: String, voice: String, rate: Float = 1f): ByteArray {
@@ -34,22 +35,36 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }) {
         return out.toByteArray()
     }
 
-    private fun one(text: String, voice: String, rate: Float): ByteArray = try {
-        talk(text, voice, rate)
-    } catch (e: ClockWrong) {
-        // The token depends on the time: take the server's and ask once more.
-        skew = e.serverSeconds - System.currentTimeMillis() / 1000
-        talk(text, voice, rate)
+    /** The service now and then drops a connection, so a piece is asked for up to three times. */
+    private fun one(text: String, voice: String, rate: Float): ByteArray {
+        var last: IOException? = null
+        repeat(3) { attempt ->
+            if (cancelled()) throw CapCutException("cancelled")
+            try {
+                return talk(text, voice, rate)
+            } catch (e: ClockWrong) {
+                // The token depends on the time: take the server's and ask again.
+                skew = e.serverSeconds - System.currentTimeMillis() / 1000
+                last = e
+            } catch (e: IOException) {
+                last = e
+                runCatching { Thread.sleep(700L * (attempt + 1)) }.onFailure { throw CapCutException("cancelled") }
+            }
+        }
+        throw CapCutException("Microsoft did not answer: ${last?.message}")
     }
 
     private class ClockWrong(val serverSeconds: Long, message: String) : IOException(message)
 
     private fun talk(text: String, voice: String, rate: Float): ByteArray {
-        val socket = open()
+        var stage = "connecting"
+        val socket = connect?.invoke() ?: open()
         try {
             val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
             val output = socket.getOutputStream()
+            stage = "asking to talk"
             upgrade(input, output)
+            stage = "sending the text"
             val time = now()
             send(
                 output, 1,
@@ -61,6 +76,7 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }) {
             val audio = ByteArrayOutputStream()
             val message = ByteArrayOutputStream()
             var kind = 0
+            stage = "receiving the sound"
             while (true) {
                 if (cancelled()) throw CapCutException("cancelled")
                 val first = input.readUnsignedByte()
@@ -92,6 +108,12 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }) {
                     }
                 }
             }
+        } catch (e: CapCutException) {
+            throw e
+        } catch (e: ClockWrong) {
+            throw e
+        } catch (e: IOException) {
+            throw IOException("${e.message ?: e.javaClass.simpleName} while $stage", e)
         } finally {
             runCatching { socket.close() }
         }
@@ -104,12 +126,15 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }) {
             plain.soTimeout = 30_000
             val socket = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(plain, HOST, 443, true) as SSLSocket
             // Check that the certificate is this server's, as a browser does.
-            socket.sslParameters = socket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+            socket.sslParameters = socket.sslParameters.apply {
+                endpointIdentificationAlgorithm = "HTTPS"
+                serverNames = listOf(SNIHostName(HOST))
+            }
             socket.startHandshake()
             return socket
         } catch (e: IOException) {
             runCatching { plain.close() }
-            throw CapCutException("cannot reach Microsoft: ${e.message}")
+            throw IOException("cannot reach Microsoft: ${e.message}", e)
         }
     }
 
@@ -119,7 +144,7 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }) {
             "&Sec-MS-GEC=${secMsGec(System.currentTimeMillis() / 1000 + skew)}&Sec-MS-GEC-Version=2-$CHROMIUM"
         val major = CHROMIUM.substringBefore('.')
         val request = "GET $path HTTP/1.1\r\nHost: $HOST\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n" +
-            "Origin: chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold\r\nPragma: no-cache\r\nCache-Control: no-cache\r\nAccept-Language: en-US,en;q=0.9\r\n" +
+            "Origin: chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold\r\nPragma: no-cache\r\nCache-Control: no-cache\r\nAccept-Encoding: gzip, deflate, br, zstd\r\nAccept-Language: en-US,en;q=0.9\r\n" +
             "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36 Edg/$major.0.0.0\r\n" +
             "Cookie: muid=${id().uppercase(Locale.ROOT)};\r\n\r\n"
         output.write(request.toByteArray())

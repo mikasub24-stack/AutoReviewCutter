@@ -1,0 +1,51 @@
+name: ATCut voices check
+# Quick answer about the reading voices (real services, real on-device model) without the long emulator run.
+on:
+  push:
+    branches: [atcut-voices-check]
+  workflow_dispatch:
+concurrency:
+  group: voices-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  voices:                        # the reading voices against the real services and the real on-device model
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ATcutAndroid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.1.0'
+      - name: The model's version on the server
+        continue-on-error: true
+        run: |
+          curl -sf "https://huggingface.co/api/models/pnnbao-ump/VieNeu-TTS-v3-Nano?blobs=true" -o /tmp/model.json
+          python3 -c 'import json; m = json.load(open("/tmp/model.json")); print("::notice::model sha", m["sha"], " ".join("%s=%s" % (f["rfilename"], f.get("size")) for f in m["siblings"]))'
+      - name: The edge-tts library itself, for comparison
+        continue-on-error: true
+        run: |
+          pip install -q edge-tts
+          for v in vi-VN-HoaiMyNeural vi-VN-NamMinhNeural; do
+            if edge-tts --voice $v --text "Xin chào các bạn" --write-media /tmp/$v.mp3 >/tmp/edge.log 2>&1; then echo "::notice::edge-tts $v ok $(stat -c %s /tmp/$v.mp3) bytes"; else echo "::warning::edge-tts $v failed $(tail -1 /tmp/edge.log)"; fi
+          done
+      - name: Pronunciation library for this computer
+        run: cargo build --release --locked --manifest-path native/g2p/Cargo.toml
+      - name: Read and copy voices
+        env:
+          ATCUT_VOICES: '1'
+        run: |
+          status=0
+          gradle --no-daemon :app:testDebugUnitTest --tests app.atcut.editor.LiveVoiceTest > voices.log 2>&1 || status=$?
+          tail -20 voices.log
+          for f in edge clone; do if [ -f app/build/$f.txt ]; then while IFS= read -r line; do echo "::notice::$f ${line:0:900}"; done < app/build/$f.txt; fi; done
+          if [ $status -ne 0 ]; then grep -E "^e: |What went wrong|^   > " voices.log | head -20 | while IFS= read -r line; do echo "::error::${line:0:600}"; done; fi
+          exit $status

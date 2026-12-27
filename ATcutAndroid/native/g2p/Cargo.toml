@@ -1,0 +1,19 @@
+# Vietnamese text to phonemes for the on-device voices, as a small JNI library over sea-g2p (Apache-2.0).
+[package]
+name = "atcutg2p"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sea-g2p-rs = { git = "https://github.com/pnnbao97/sea-g2p", rev = "5d805f484a5c4ec1c91b72a3ebcb65f76f64777b", default-features = false }
+jni = "0.21"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

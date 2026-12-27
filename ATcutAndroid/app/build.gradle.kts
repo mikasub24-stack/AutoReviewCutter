@@ -48,6 +48,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // Finds the person in a picture, on the phone; the model is inside the library.
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    // Runs the on-device reading voices (the computer build of the same library is used by the tests).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.23.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:core:1.6.1")
@@ -57,3 +60,7 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// Tests on the computer use the desktop ONNX Runtime and the pronunciation library built for this computer.
+configurations.matching { it.name.contains("UnitTest") }.configureEach { exclude(group = "com.microsoft.onnxruntime", module = "onnxruntime-android") }
+tasks.withType<Test>().configureEach { systemProperty("java.library.path", rootProject.file("native/g2p/target/release").absolutePath) }
