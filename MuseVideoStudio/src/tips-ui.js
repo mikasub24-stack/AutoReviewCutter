@@ -1,4 +1,5 @@
-// Giao diện tab «Mẹo mộc 3D»: một nút cho Muse tự nghĩ bài và tool dựng video (xem tips/service.cjs).
+// Giao diện tab «Mẹo mộc 3D»: một nút cho Muse tự nghĩ bài và tool dựng video.
+// Mộc dựng bằng bộ vẽ của video 10 mẹo hôm 26/12 (tips-service.cjs, lệnh vmeo*); Lát gạch dựng bằng cảnh 3D (tips/service.cjs, lệnh tips*).
 // Phụ thuộc renderer.js (call, localFileUrl).
 (function () {
   'use strict';
@@ -8,8 +9,9 @@
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
-  const FIELDS = ['Genre', 'Count', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
-  let awaiting = false, current = {}, voice = {}, liveAt = 0, shown = '';
+  const FIELDS = ['Genre', 'Count', 'Units', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
+  let awaiting = false, current = {}, wood = {}, voice = {}, liveAt = 0, shown = '', woodWasBusy = false, thumbQueue = [], thumbPending = false;
+  const isWood = () => $('meoGenre').value === 'wood';
   const options = () => ({
     genre: $('meoGenre').value, count: Number($('meoCount').value), note: $('meoNote').value, musicVolume: Number($('meoMusic').value),
     long: $('meoLong').checked, shorts: $('meoShorts').checked, thumbs: $('meoThumbs').checked, shortThumbs: $('meoShortThumbs').checked
@@ -21,8 +23,13 @@
   };
 
   function render(snap) {
-    if (snap) { if (snap.tips) current = snap.tips; if (snap.story) voice = snap.story.voice || {}; }
-    const t = current, active = awaiting || Boolean(t.busy);
+    if (snap) { if (snap.tips) current = snap.tips; if (snap.vmeo) wood = snap.vmeo; if (snap.story) voice = snap.story.voice || {}; }
+    const engineBusy = Boolean(current.busy || wood.busy);
+    if (woodWasBusy && !wood.busy && wood.phase === 'done') thumbQueue = [$('meoThumbs').checked && '16x9', $('meoShortThumbs').checked && $('meoShorts').checked && '9x16'].filter(Boolean);
+    woodWasBusy = Boolean(wood.busy);
+    if (thumbQueue.length && !thumbPending && !(wood.thumbs && wood.thumbs.busy) && !wood.busy) { const kind = thumbQueue.shift(); thumbPending = true; Promise.resolve(call('vmeoThumbs', { pack: 'muse', kind })).finally(() => { thumbPending = false; }); }
+    if (isWood()) return renderWood(engineBusy);
+    const t = current, active = awaiting || engineBusy;
     const ready = Boolean(voice.ready && voice.ready.chatterbox);
     for (const k of [...FIELDS, ...CHECKS]) $('meo' + k).disabled = active;
     if ($('meoGenre').value === 'tile') $('meoCount').disabled = true;   // lát gạch: đủ các cảnh đã có, không chọn số mẹo
@@ -55,6 +62,39 @@
     if (!first) { shown = ''; video.removeAttribute('src'); }
   }
 
+  // Mộc: bộ vẽ hôm qua. Trạng thái ở snap.vmeo: busy, phase, progress, done/total, writer, last {dir,long,shorts}, museDir, thumbs.
+  function renderWood(engineBusy) {
+    const t = wood, active = awaiting || engineBusy, ready = Boolean(voice.ready && voice.ready.chatterbox);
+    for (const k of [...FIELDS, ...CHECKS]) $('meo' + k).disabled = active;
+    $('meoStart').disabled = active || Boolean(voice.setupBusy);
+    $('meoStop').hidden = !t.busy;
+    const last = t.last || null;
+    $('meoResume').hidden = active || !t.museDir || Boolean(last && last.dir === t.museDir);
+    const drawing = Boolean(t.thumbs && t.thumbs.busy);
+    $('meoThumb').hidden = active || !(last && last.dir);
+    $('meoThumb').disabled = drawing;
+    $('meoVoiceSetup').hidden = ready || !voice.ready;
+    $('meoVoiceSetup').disabled = Boolean(voice.setupBusy);
+    $('meoVoiceSetup').textContent = voice.setupBusy ? 'Đang cài giọng…' : 'Cài Chatterbox (giọng đọc)';
+    const writing = t.busy && t.phase === 'write' && t.writer && t.writer.progress;
+    const setup = !ready && voice.setupBusy && voice.setupMessage;
+    $('meoStatus').textContent = (t.error && 'Lỗi: ' + t.error) || setup || writing || t.progress || (voice.ready && !ready ? 'Cần cài giọng Chatterbox trước (bấm nút bên trên, khoảng 4–7 GB).' : 'Sẵn sàng.');
+    const note = t.thumbs && t.thumbs.message;
+    $('meoWarn').textContent = note || ''; $('meoWarn').hidden = !note;
+    const bar = $('meoProgress');
+    bar.hidden = !active;
+    bar.value = t.phase === 'write' ? 0.04 : Number(t.total) > 0 ? Math.min(1, 0.05 + 0.95 * t.done / t.total) : 0.05;
+    $('meoLive').hidden = true; liveAt = 0;
+    const outputs = !active && last ? [last.long, ...(last.shorts || [])].filter(Boolean) : [];
+    $('meoOutput').textContent = outputs.length ? `${last.long ? 'Video dài' : ''}${last.long && last.shorts && last.shorts.length ? ' và ' : ''}${last.shorts && last.shorts.length ? last.shorts.length + ' Shorts' : ''} trong: ${last.dir}. Chữ đăng YouTube: long-upload-text.txt, shorts-upload-text.txt` : '';
+    $('meoOutput').hidden = !outputs.length;
+    $('meoOpen').hidden = !(last && last.dir) && !t.museDir;
+    const video = $('meoVideo'), first = outputs[0] || '';
+    if (first && first !== shown) { video.src = localFileUrl(first); shown = first; }
+    video.hidden = !first;
+    if (!first) { shown = ''; video.removeAttribute('src'); }
+  }
+
   for (const k of FIELDS) if (typeof saved[k] === 'string' && saved[k] !== '') $('meo' + k).value = saved[k];
   for (const k of CHECKS) if (typeof saved[k] === 'boolean') $('meo' + k).checked = saved[k];
   for (const k of [...FIELDS, ...CHECKS]) $('meo' + k).addEventListener('input', remember);
@@ -62,16 +102,25 @@
   const make = async resume => {
     remember(); awaiting = true; render();
     try {
-      const snap = await call('tipsMake', { options: options(), resume });
+      const o = options();
+      const snap = isWood()
+        ? await call('vmeoMuse', { options: { genre: 'woodworking', count: o.count, units: $('meoUnits').value === 'in' ? 'in' : 'cm', topic: o.note.slice(0, 200) }, long: o.long, shorts: o.shorts, workers: 0, again: Boolean(resume) })
+        : await call('tipsMake', { options: o, resume });
       if (snap) { current = snap.tips || current; if (snap.settings && Array.isArray(snap.jobs) && typeof window.render === 'function') window.render(snap); }
     } finally { awaiting = false; render(); }
   };
   $('meoStart').onclick = () => { if (!$('meoStart').disabled) make(false); };
   $('meoResume').onclick = () => make(true);
-  $('meoThumb').onclick = async () => { $('meoThumb').disabled = true; try { const snap = await call('tipsThumb'); if (snap) render(snap); } finally { $('meoThumb').disabled = false; } };
-  $('meoStop').onclick = async () => { const snap = await call('tipsCancel'); if (snap) render(snap); };
+  $('meoThumb').onclick = async () => {
+    $('meoThumb').disabled = true;
+    try {
+      if (isWood()) { const r = await call('vmeoThumbs', { pack: 'muse', kind: '16x9' }); if (r && $('meoShortThumbs').checked) thumbQueue = ['9x16']; return; }
+      const snap = await call('tipsThumb'); if (snap) render(snap);
+    } finally { $('meoThumb').disabled = false; }
+  };
+  $('meoStop').onclick = async () => { const snap = await call(wood.busy ? 'vmeoCancel' : 'tipsCancel'); if (snap) render(snap); };
   $('meoVoiceSetup').onclick = async () => { const snap = await call('storySetupChatterbox'); if (snap) render(snap); };
-  $('meoOpen').onclick = () => call('tipsReveal');
+  $('meoOpen').onclick = () => isWood() ? call('vmeoReveal', { pack: 'muse' }) : call('tipsReveal');
   window.tipsUi = { render };
   render();
 })();

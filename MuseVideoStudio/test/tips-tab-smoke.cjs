@@ -24,7 +24,7 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
         license: { status: 'active', plan: 'year', longTerm: true, paid: true, device: 'TESTDEVICE', expiresAt: Date.now() + 86400000 * 30, message: 'Đã kích hoạt key.' },
         story: { busy: false, progress: '', error: '', output: '', srt: '', notes: [], voice: { setupBusy: false, setupMessage: '', setupError: '', ready: { edge: true, clone: false, chatterbox: false }, platform: 'win32', edgeVoices: [], clones: [] } },
         restore: { busy: false, progress: '', error: '', storyId: '', stories: {} }, flow: { open: false, opening: false },
-        tips: { busy: false, outputs: [], last: null },
+        tips: { busy: false, outputs: [], last: null }, vmeo: { busy: false },
         settings: { browserChoice: 'builtin', browserPath: '', output: 'C:\\Videos', autoMerge: false, autoPackage: false, ffmpeg: 'ffmpeg', accountCount: 1, flowProjectUrl: '', flowModel: 'lite', flowParallel: 3, composer: 'textarea', fileInput: 'input[type=file]', submit: 'button[type=submit]' }
       };
       window.calls = []; window.s = s; let listener;
@@ -43,12 +43,21 @@ const http = require('http'), fs = require('fs/promises'), path = require('path'
     assert.match(await page.locator('#meoStatus').textContent(), /Chatterbox/);
     await page.evaluate(() => { window.s.story.voice.ready.chatterbox = true; window.push(); });
     await page.waitForSelector('#meoVoiceSetup', { state: 'hidden' });
+    assert.equal(await page.locator('#meoMore').evaluate(d => d.open), false, 'tùy chọn thêm gập sẵn');
+    await page.locator('#meoMore > summary').click();
     await page.selectOption('#meoCount', '8');
     await page.fill('#meoNote', 'mẹo đóng đinh');
+    // Mộc (mặc định): bộ vẽ hôm qua
+    await page.click('#meoStart');
+    await page.waitForFunction(() => window.calls.some(c => c.name === 'vmeoMuse'));
+    const wood = await page.evaluate(() => window.calls.find(c => c.name === 'vmeoMuse').data);
+    assert.deepEqual([wood.options.genre, wood.options.count, wood.options.topic, wood.long, wood.shorts, wood.again], ['woodworking', 8, 'mẹo đóng đinh', true, true, false]);
+    // Lát gạch: cảnh 3D
+    await page.selectOption('#meoGenre', 'tile');
     await page.click('#meoStart');
     await page.waitForFunction(() => window.calls.some(c => c.name === 'tipsMake'));
     const make = await page.evaluate(() => window.calls.find(c => c.name === 'tipsMake').data);
-    assert.deepEqual([make.resume, make.options.count, make.options.note, make.options.long, make.options.shorts], [false, 9, 'mẹo đóng đinh', true, true]);
+    assert.deepEqual([make.resume, make.options.count, make.options.note, make.options.long, make.options.shorts], [false, 8, 'mẹo đóng đinh', true, true]);
     await page.evaluate(() => { Object.assign(window.s.tips, { busy: true, phase: 'render', progress: 'Video dài · vẽ 30/120 khung', step: 1, steps: 3, done: 30, total: 120 }); window.push(); });
     await page.waitForSelector('#meoStop', { state: 'visible' });
     assert.equal(await page.locator('#meoStart').isDisabled(), true);
