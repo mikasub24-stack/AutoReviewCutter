@@ -41,6 +41,7 @@ def score(model, samples, path, label):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")          # cua so lenh Windows mac dinh khong in duoc chu Viet
     folder = os.path.join(tempfile.gettempdir(), "chatterbox-check")
     started = time.time()
     last = [-10]
