@@ -1,0 +1,4 @@
+male_hand.glb: "Male Hand" by Lassi Kaukonen (sketchfab.com/thesidekick), CC BY 4.0
+https://sketchfab.com/3d-models/26b30d91fa114254a8defeca49042434  (obtained via the Objaverse dataset)
+Changes: given a skeleton, re-posed, colour graded.  CC BY requires this credit wherever the video is published.
+wood_grain.png: derived from ambientCG "Wood026" (CC0), obtained via the MatSynth dataset.

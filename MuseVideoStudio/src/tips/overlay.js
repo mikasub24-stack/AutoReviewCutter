@@ -66,26 +66,27 @@ export function drawOverlay(ctx, W, H, o) {
   // tên mẹo: một thẻ nhỏ góc trên trái
   if (o.number) {
     const k = o.kind === 'card' ? back(t / 0.45) : 1;
-    const size = (vertical ? 34 : 27) * s, badge = size * 1.5, pad = 8 * s;
+    const size = (vertical ? 44 : 42) * s, badge = size * 1.62, pad = 10 * s, small = size * 0.46, head = o.of > 1 ? `TRICK ${o.number} OF ${o.of}` : '';
     ctx.font = `800 ${size}px ${FONT}`;
     const rows = lines(ctx, o.tipTitle, (vertical ? 800 : 620) * s), lh = size * 1.18;
     const tw = Math.max(...rows.map(r => ctx.measureText(r).width));
-    const w = badge + tw + pad * 4, h = Math.max(badge, rows.length * lh) + pad * 2;
+    const w = badge + tw + pad * 4, h = Math.max(badge, rows.length * lh + (head ? small * 1.3 : 0)) + pad * 2, dy = head ? small * 0.65 : 0;
     const x = vertical ? (W - w) / 2 : left;
     ctx.save(); ctx.translate(x, top); ctx.globalAlpha = o.kind === 'card' ? ease(t / 0.3) : 1; ctx.translate((1 - k) * -24 * s, 0);
     round(ctx, 0, 0, w, h, 12 * s, back0);
     round(ctx, pad, (h - badge) / 2, badge, badge, 8 * s, '#f4b41a');
     ctx.fillStyle = '#1c1710'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `900 ${size}px ${FONT}`; ctx.fillText(String(o.number), pad + badge / 2, h / 2 + 1);
     ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = `800 ${size}px ${FONT}`;
-    rows.forEach((r, i) => ctx.fillText(r, badge + pad * 2.5, h / 2 - (rows.length - 1) * lh / 2 + i * lh + 1));
+    rows.forEach((r, i) => ctx.fillText(r, badge + pad * 2.5, h / 2 + dy - (rows.length - 1) * lh / 2 + i * lh + 1));
+    if (head) { ctx.fillStyle = '#f4b41a'; ctx.font = `800 ${small}px ${FONT}`; ctx.fillText(head, badge + pad * 2.5, h / 2 + dy - (rows.length - 1) * lh / 2 - lh * 0.62); }
     ctx.restore();
   }
 
-  if (o.kind === 'card' && o.need.length) chipRow(ctx, o.need, W / 2, H * (vertical ? 0.79 : 0.92), (vertical ? 28 : 22) * s, W * 0.9, s, t);
+  if (o.kind === 'card' && o.need.length) chipRow(ctx, o.need, W / 2, H * (vertical ? 0.79 : 0.91), (vertical ? 32 : 29) * s, W * 0.92, s, t);
 
   // nhãn bước: một dòng ngắn ở đáy (đoạn giải thích chỉ đọc lời, không in chữ)
   if (o.kind === 'step') {
-    const k = ease((t - 0.1) / 0.35), size = (vertical ? 36 : 28) * s;
+    const k = ease((t - 0.1) / 0.35), size = (vertical ? 44 : 44) * s;
     const tag = o.op === 'check' ? (o.ok ? 'RESULT' : 'AVOID') : `STEP ${o.step}`;
     ctx.font = `800 ${size * 0.72}px ${FONT}`;
     const tagW = ctx.measureText(tag).width + 18 * s;
@@ -106,7 +107,7 @@ export function drawOverlay(ctx, W, H, o) {
 
   // số đo / thẻ gắn vào vật
   for (const pill of o.pills || []) {
-    const k = back(pill.k / 0.4), size = (vertical ? 30 : 24) * s;
+    const k = back(pill.k / 0.4), size = (vertical ? 40 : 38) * s;
     if (pill.k <= 0) continue;
     ctx.save(); ctx.translate(pill.x, pill.y); ctx.scale(k, k);
     ctx.font = `800 ${size}px ${FONT}`;

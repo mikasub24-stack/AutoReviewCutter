@@ -1,0 +1,21 @@
+{
+  "id": "woodworking-1",
+  "title": "10 Woodworking Tricks",
+  "titleVi": "10 mẹo thợ mộc",
+  "genre": "woodworking",
+  "language": "en",
+  "long": "10-woodworking-tricks.mp4",
+  "tips": [
+    { "id": "tip01", "name": "trim-around-a-box", "title": "Trim around a boxed-in pipe" },
+    { "id": "tip02", "name": "no-protractor", "title": "Mitre any corner without a protractor" },
+    { "id": "tip03", "name": "wavy-wall", "title": "Fit a board to a wavy wall" },
+    { "id": "tip04", "name": "circle-center", "title": "Find the center of a circle" },
+    { "id": "tip05", "name": "even-slats", "title": "Space wall slats evenly" },
+    { "id": "tip06", "name": "3-4-5-square", "title": "Square a frame with 3-4-5" },
+    { "id": "tip07", "name": "oval-with-string", "title": "Draw an oval with string" },
+    { "id": "tip08", "name": "flush-cross-joint", "title": "Cut a flush cross joint" },
+    { "id": "tip09", "name": "butterfly-key", "title": "Stop a crack with a butterfly key" },
+    { "id": "tip10", "name": "bend-solid-wood", "title": "Bend solid wood with a saw" }
+  ],
+  "credit": "3D hand model: \"Male Hand\" by Lassi Kaukonen (https://sketchfab.com/thesidekick), licensed CC BY 4.0. Changes: rigged, re-posed and colour graded."
+}

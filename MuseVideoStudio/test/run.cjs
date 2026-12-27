@@ -81,3 +81,5 @@ require('./zoom.test.cjs');
 require('./flow-runner.test.cjs');
 require('./flow-driver.test.cjs');
 require('./tips.test.cjs');
+require('./tips-plan.test.cjs');
+require('./tips-service.test.cjs');

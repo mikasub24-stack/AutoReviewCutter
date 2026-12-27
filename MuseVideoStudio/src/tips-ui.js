@@ -8,10 +8,10 @@
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* không lưu được thì thôi */ } };
-  const FIELDS = ['Count', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
+  const FIELDS = ['Genre', 'Count', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
   let awaiting = false, current = {}, voice = {}, liveAt = 0, shown = '';
   const options = () => ({
-    count: Number($('meoCount').value), note: $('meoNote').value, musicVolume: Number($('meoMusic').value),
+    genre: $('meoGenre').value, count: Number($('meoCount').value), note: $('meoNote').value, musicVolume: Number($('meoMusic').value),
     long: $('meoLong').checked, shorts: $('meoShorts').checked, thumbs: $('meoThumbs').checked, shortThumbs: $('meoShortThumbs').checked
   });
   const remember = () => {
@@ -25,6 +25,7 @@
     const t = current, active = awaiting || Boolean(t.busy);
     const ready = Boolean(voice.ready && voice.ready.chatterbox);
     for (const k of [...FIELDS, ...CHECKS]) $('meo' + k).disabled = active;
+    if ($('meoGenre').value === 'tile') $('meoCount').disabled = true;   // lát gạch: đủ các cảnh đã có, không chọn số mẹo
     $('meoStart').disabled = active || Boolean(voice.setupBusy);
     $('meoStop').hidden = !t.busy;
     const unfinished = !active && t.last && t.last.dir && !t.last.done;
@@ -57,6 +58,7 @@
   for (const k of FIELDS) if (typeof saved[k] === 'string' && saved[k] !== '') $('meo' + k).value = saved[k];
   for (const k of CHECKS) if (typeof saved[k] === 'boolean') $('meo' + k).checked = saved[k];
   for (const k of [...FIELDS, ...CHECKS]) $('meo' + k).addEventListener('input', remember);
+  $('meoGenre').addEventListener('change', () => render());
   const make = async resume => {
     remember(); awaiting = true; render();
     try {

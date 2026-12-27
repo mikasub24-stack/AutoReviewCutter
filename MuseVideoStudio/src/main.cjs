@@ -57,6 +57,9 @@ const {createMapService,artFingerprint,matchingArtFile}=require('./maphist-servi
 const {createZoomService,FOLDER:ZOOM_FOLDER}=require('./zoom-service.cjs');
 const {createTipsWriter}=require('./tips/write.cjs');
 const {createTipsService,FOLDER:TIPS_FOLDER}=require('./tips/service.cjs');
+// Tab «Video mẹo kiểu hôm qua»: bộ vẽ Python + C++ của video 10 mẹo hôm 26/12 (nhánh muse-ve-paint).
+const {createTipsService:createVmeoService,FOLDER:VMEO_FOLDER}=require('./tips-service.cjs');
+const {createTipsWriter:createVmeoWriter}=require('./tips-write.cjs');
 const zoomPlan=require('./zoom-plan.js');
 const {createWindowFrames}=require('./maphist-frames.cjs');
 const {createLifeWriter}=require('./life-write.cjs');
@@ -69,7 +72,7 @@ const {createBlenderRuntime}=require('./life-blender-install.cjs');
 const {createLifeFeature}=require('./life-main.cjs');
 // Tab «Bản đồ lịch sử»: mỗi video một thư mục BanDo/<mã>.
 const mapFolder=(output,id)=>path.join(output,'BanDo',String(id||'BanDo').replace(/[^\w-]/g,'')||'BanDo');
-let licenseManager,paymentDetails,voiceService,storyService,storyAnalyzer,wildBuilder,wildWriter,mapWriter,mapService,zoomService,tipsService,pairWriter,pairHud,lifeWriter,lifeService,lifeFeature,unrealSetup;
+let licenseManager,paymentDetails,voiceService,storyService,storyAnalyzer,wildBuilder,wildWriter,mapWriter,mapService,zoomService,tipsService,vmeoService,vmeoWriter,vmeoThumbState=null,pairWriter,pairHud,lifeWriter,lifeService,lifeFeature,unrealSetup;
 let handlers;   // các lệnh IPC; khai báo ngoài hàm khởi tạo để các hàm chạy nền (tự chạy lại sau hết hạn mức, tab Động vật) gọi được handlers.start
 const { mergeVideos, checkTools } = require('./merge.cjs');
 let crewProgramInFlight=false,crewProgramStopRequested=false;
@@ -109,7 +112,7 @@ const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel',
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
 function snapshot() {
-  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,noVideo:queue.active?[...queue.noVideo]:[],resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},zoom:{...(zoomService?.status()||{}),last:settings.zoomLast||null},tips:{...(tipsService?.status()||{}),last:settings.tipsLast||null},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
+  return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,noVideo:queue.active?[...queue.noVideo]:[],resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},zoom:{...(zoomService?.status()||{}),last:settings.zoomLast||null},tips:{...(tipsService?.status()||{}),last:settings.tipsLast||null},vmeo:{...(vmeoService?.status()||{}),last:vmeoService?.status()?.last||settings.vmeoLast||null,thumbs:vmeoThumbState,writer:vmeoWriter?.status()||{},museDir:settings.tipsMuseDir||'',chatterbox:Boolean(voiceService?.status()?.ready?.chatterbox),voiceSetup:voiceService?.status()?.setupBusy?String(voiceService.status().setupMessage||'Đang cài Chatterbox…'):''},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
     crewProgram:crewProgramStatus(),flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
     accounts:Array.from({length:Math.max(settings.accountCount,MAX_ACCOUNTS)},(_,index)=>{
       const browser=browsers.get(index),external=settings.browserChoice !== 'builtin';
@@ -1707,6 +1710,12 @@ app.whenReady().then(async () => {
     }
   }
   mapService=createMapService({getSettings:()=>settings,voice:voiceService,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,...(()=>{const f=createWindowFrames({BrowserWindow,ipcMain});return{renderFrames:f.renderFrames,renderStill:f.renderStill};})(),userDataDir:app.getPath('userData')});
+  // Tab «Video mẹo»: dựng bộ mẹo có sẵn (tips/<bộ>) bằng bộ vẽ Python + C++ đi kèm app; ffmpeg lấy theo cài đặt của app.
+  vmeoWriter=createVmeoWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()});
+  // Muse tự nghĩ mẹo: Muse viết, Chatterbox giọng gốc (bản đầy đủ) đọc lời tiếng Anh, app dựng 3D.
+  vmeoService=createVmeoService({getSettings:()=>settings,notify,writeTips:o=>vmeoWriter.write(o),cancelWrite:()=>vmeoWriter.cancel(),
+    synth:({items,dir,signal,onProgress})=>voiceService.synth({engine:'chatterbox',voice:settings.tipsVoice||'original:builtin',items,dir,signal,onProgress}),
+    lastMuse:()=>settings.tipsMuseDir||'',rememberMuse:dir=>{settings.tipsMuseDir=dir;save().catch(()=>{});},ffmpegDir:async()=>{try{const t=await checkTools(settings.ffmpeg);return /[\\/]/.test(t.ffmpeg)?path.dirname(t.ffmpeg):'';}catch{throw Error('Tab «Video mẹo» cần FFmpeg để dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');}}});
   zoomService=createZoomService({getSettings:()=>settings,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,renderFrames:createWindowFrames({BrowserWindow,ipcMain,page:'zoom-render.html',preload:'zoom-render-preload.cjs',channel:'zoom:frame',api:'ZoomRender',ready:'__zoomRenderReady',initOf:({timeline})=>JSON.stringify({timeline})}).renderFrames});
   // Tab «Mẹo mộc 3D»: Muse tự viết → giọng Chatterbox → cửa sổ ẩn vẽ 3D → video dài + Shorts.
   tipsService=createTipsService({writer:createTipsWriter({dom,openMuse,getMuse:index=>browsers.get(index),getSettings:()=>settings,delay,notify,isBusy:()=>accountOperationBusy()||resettingAccounts.size>0,leaseAccount:owner=>leaseMuseAccount(owner),ensureAllowed:()=>licenseManager.requireLongTerm()}),voice:voiceService,getSettings:()=>settings,ensureAllowed:()=>licenseManager.requireLongTerm(),notify,thumbnail:request=>museImageFile(request),
@@ -2228,7 +2237,7 @@ app.whenReady().then(async () => {
     // Tab «Zoom khoa học»: video phóng to qua các thang đo, vẽ bằng WebGL trong cửa sổ ẩn (không dùng AI, không tổng hợp âm thanh).
     zoomMake: async data => {
       if(merging||packaging)throw Error('Chờ xử lý đầu ra xong trước khi làm video zoom.');
-      if(zoomService.busy||tipsService?.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
+      if(zoomService.busy||tipsService?.busy||vmeoService?.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
       await licenseManager.requireLongTerm();
       await checkTools(settings.ffmpeg).catch(()=>{throw Error('Tab «Zoom khoa học» cần FFmpeg để dựng video. Chọn file ffmpeg (cùng thư mục với ffprobe) ở «Kết nối & cài đặt».');});
@@ -2238,6 +2247,53 @@ app.whenReady().then(async () => {
       return snapshot();
     },
     zoomCancel: async()=>{zoomService?.cancel();return snapshot();},
+    // Tab «Video mẹo kiểu hôm qua»
+    vmeoPacks: async()=>(await vmeoService.packs()).map(p=>({id:p.id,title:p.title,titleVi:p.titleVi,tips:p.tips})),
+    vmeoMake: async data=>{
+      if(vmeoService.busy||tipsService?.busy)throw Error('Đang dựng một video mẹo, chờ xong hoặc bấm Dừng.');
+      if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
+      await licenseManager.requireLongTerm();
+      void vmeoService.make({pack:String(data?.pack||''),long:data?.long!==false,shorts:Array.isArray(data?.shorts)?data.shorts.map(String).slice(0,50):[],workers:Number(data?.workers)||0}).then(async r=>{settings.vmeoLast=r;await save();notify();},()=>{});
+      return snapshot();
+    },
+    vmeoMuse: async data=>{
+      if(vmeoService.busy||tipsService?.busy)throw Error('Đang dựng một video mẹo, chờ xong hoặc bấm Dừng.');
+      if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
+      await licenseManager.requireLongTerm();
+      if(!voiceService.status()?.ready?.chatterbox)throw Error('Cần cài Chatterbox để đọc lời tiếng Anh. Bấm «Cài Chatterbox» ngay trong tab này trước.');
+      const o=data?.options||{};
+      void vmeoService.makeMuse({options:{genre:String(o.genre||'woodworking'),count:Number(o.count)||8,units:o.units==='in'?'in':'cm',topic:String(o.topic||'').slice(0,200),avoid:Array.isArray(settings.tipsMuseDone)?settings.tipsMuseDone.slice(-40):[]},
+        long:data?.long!==false,shorts:data?.shorts!==false,workers:Number(data?.workers)||0,again:Boolean(data?.again)})
+        .then(async r=>{settings.vmeoLast=r;try{const ol=JSON.parse(await fs.readFile(path.join(r.dir,'outline.json'),'utf8'));settings.tipsMuseDone=[...(settings.tipsMuseDone||[]),...ol.tips.map(t=>t.title)].slice(-80);}catch{}await save();notify();},()=>{});
+      return snapshot();
+    },
+    vmeoSetupVoice: async()=>{voiceService.setupChatterbox().catch(()=>{}).finally(notify);notify();return snapshot();},
+    vmeoCancel: async()=>{vmeoService?.cancel();vmeoWriter?.cancel();return snapshot();},
+    vmeoReveal: async data=>{
+      if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
+      const folder=data?.pack==='muse'&&settings.tipsMuseDir?settings.tipsMuseDir:path.join(settings.output,VMEO_FOLDER,String(data?.pack||settings.vmeoLast?.dir&&path.basename(settings.vmeoLast.dir)||'').replace(/[^\w-]/g,''));await fs.mkdir(folder,{recursive:true});
+      const error=await shell.openPath(folder);if(error)throw Error(error);return true;
+    },
+    // Muse vẽ ảnh bìa trong trình tích hợp theo lệnh vẽ (PROMPT 01…) và ảnh mẫu 01.jpg… của bộ mẹo; mỗi ảnh một lượt vẽ. Chạy nền, báo tiến độ trong state.tips.thumbs.
+    vmeoThumbs: async data=>{
+      if(vmeoThumbState?.busy)throw Error('Muse đang vẽ ảnh bìa, chờ xong rồi bấm lại.');
+      if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
+      const kind=data?.kind==='9x16'?'9x16':'16x9',muse=data?.pack==='muse';
+      if(muse&&!settings.tipsMuseDir)throw Error('Chưa có video Muse tự nghĩ. Bấm «Muse nghĩ mẹo và dựng» trước.');
+      const packs=muse?[]:await vmeoService.packs(),pack=muse?{id:'',dir:settings.tipsMuseDir}:packs.find(p=>p.id===String(data?.pack||''))||packs[0];
+      if(!pack)throw Error('Bản này chưa kèm bộ mẹo nào.');
+      const src=muse?path.join(pack.dir,'anh-bia-lenh-ve',kind):path.join(pack.dir,'thumbs',kind);
+      const text=await fs.readFile(path.join(src,'prompts.txt'),'utf8').catch(()=>'');
+      const items=[...text.matchAll(/PROMPT\s+(\d+)\s*\n([\s\S]*?)(?=\n\s*PROMPT\s+\d+|$)/g)].map(m=>({n:m[1],prompt:m[2].trim()})).filter(x=>x.prompt);
+      if(!items.length)throw Error('Bộ mẹo này chưa có lệnh vẽ ảnh bìa.');
+      const dir=muse?path.join(pack.dir,'anh-bia',kind):path.join(settings.output,VMEO_FOLDER,pack.id,'anh-bia',kind);
+      vmeoThumbState={busy:true,message:`Muse đang vẽ ảnh bìa 1/${items.length}…`};notify();
+      void (async()=>{let ok=0,fail='';for(const [i,it] of items.entries()){vmeoThumbState={busy:true,message:`Muse đang vẽ ảnh bìa ${i+1}/${items.length} (mỗi ảnh khoảng 1–3 phút)…`};notify();
+        const ref=path.join(src,`${it.n}.jpg`);
+        try{await museImageFile({prompt:it.prompt,references:await fs.stat(ref).then(()=>[ref],()=>[]),dir,name:`anh-bia-${it.n}`});ok++;}catch(e){fail=e.message;if(/Hàng đợi Muse đang chạy/.test(fail))break;}}
+        vmeoThumbState={busy:false,message:ok===items.length?`Muse đã vẽ xong ${ok} ảnh bìa, lưu trong thư mục «anh-bia/${kind}» cạnh video.`:`Muse vẽ được ${ok}/${items.length} ảnh bìa. Lỗi: ${fail}`};notify();})();
+      return {message:vmeoThumbState.message};
+    },
     zoomReveal: async()=>{
       const out=settings.zoomLast?.output;
       if(out&&await fs.stat(out).then(x=>x.isFile(),()=>false)){shell.showItemInFolder(out);return true;}
@@ -2249,7 +2305,7 @@ app.whenReady().then(async () => {
     // Tab «Mẹo mộc 3D»: một nút → Muse tự nghĩ bài → video dài 16:9 + Shorts 9:16.
     tipsMake: async data => {
       if(merging||packaging)throw Error('Chờ xử lý đầu ra xong trước khi làm video mẹo.');
-      if(tipsService.busy||zoomService.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
+      if(tipsService.busy||vmeoService?.busy||zoomService.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
       if(!settings.output)throw Error('Chọn thư mục lưu video trước.');
       await licenseManager.requireLongTerm();
       const resumeDir=data?.resume?String(settings.tipsLast?.dir||''):'';
@@ -2263,7 +2319,7 @@ app.whenReady().then(async () => {
     },
     // «Muse vẽ ảnh bìa»: vẽ (lại) ảnh bìa cho video mẹo vừa làm, không dựng lại video.
     tipsThumb: async()=>{
-      if(tipsService.busy||zoomService.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
+      if(tipsService.busy||vmeoService?.busy||zoomService.busy||mapState.busy||mapWriter?.busy||mapService?.busy||lifeFeature?.busy)throw Error('Đang làm một video khác, chờ xong hoặc bấm Dừng.');
       const dir=String(settings.tipsLast?.dir||'');
       if(!dir)throw Error('Chưa có video mẹo để vẽ ảnh bìa.');
       await licenseManager.requireLongTerm();
@@ -2808,7 +2864,7 @@ app.on('before-quit', event => {
   event.preventDefault();
   if (flushingQuit) return;
   flushingQuit=true;runEpoch++;starting=false;main?.hide?.();
-  mapWriter?.cancel();mapService?.cancel();zoomService?.cancel();tipsService?.cancel();lifeWriter?.cancel();lifeService?.cancel();
+  mapWriter?.cancel();mapService?.cancel();zoomService?.cancel();tipsService?.cancel();vmeoService?.cancel();vmeoWriter?.cancel();lifeWriter?.cancel();lifeService?.cancel();
   (async () => {
     if(queue)await stopAll();
     const closingExternal=Promise.allSettled([...browsers.values()].filter(browser=>browser.external&&!browser.isDestroyed()).map(browser=>browser.close()));

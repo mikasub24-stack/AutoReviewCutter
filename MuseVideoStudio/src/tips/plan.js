@@ -14,7 +14,7 @@
     'crack', 'tape', 'peel', 'toothpick', 'rubberband', 'unscrew', 'salt', 'peg', 'soap', 'blunt', 'kerf', 'bend', 'corner'];
   // Thời gian tối thiểu của một thao tác (giây): cố ý chậm để người xem kịp làm theo.
   const MIN = { mark: 3.6, line: 4.6, measure: 4.6, xwaste: 4.6, circle: 5, saw: 8, chisel: 8, drill: 6, nail: 6.5, screw: 6, glue: 6, sand: 6, clamp: 5, place: 5, flip: 4, string: 5, check: 3.4,
-    crack: 3.6, tape: 5, peel: 4.4, toothpick: 6.5, rubberband: 5, unscrew: 6, salt: 4.6, peg: 4.6, soap: 5, blunt: 4.6, kerf: 9, bend: 6.5, corner: 11 };
+    crack: 3.6, tape: 5, peel: 4.4, toothpick: 6.5, rubberband: 5, unscrew: 6, salt: 4.6, peg: 4.6, soap: 5, blunt: 4.6, kerf: 9, bend: 6.5, corner: 11, split: 6.5, arrange: 14, oval: 12, notch: 9, write: 2.2 };
   const NEEDS_AT = ['mark', 'drill', 'nail', 'screw', 'clamp', 'circle', 'crack', 'toothpick', 'rubberband', 'unscrew', 'peg', 'soap', 'blunt', 'corner'];
   const NEEDS_LINE = ['line', 'measure', 'saw', 'string', 'tape'];
   const NEEDS_AREA = ['xwaste', 'chisel', 'glue', 'salt', 'kerf'];
@@ -22,6 +22,8 @@
     tape: 'Painter\'s tape', toothpick: 'Toothpicks and glue', rubberband: 'Rubber band', salt: 'Pinch of salt', peg: 'Clothespin', soap: 'Bar of soap', kerf: 'Back saw', corner: 'Back saw' };
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // bộ cảnh chỉ cần ở tiến trình chính (soát kịch bản); cửa sổ vẽ nhận kịch bản đã dựng xong
+  const kitBuild = t => { if (typeof require !== 'function') throw Error('kits are not available here'); return require('./kits.cjs').build(t); };
   const num = (v, d, a, b) => { const n = Number(v); return Number.isFinite(n) ? clamp(n, a, b) : d; };
   const text = (v, max) => String(v == null ? '' : v).replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
   const pair = v => (Array.isArray(v) && v.length >= 2 && Number.isFinite(Number(v[0])) && Number.isFinite(Number(v[1]))) ? [clamp(Number(v[0]), 0, 1), clamp(Number(v[1]), 0, 1)] : null;
@@ -33,6 +35,10 @@
     const tips = [];
     tipsIn.slice(0, 16).forEach((t, ti) => {
       const where = `tip ${ti + 1}`;
+      if (t && t.kit) {   // mẹo dựng theo bộ cảnh làm sẵn (kits.cjs): Muse chỉ chọn bộ, số đo và lời đọc
+        try { tips.push(kitBuild(t)); } catch (e) { problems.push(`${where}: ${e.message}`); }
+        return;
+      }
       const pieces = [];
       (Array.isArray(t && t.pieces) ? t.pieces : []).slice(0, 3).forEach((p, i) => {
         const shape = String(p && p.shape).toLowerCase() === 'disc' ? 'disc' : 'board';
@@ -122,7 +128,7 @@
       throw Object.assign(Error('Kịch bản mẹo chưa dùng được: ' + fix), { fixable: true, fix });
     }
     const title = text(raw.title, 90) || `${tips.length} Woodworking Tricks`;
-    return { title, intro: text(raw.intro, 360), outro: text(raw.outro, 300), description: String(raw.description || '').slice(0, 1600).trim(), hashtags: (Array.isArray(raw.hashtags) ? raw.hashtags : []).map(h => '#' + text(h, 30).replace(/[#\s]+/g, '')).filter(h => h.length > 1).slice(0, 8), keywords: (Array.isArray(raw.keywords) ? raw.keywords : []).map(k => text(k, 40)).filter(Boolean).slice(0, 25), tips, problems };
+    return { title, genre: raw.genre === 'tile' ? 'tile' : 'wood', endLine: text(raw.endLine, 80) || END_LINE, intro: text(raw.intro, 360), outro: text(raw.outro, 300), description: String(raw.description || '').slice(0, 1600).trim(), hashtags: (Array.isArray(raw.hashtags) ? raw.hashtags : []).map(h => '#' + text(h, 30).replace(/[#\s]+/g, '')).filter(h => h.length > 1).slice(0, 8), keywords: (Array.isArray(raw.keywords) ? raw.keywords : []).map(k => text(k, 40)).filter(Boolean).slice(0, 25), tips, problems };
   }
 
   // ---------- hình học đa giác (mm trong hệ của tấm gỗ: u dọc chiều dài, v ngang chiều rộng) ----------
@@ -163,6 +169,7 @@
   }
 
   const uv = (piece, f) => [f[0] * piece.L, f[1] * piece.W];
+  const SPLIT_GAP = 10;   // mm giữa hai phần sau nhát cắt tách đôi
   const PENCIL = ['mark', 'line', 'measure', 'x', 'circle'];   // chà nhám hoặc cắt qua thì mất
   const near = (d, u, v) => d.u != null && Math.hypot(d.u - u, d.v - v) < 14;
   // Các rãnh cưa để uốn cong: cách nhau khoảng 13 mm.
@@ -207,16 +214,18 @@
   const areaUv = (piece, a) => [a[0] * piece.L, a[1] * piece.W, a[2] * piece.L, a[3] * piece.W];
 
   function initialState(tip) {
-    let back = 0;
-    const pieces = tip.pieces.map((p, i) => {
+    let back = 0, first = true;
+    const pieces = tip.pieces.map((p) => {
       const L = p.length, W = p.width;
-      const poly = p.shape === 'disc'
+      const poly = p.poly ? p.poly.map(q => [q[0], q[1]]) : p.shape === 'disc'
         ? Array.from({ length: 56 }, (_, k) => [L / 2 + Math.cos(k / 56 * Math.PI * 2) * L / 2, L / 2 + Math.sin(k / 56 * Math.PI * 2) * L / 2])
         : [[0, 0], [L, 0], [L, W], [0, W]];
-      let cz = 0;
-      if (i === 0) back = -W / 2;
+      let cz = 0, cx = 0, angle = 0;
+      if (p.pose) ({ cx, cz, angle = 0 } = p.pose);
+      else if (first) { back = -W / 2; first = false; }
       else { cz = back - 55 - W / 2; back = cz - W / 2; }
-      return { id: p.id, wood: p.wood, shape: p.shape, L, W, t: p.thickness, kerf: null, bend: null, blocks: [{ poly, top: p.thickness }], off: [], cx: 0, cz, y: 0, angle: 0, roll: 0, flipped: false, on: '', decals: [], under: [], sanded: false };
+      const decals = (p.inlay || []).map(v => ({ k: 'inlay', a: [0, v * W], b: [L, v * W] }));
+      return { id: p.id, wood: p.wood, shape: p.shape, L, W, t: p.thickness, kerf: null, bend: null, blocks: [{ poly, top: p.thickness }], off: [], cx, cz, y: 0, angle, roll: 0, flipped: false, on: '', decals, under: [], sanded: false, fixed: !!p.fixed };
     });
     return { pieces };
   }
@@ -252,6 +261,16 @@
     }
     const away = drop === 0 ? n : [-n[0], -n[1]];
     return { p, q, keep: sides[1 - drop], waste: sides[drop], n: away };
+  }
+
+  // Nhát cưa tách đôi: keep = phần đầu tấm (u nhỏ), move = phần cuối tấm.
+  function splitParts(piece, step) {
+    const [p, q] = extendLine(piece.blocks, uv(piece, step.from), uv(piece, step.to));
+    let n = [-(q[1] - p[1]), q[0] - p[0]]; const len = Math.hypot(n[0], n[1]) || 1; n = [n[0] / len, n[1] / len];
+    if (n[0] < 0) n = [-n[0], -n[1]];
+    const keep = [], move = [];
+    for (const blk of piece.blocks) splitPoly(blk.poly, p, n).forEach((poly, i) => { if (poly) (i ? keep : move).push({ poly, top: blk.top }); });
+    return { p, q, n, keep, move };
   }
 
   // Trạng thái sau khi làm xong một bước (không sửa trạng thái cũ).
@@ -325,6 +344,34 @@
       }
       case 'flip': flip(next, pieceOf(next, step.piece)); break;
       case 'string': piece.decals.push({ k: 'string', a: uv(piece, step.from), b: uv(piece, step.to) }); break;
+      case 'split': {   // cưa đứt mà giữ cả hai phần: phần phía cuối tấm thành tấm mới (step.into), nằm nguyên chỗ
+        const cut = splitParts(piece, step);
+        if (!cut.move.length) break;
+        const made = JSON.parse(JSON.stringify(piece));
+        piece.blocks = cut.keep; made.id = step.into; made.blocks = cut.move;
+        // phần mới dịch ra một khe hở thật (mạch cưa), để các bước sau vẫn thấy đã cắt rời
+        const o = world(piece, cut.p[0], cut.p[1], 0), q = world(piece, cut.p[0] + cut.n[0] * SPLIT_GAP, cut.p[1] + cut.n[1] * SPLIT_GAP, 0);
+        made.cx += q[0] - o[0]; made.cz += q[2] - o[2];
+        next.pieces.push(made);
+        break;
+      }
+      case 'notch': {   // bộ cảnh: cắt bỏ hẳn một góc chữ nhật (khoét chữ L)
+        const [u1, v1, u2, v2] = areaUv(piece, step.area);
+        let blocks = piece.blocks;
+        for (const [p, n] of [[[u1, 0], [1, 0]], [[u2, 0], [1, 0]], [[0, v1], [0, 1]], [[0, v2], [0, 1]]]) blocks = blocks.flatMap(b => splitPoly(b.poly, p, n).filter(Boolean).map(poly => ({ poly, top: b.top })));
+        const inn = b => { const c = centroid(b.poly); return c[0] > u1 && c[0] < u2 && c[1] > v1 && c[1] < v2; };
+        const gone = blocks.filter(inn);
+        piece.blocks = blocks.filter(b => !inn(b));
+        piece.decals = piece.decals.filter(d => d.k !== 'x');
+        if (gone.length) piece.off.push({ blocks: gone, decals: [], du: 30, dv: 46, turn: 0.1 });
+        break;
+      }
+      case 'write': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'text', u, v, text: step.text }); break; }   // bút viết số lên tấm
+      case 'oval': { const [u, v] = uv(piece, step.at); piece.decals.push({ k: 'oval', u, v, a: step.a, b: step.b }); break; }   // bộ cảnh: dây vòng qua hai đinh, bút vẽ hình bầu dục
+      case 'arrange':   // chỉ bộ cảnh dùng: đưa từng tấm về đúng chỗ ráp; nét đo trên vật cố định (hộp ống) được lau đi
+        for (const q of next.pieces) if (q.fixed) q.decals = q.decals.filter(d => !PENCIL.includes(d.k));
+        for (const m of step.moves) { const q = pieceOf(next, m.piece); q.cx = m.cx; q.cz = m.cz; q.angle = m.angle || 0; if (m.y != null) q.y = m.y; q.on = ''; }
+        break;
     }
     return next;
   }
@@ -372,6 +419,9 @@
       return [moving, after, piece].flatMap(p => [world(p, 0, p.W / 2, p.t), world(p, p.L, p.W / 2, p.t)]);
     }
     if (step.do === 'corner') return outline(pieceOf(applyStep(state, step), step.on)).concat(outline(piece));
+    if (step.do === 'notch') return [[...uv(piece, [step.area[0], step.area[1]])], [...uv(piece, [step.area[2], step.area[3]])]].map(([u, v]) => world(piece, u, v)).concat(outline(piece));
+    if (step.do === 'oval') { const [u, v] = uv(piece, step.at); return [world(piece, u - step.a, v - step.b), world(piece, u + step.a, v + step.b)]; }
+    if (step.do === 'arrange') { const after = applyStep(state, step); return state.pieces.flatMap(outline).concat(after.pieces.flatMap(outline)); }
     if (step.do === 'bend') return outline(pieceOf(applyStep(state, step), step.on)).concat(outline(piece));
     if (step.area) return [at([step.area[0], step.area[1]]), at([step.area[2], step.area[3]])];
     if (step.from && step.to) return [at(step.from), at(step.to)];
@@ -390,7 +440,7 @@
       add(`t${ti}why`, tip.why);
     });
     add('outro', script.outro);
-    add('end', END_LINE);
+    add('end', script.endLine || END_LINE);
     return items;
   }
 
@@ -414,10 +464,23 @@
     for (const ti of tips) {
       const tip = script.tips[ti];
       push({ kind: 'card', tip: ti }, `t${ti}card`, only == null ? 4.5 : 3.2, 0.5);
-      tip.steps.forEach((step, si) => {
-        const seg = push({ kind: 'step', tip: ti, step: si, op: step.do }, `t${ti}s${si}`, MIN[step.do], 0.8);
-        for (const e of sounds(step, seg)) sfx.push(e);
-      });
+      for (let si = 0; si < tip.steps.length;) {
+        const step = tip.steps[si];
+        let n = 1;
+        if (step.g != null) while (si + n < tip.steps.length && tip.steps[si + n].g === step.g) n++;
+        if (n === 1) { const seg = push({ kind: 'step', tip: ti, step: si, op: step.do }, `t${ti}s${si}`, MIN[step.do], 0.8); for (const e of sounds(step, seg)) sfx.push(e); }
+        else {   // một câu đọc cho cả nhóm thao tác (bộ cảnh): chia thời gian theo độ dài tối thiểu của từng thao tác
+          const id = `t${ti}s${si}`, said = Number(durations[id]) || 0, mins = tip.steps.slice(si, si + n).map(q => MIN[q.do] * pace);
+          const sum = mins.reduce((x, y) => x + y, 0), total = Math.max(sum, said ? said + 0.35 + 0.8 : 0);
+          if (said) voice.push({ id, at: t + 0.35 });
+          mins.forEach((m, k) => {
+            const dur = Math.round(total * m / sum * FPS) / FPS, seg = { kind: 'step', tip: ti, step: si + k, op: tip.steps[si + k].do, id: `t${ti}s${si + k}`, start: t, dur };
+            segments.push(seg); t += dur;
+            for (const e of sounds(tip.steps[si + k], seg)) sfx.push(e);
+          });
+        }
+        si += n;
+      }
       if (tip.why && only == null) push({ kind: 'why', tip: ti }, `t${ti}why`, 4, 0.9);
     }
     if (only == null) push({ kind: 'outro', tip: tips[tips.length - 1] }, 'outro', 5, 1.2);
@@ -438,8 +501,11 @@
     const [a, b] = actWindow(seg), out = [];
     if (step.do === 'check') out.push({ name: step.ok ? 'ting' : 'wrong', at: seg.start + 0.55, gain: 0.9 });
     if (step.do === 'nail' || step.do === 'chisel') for (const at of strikes(step, seg)) out.push({ name: 'hammer', at, gain: step.do === 'nail' ? 0.85 : 0.7 });
-    if (['line', 'mark', 'xwaste', 'circle'].includes(step.do)) out.push({ name: 'pencil', at: a + 0.1, dur: Math.max(1, b - a - 0.2), gain: 0.7 });
-    if (step.do === 'saw' || step.do === 'kerf') out.push({ name: 'saw', at: a, dur: b - a, gain: 0.75 });
+    if (['line', 'mark', 'xwaste', 'circle', 'oval', 'write'].includes(step.do)) out.push({ name: 'pencil', at: a + 0.1, dur: Math.max(1, b - a - 0.2), gain: 0.7 });
+    if (step.do === 'arrange') step.moves.forEach((m, i) => out.push({ name: 'knock', at: a + (b - a) * (i + 0.92) / step.moves.length, gain: 0.5 }));
+    if (step.do === 'notch') { out.push({ name: 'pencil', at: a + (b - a) * 0.06, dur: (b - a) * 0.6, gain: 0.9 }); out.push({ name: 'knock', at: a + (b - a) * 0.8, gain: 0.9 }); }
+    if (step.tile && (step.do === 'saw' || step.do === 'split')) { out.push({ name: 'pencil', at: a + (b - a) * 0.08, dur: (b - a) * 0.56, gain: 0.9 }); out.push({ name: 'knock', at: a + (b - a) * 0.8, gain: 0.9 }); }
+    else if (step.do === 'saw' || step.do === 'kerf' || step.do === 'split') out.push({ name: 'saw', at: a, dur: b - a, gain: 0.75 });
     if (step.do === 'corner') { out.push({ name: 'saw', at: a, dur: (b - a) * 0.5, gain: 0.75 }); out.push({ name: 'knock', at: a + (b - a) * 0.93, gain: 0.7 }); }
     if (step.do === 'crack') out.push({ name: 'knock', at: a + 0.2, gain: 0.95 });
     if (step.do === 'blunt') for (const f of [0.35, 0.6]) out.push({ name: 'hammer', at: a + (b - a) * f, gain: 0.55 });
@@ -453,5 +519,5 @@
     return out;
   }
 
-  return { FPS, WOODS, OPS, MIN, TOOL_NAME, normalizeScript, initialState, applyStep, attachedTo, statesOf, sawParts, cornerParts, mirror, bent, outline, kerfSlots, kerfBlocks, focusPoints, heightAt, world, pieceOf, narration, compile, actWindow, strikes, splitPoly, extendLine, inside, area, centroid };
+  return { FPS, WOODS, OPS, MIN, TOOL_NAME, SPLIT_GAP, normalizeScript, splitParts, initialState, applyStep, attachedTo, statesOf, sawParts, cornerParts, mirror, bent, outline, kerfSlots, kerfBlocks, focusPoints, heightAt, world, pieceOf, narration, compile, actWindow, strikes, splitPoly, extendLine, inside, area, centroid };
 });

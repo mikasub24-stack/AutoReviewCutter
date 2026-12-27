@@ -1,0 +1,4 @@
+# bộ vẽ C++ dựng lúc build (CI) hoặc trên máy thử
+*.so
+*.dll
+__pycache__/

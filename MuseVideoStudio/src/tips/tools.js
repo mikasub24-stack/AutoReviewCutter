@@ -35,6 +35,24 @@ export function pencil() {
   return g;
 }
 
+// Dao rạch gạch cầm tay: bánh xe ở gốc (y = 0), cán cam đi lên +Y như cây bút.
+export function tileScorer() {
+  const g = group(
+    cyl(0.0048, 0.0048, 0.0016, MAT.steel, 0, 0.0048, 0, 24),
+    box(0.0045, 0.012, 0.009, MAT.dark, 0, 0.012, 0),
+    cyl(0.0035, 0.0055, 0.03, MAT.steel, 0, 0.033, 0),
+    cyl(0.0078, 0.0078, 0.1, std(0xe8711a, 0.45), 0, 0.098, 0),
+    cyl(0.0082, 0.0082, 0.012, MAT.black, 0, 0.142, 0)
+  );
+  g.children[0].rotation.z = Math.PI / 2;
+  return g;
+}
+
+// Ống nước nhô lên khỏi sàn: gốc ở mặt sàn, cao h (m).
+export function pipe(r = 0.016, h = 0.14) {
+  return group(cyl(r, r, h, std(0xf1efe8, 0.4), 0, h / 2, 0, 36), cyl(r * 1.25, r * 1.25, 0.012, std(0xdedbd2, 0.5), 0, h - 0.006, 0, 36));
+}
+
 // Êke trong như thợ dùng: cạnh kẻ dọc trục X từ 0 tới len, thân mở về phía +Z; mặt dưới ở y = 0.
 export function setSquare(len = 0.19) {
   const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(len, 0), new THREE.Vector2(0, -len * 0.82)]);
@@ -58,18 +76,18 @@ export function setSquare(len = 0.19) {
 }
 
 // Thước thép: nằm dọc trục X từ 0 tới len, rộng 3 cm, mép đo ở z = 0, thân về phía +Z.
-export function ruler(len = 0.4) {
+export function ruler(len = 0.4, tape = false) {
   const cm = Math.round(len * 100);
   const face = canvasTexture(2048, 160, (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#d9dde1'); g.addColorStop(0.5, '#eef1f3'); g.addColorStop(1, '#c3c8cd');
+    const g = c.createLinearGradient(0, 0, 0, h); if (tape) { g.addColorStop(0, '#f2c514'); g.addColorStop(0.5, '#ffd83a'); g.addColorStop(1, '#e8b70c'); } else { g.addColorStop(0, '#d9dde1'); g.addColorStop(0.5, '#eef1f3'); g.addColorStop(1, '#c3c8cd'); }
     c.fillStyle = g; c.fillRect(0, 0, w, h); c.fillStyle = '#1a1c1f'; c.textAlign = 'center'; c.font = 'bold 38px sans-serif';
     for (let i = 0; i <= cm * 10; i++) c.fillRect(i * w / (cm * 10) - 1, 0, i % 10 === 0 ? 3 : 2, i % 10 === 0 ? 56 : i % 5 === 0 ? 40 : 26);
     const every = cm > 30 ? 5 : cm > 20 ? 2 : 1;   // thước dài thì ghi số thưa, khỏi chồng chữ
-    for (let i = every; i < cm; i += every) c.fillText(String(i), i * w / cm, 108);
+    for (let i = every; i < cm; i += every) { c.fillStyle = tape && i % 10 === 0 ? '#c0281c' : '#1a1c1f'; c.fillText(String(i), i * w / cm, 108); }
   });
   const side = MAT.steel;
-  const top = std(0xffffff, 0.34, 0.45, { map: face });
-  const m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.0016, 0.03), [side, side, top, side, side, side]);
+  const top = std(0xffffff, tape ? 0.5 : 0.34, tape ? 0.05 : 0.45, { map: face });
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, tape ? 0.0008 : 0.0016, 0.03), [side, side, top, side, side, side]);
   m.position.set(len / 2, 0.0008, 0.015); m.castShadow = m.receiveShadow = true;
   return group(m);
 }

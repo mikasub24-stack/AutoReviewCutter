@@ -70,6 +70,30 @@ jobs:
           $v = node -e "console.log(require('child_process').execFileSync('live3d-bin/Live3D.exe',['--version'],{timeout:60000,windowsHide:true}).toString())"
           Write-Output "Live3D run $id : $v"
           if (-not ("$v" -match 'Live3D')) { Write-Error 'Live3D.exe không trả lời --version'; exit 1 }
+      - name: Video mẹo runtime (Python nhúng, numpy, pillow, bộ vẽ C++)
+        shell: pwsh
+        run: |
+          $py = '3.12.8'
+          New-Item -ItemType Directory -Force build/tips-runtime/python | Out-Null
+          Invoke-WebRequest "https://www.python.org/ftp/python/$py/python-$py-embed-amd64.zip" -OutFile build/tips-py.zip
+          Expand-Archive build/tips-py.zip -DestinationPath build/tips-runtime/python -Force
+          # bản Python nhúng chỉ đọc đường dẫn trong file ._pth: thêm Lib\site-packages và bật site
+          $pth = Get-ChildItem build/tips-runtime/python -Filter 'python*._pth' | Select-Object -First 1
+          Set-Content -Path $pth.FullName -Value @('python312.zip', '.', 'Lib\site-packages', 'import site') -Encoding ascii
+          python -m pip install --no-cache-dir --only-binary=:all: --platform win_amd64 --python-version 3.12 --implementation cp --target build/tips-runtime/python/Lib/site-packages numpy pillow
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Get-Command g++ -ErrorAction SilentlyContinue)) { choco install mingw -y --no-progress; $env:Path = "C:\ProgramData\mingw64\mingw64\bin;" + $env:Path }
+          g++ --version
+          foreach ($e in (Get-ChildItem tips -Directory | ForEach-Object { Join-Path $_.FullName 'engine' })) {
+            g++ -O3 -march=x86-64-v2 -ffast-math -funroll-loops -shared -static -o (Join-Path $e 'render.dll') (Join-Path $e 'renderer.cpp')
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Push-Location $e
+            & "$env:GITHUB_WORKSPACE/MuseVideoStudio/build/tips-runtime/python/python.exe" -B -c "import numpy, PIL, ctypes, os; ctypes.CDLL(os.path.abspath('render.dll')); print('Video meo runtime ok', numpy.__version__)"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & "$env:GITHUB_WORKSPACE/MuseVideoStudio/build/tips-runtime/python/python.exe" -B info.py long
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Pop-Location
+          }
       - name: Build Windows setup
         shell: pwsh
         run: |

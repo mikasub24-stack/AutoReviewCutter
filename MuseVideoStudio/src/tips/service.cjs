@@ -6,6 +6,7 @@ const fsSync = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const Plan = require('./plan.js');
+const Kits = require('./kits.cjs');
 const Sound = require('./sound.cjs');
 const { checkTools } = require('../merge.cjs');
 const { run, videoArgs, writeChunk, cleanName, num, FPS } = require('../maphist-service.cjs');
@@ -96,11 +97,12 @@ function shortPack(script, index) {
 const packText = p => `TIÊU ĐỀ\n${p.title}\n\nMÔ TẢ\n${p.description}\n\nTHẺ (tags)\n${p.tags}\n`;
 
 function thumbPrompt(script, index, aspect) {
+  const G = Kits.GENRES[Kits.genreOf(script.genre)];
   const tip = script.tips[index ?? 0];
   const words = index == null ? (script.title.split(/\s+/).slice(0, 4).join(' ')) : tip.title;
   return [
-    `Create a ${aspect === '9:16' ? 'vertical 9:16' : 'horizontal 16:9'} YouTube thumbnail for a woodworking tips video.`,
-    `Scene: photorealistic close-up on a wooden workbench, two hands working on a board, showing this trick: "${tip.title}" (${tip.hook}).`,
+    `Create a ${aspect === '9:16' ? 'vertical 9:16' : 'horizontal 16:9'} YouTube thumbnail for ${G.thumb}.`,
+    `Scene: ${G.scene}, showing this trick: "${tip.title}" (${tip.hook}).`,
     'Warm workshop light, shallow depth of field, strong contrast, one clear focal point, a bright green check mark or a red X where it helps.',
     `Large bold readable text: "${words.toUpperCase()}". No other text, no logos, no watermarks, no faces.`
   ].join(' ');
@@ -245,7 +247,7 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
       if (!project) {
         const stamp = now(), two = n => String(n).padStart(2, '0');
         dir = path.join(root, `${stamp.getFullYear()}-${two(stamp.getMonth() + 1)}-${two(stamp.getDate())}-${two(stamp.getHours())}${two(stamp.getMinutes())}${two(stamp.getSeconds())}`);
-        project = { options: { count: options.count, note: String(options.note || '').slice(0, 300), long: options.long !== false, shorts: options.shorts !== false, thumbs: options.thumbs !== false, shortThumbs: Boolean(options.shortThumbs), musicVolume: Number.isFinite(Number(options.musicVolume)) ? Math.max(0, Math.min(2, Number(options.musicVolume))) : 1 } };
+        project = { options: { genre: options.genre === 'tile' ? 'tile' : 'wood', count: options.count, note: String(options.note || '').slice(0, 300), long: options.long !== false, shorts: options.shorts !== false, thumbs: options.thumbs !== false, shortThumbs: Boolean(options.shortThumbs), musicVolume: Number.isFinite(Number(options.musicVolume)) ? Math.max(0, Math.min(2, Number(options.musicVolume))) : 1 } };
       }
       const opt = project.options;
       if (!opt.long && !opt.shorts) throw Error('Chọn ít nhất một loại: video dài hoặc Shorts.');
@@ -257,7 +259,7 @@ function createTipsService({ writer, voice, renderFrames, getSettings = () => ({
       // 1. Kịch bản.
       if (!project.script) {
         say('Muse đang chọn đề tài…', { phase: 'write' });
-        const { script } = await writer.write({ options: { count: opt.count, note: opt.note, avoid }, resume: project.draft || null, signal,
+        const { script } = await writer.write({ options: { genre: opt.genre || 'wood', count: opt.count, note: opt.note, avoid }, resume: project.draft || null, signal,
           onDraft: draft => { project.draft = draft; saveProject(dir, project).catch(() => {}); } });
         project.script = script; delete project.draft;
         await saveProject(dir, project);
