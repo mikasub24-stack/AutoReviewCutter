@@ -37,6 +37,19 @@ class LiveVoiceTest {
                 failed += name
             }
         }
+        // The service refuses some requests at random: a run of lines, one after another, must all come back.
+        val lines = listOf("Xin chào các bạn.", "Xin chào các bạn. Hôm nay mình làm video nhé.", "Cảm ơn các bạn đã xem.", "Đừng quên bấm theo dõi.", "Mẹo này rất hay.", "Hẹn gặp lại các bạn.")
+        var good = 0
+        val from = System.currentTimeMillis()
+        for (voice in listOf("vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural")) for (line in lines) {
+            try {
+                if (EdgeVoice().speak(line, voice, 1f).size > 3000) good++
+            } catch (e: Exception) {
+                log.note("$voice line FAILED $e")
+                failed += voice
+            }
+        }
+        log.note("$good of ${lines.size * 2} lines read in ${(System.currentTimeMillis() - from) / 1000} s")
         assertTrue("$failed", failed.isEmpty())
     }
 

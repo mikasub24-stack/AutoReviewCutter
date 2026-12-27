@@ -35,21 +35,26 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val co
         return out.toByteArray()
     }
 
-    /** The service now and then drops a connection, so a piece is asked for several times before giving up. */
+    /**
+     * The service refuses some requests at random, so a piece is asked for several times before giving up, each
+     * time a hair differently (a space at the end, one per cent faster), which tends to get it through.
+     */
     private fun one(text: String, voice: String, rate: Float): ByteArray {
         var last: IOException? = null
         repeat(ATTEMPTS) { attempt ->
             if (cancelled()) throw CapCutException("cancelled")
             try {
-                return talk(text, voice, rate)
+                val sound = talk(if (attempt % 2 == 1) "$text " else text, voice, rate + 0.01f * (attempt / 2 % 3))
+                if (sound.size >= 300) return sound
+                last = IOException("no sound came back")
             } catch (e: ClockWrong) {
                 // The token depends on the time: take the server's and ask again.
                 skew = e.serverSeconds - System.currentTimeMillis() / 1000
                 last = e
             } catch (e: IOException) {
                 last = e
-                runCatching { Thread.sleep(700L * (attempt + 1)) }.onFailure { throw CapCutException("cancelled") }
             }
+            if (attempt < ATTEMPTS - 1) runCatching { Thread.sleep(minOf(300L * (attempt + 1), 1500L)) }.onFailure { throw CapCutException("cancelled") }
         }
         throw CapCutException("Microsoft did not answer: ${last?.message}")
     }
@@ -89,7 +94,7 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val co
                 val data = ByteArray(length.toInt()).also { input.readFully(it) }
                 if (mask != null) for (i in data.indices) data[i] = (data[i].toInt() xor mask[i % 4].toInt()).toByte()
                 val opcode = first and 15
-                if (opcode == 8) throw CapCutException("Microsoft closed the connection: ${data.drop(2).toByteArray().decodeToString().take(160)}")
+                if (opcode == 8) throw IOException("Microsoft closed the connection: ${data.drop(2).toByteArray().decodeToString().take(160)}")
                 if (opcode == 9) send(output, 10, data)
                 if (opcode > 2) continue
                 if (opcode != 0) {
@@ -199,7 +204,7 @@ class EdgeVoice(private val cancelled: () -> Boolean = { false }, private val co
         private const val HOST = "speech.platform.bing.com"
         private const val TOKEN = "6A5AA1D4EAFF4E9FB37E23D68491D6F4"
         private const val CHROMIUM = "143.0.3650.75"
-        private const val ATTEMPTS = 5
+        private const val ATTEMPTS = 8
         private val random = SecureRandom()
 
         /** How far this device's clock is from Microsoft's, in seconds. */
