@@ -8,48 +8,37 @@ const { extractJson } = require('../life-plan.js');
 const Plan = require('./plan.js');
 
 const ATTEMPTS = 3, TIPS_PER_TURN = 2, MAX_SWAPS = 4;
-const MIN_TIPS = 4, MAX_TIPS = 16, DEFAULT_TIPS = 11;
+const MIN_TIPS = 4, MAX_TIPS = 12, DEFAULT_TIPS = 8;
 
 const clean = (v, max) => String(v == null ? '' : v).replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const countOf = n => Math.max(MIN_TIPS, Math.min(MAX_TIPS, Math.round(Number(n)) || DEFAULT_TIPS));
 const fixable = (message, fix = message) => Object.assign(Error(message), { fixable: true, fix });
 
-const EXAMPLE = {
-  n: 1, title: 'Screw Spins Forever? Fix It', hook: 'Your screw just spins and the door keeps sagging. Do not buy a bigger one.',
-  why: 'The glued toothpicks put fresh wood back, so the thread has something to bite.', need: ['Toothpicks', 'Wood glue', 'Driver'],
-  pieces: [{ id: 'A', wood: 'pine', length: 320, width: 90, thickness: 24 }],
-  steps: [
-    { do: 'screw', on: 'A', at: [0.5, 0.5], say: 'This screw turns and turns, but it never gets tight.', label: 'It never gets tight' },
-    { do: 'check', on: 'A', ok: false, say: 'The thread has chewed the wood away inside the hole.', label: 'Stripped hole' },
-    { do: 'unscrew', on: 'A', at: [0.5, 0.5], say: 'Back the screw all the way out of the loose hole.', label: 'Take it out' },
-    { do: 'toothpick', on: 'A', at: [0.5, 0.5], say: 'Dip a few toothpicks in glue, push them in, and snap them off flush.', label: 'Pack the hole' },
-    { do: 'screw', on: 'A', at: [0.5, 0.5], say: 'Drive the same screw back in and feel it grab hard.', label: 'Drive it again' },
-    { do: 'check', on: 'A', ok: true, say: 'Rock solid, with the screw you already had.', label: 'Rock solid' }
-  ]
-};
+const EXAMPLE = {"n": 1, "title": "Equal Strips Without Any Maths", "hook": "Splitting a board into three equal strips usually means fractions, mistakes and wasted wood.", "why": "A tilted ruler divides any width evenly, because the slant scales every mark by the same amount.", "need": ["Ruler", "Pencil", "Back saw"], "pieces": [{"id": "A", "wood": "pine", "length": 400, "width": 100, "thickness": 20}], "steps": [{"do": "measure", "on": "A", "from": [0.15, 0], "to": [0.316, 1], "text": "120 mm", "say": "Lay the ruler across the board and tilt it until zero and one hundred twenty touch the two edges. One twenty divides by three easily.", "label": "Tilt the ruler to 120"}, {"do": "mark", "on": "A", "at": [0.205, 0.333], "say": "Make a small tick at forty millimeters. That is exactly one third of the way across, whatever the width really is.", "label": "Tick at 40"}, {"do": "mark", "on": "A", "at": [0.261, 0.667], "say": "Then another tick at eighty. Now you have two thirds as well, and you never had to divide anything.", "label": "Tick at 80"}, {"do": "measure", "on": "A", "from": [0.65, 0], "to": [0.816, 1], "text": "120 mm", "say": "Slide further along the board and tilt the ruler to the same one hundred twenty again, edge to edge.", "label": "Same tilt further along"}, {"do": "mark", "on": "A", "at": [0.705, 0.333], "say": "Tick at forty once more. Two ticks at the same number give you one perfectly straight line.", "label": "Tick at 40 again"}, {"do": "mark", "on": "A", "at": [0.761, 0.667], "say": "And tick at eighty again, so both lines have a start and an end you can trust.", "label": "Tick at 80 again"}, {"do": "line", "on": "A", "from": [0.03, 0.667], "to": [0.97, 0.667], "say": "Join the eighty ticks with one long pencil line. That is the cut line for the first strip.", "label": "Join the 80 ticks"}, {"do": "xwaste", "on": "A", "area": [0, 0.667, 1, 1], "say": "Put a big X on the strip beyond the line, so the saw always stays on the right side of it.", "label": "X the strip"}, {"do": "saw", "on": "A", "from": [0, 0.667], "to": [1, 0.667], "say": "Saw along the line, slowly, letting the saw do the work. The strip comes away clean.", "label": "Saw off the strip"}, {"do": "check", "on": "A", "ok": true, "say": "One third, exactly, and the other line is already waiting for the next cut. No fractions, no maths.", "label": "Exactly one third"}]};
 
 const tail = marker => [`End your reply with one more line containing only this word: MSDONE${marker}`, `MSEND${marker}`];
 
 // Kho ý tưởng cho Muse: chỉ những mẹo mà khung hình 3D diễn được và làm được thật.
 const IDEAS = [
-  'stripped screw head: lay a wide rubber band over it, then back it out (screw, check false, rubberband, unscrew)',
-  'screw spins in a stripped hole: glued toothpicks make the thread bite again (screw, check false, unscrew, toothpick, screw)',
-  'saw splinters the edge: tape over the cut line first (tape, saw, peel)',
-  'glued boards skate around under the clamp: a pinch of salt on the glue (glue, salt, place, clamp)',
-  'glue squeeze-out ruins the surface: tape beside the joint, peel it after (tape, glue, place, peel)',
-  'hammering your fingers on a tiny nail: hold the nail with a clothes peg (peg, nail)',
-  'a nail splits the end of a board: tap the point flat first (nail near the end, crack, check false, then blunt, nail on the other end)',
-  'screw is very hard to drive: rub the thread on a bar of soap (soap, screw)',
-  'bend a straight board without steam: saw a row of slots halfway and it curves (kerf, bend)',
-  'a perfect corner from one board with a single 45 degree cut, then flip the offcut (corner)'
+  'find the exact centre of a round top with nothing but a square: corner on the rim, tick where both sides cross the edge, join the ticks, do it again a quarter turn on; the two lines cross dead centre (disc piece: mark, mark, line, mark, mark, line, mark, check)',
+  'split a board into equal strips with no maths: tilt the ruler across the width until an easy number touches both edges (120 mm for 3 strips), tick at 40 and 80, repeat further along, join the ticks (measure on a slant, mark, mark, measure, mark, mark, line, line, check)',
+  'a 45 degree cut line with no protractor: measure the same distance along the end and along the edge, join the two ticks, X the waste, saw (measure, mark, measure, mark, line, xwaste, saw, check)',
+  'is the frame square? 3-4-5: tick 300 along one board, 400 along the other, the diagonal between the ticks must read exactly 500 (place, measure, mark, measure, mark, measure, check)',
+  'cut a board to length with no tape at all: lay it where it goes, tick against the end, square a line, X the waste, saw (place, mark, line, xwaste, saw, place, check)',
+  'a flush cross lap joint: mark both edges of one board onto the other, X the waste between the lines, chisel it out half the thickness, drop the board in flush (place, line, line, xwaste, chisel, place, check)',
+  'stop a crack spreading with a bow-tie key: X the pocket across the crack, chisel it out, glue, set the key in (crack, xwaste, chisel, glue, place, check)',
+  'a perfect corner from one board with a single 45 degree cut, then flip the offcut (line, xwaste, corner, glue, check)',
+  'bend a straight board without steam: a row of saw slots halfway through and it curves (measure, line, kerf, bend, check)',
+  'saw splinters the edge: tape over the cut line first, draw the line on the tape (tape, line, xwaste, saw, peel, check)',
+  'screw spins in a stripped hole: glued toothpicks make the thread bite again (screw, check false, unscrew, toothpick, screw, check)'
 ];
 
 function topicsInstruction({ count, avoid = [], note = '', marker, fix = '' }) {
   return [
-    'You write an English YouTube channel of clever woodworking tricks. Viewers stay only when a trick solves a real, annoying problem in a way they did NOT expect.',
-    `Choose ${count} different tricks. Each one must be: a painful problem (something breaks, splits, slips, hurts or looks ugly), then a surprising cheap fix, then visible proof that it worked.`,
-    'Also welcome: satisfying transformations where one simple cut or action makes a shape nobody expects.',
-    'BANNED because everyone knows them: measuring or marking tips, drawing a square line, marking the waste side, finding a centre with diagonals, testing a try square, using a compass, basic clamping, sanding with the grain.',
+    'You write an English YouTube channel of clever woodworking bench tricks, filmed as slow 3D close-ups of two hands with a pencil, square, ruler, saw and chisel.',
+    `Choose ${count} different tricks. Each one must be a clever measuring, marking, cutting or joint trick that looks like magic the first time you see it (a geometry shortcut, a layout trick, a one-cut joint, a flush joint), or a surprising cheap fix for an annoying problem. Every trick must be useful at a real bench, and the viewer must be able to copy it step by step.`,
+    'Most tricks should be layout and joinery tricks (centre finding, equal spacing, angles without a protractor, checking square, flush joints); at most a third may be problem-and-fix tricks.',
+    'BANNED because they are too obvious to be a trick: "measure twice, cut once", sawing on the waste side as the whole trick, sanding with the grain, basic clamping, testing a try square.',
     'Only tricks that really work and are safe. Search the web if you can, especially for tricks carpenters are surprised by.',
     'Order them so the video is hard to leave: the most surprising one first, the most satisfying one last, never two similar tricks in a row.',
     'Each trick is animated as a 3D scene of two hands on a workbench with 1-3 flat boards or discs.',
@@ -71,10 +60,10 @@ function tipsInstruction({ topics, marker, fix = '' }) {
     ...topics.map(t => `${t.n}. ${t.title} — ${t.idea}`),
     '',
     'The video is a 3D animation of hands working on a workbench, seen from above at an angle. Every step is animated exactly from your data, so the numbers must be right.',
-    'STORY of every trick: first show the problem happening (a few quick steps and a check with "ok": false), then the surprising fix done slowly, then a check with "ok": true that proves it. When there is nothing to break (a satisfying shape), go straight to the action and end with the proof.',
+    'STORY of every trick: do it slowly, one action per step, the way a carpenter shows an apprentice: the hand ticks with the pencil, draws the lines, puts a big X on every part that will be cut or chiselled away (always before the cut), then cuts or fits, and the last step is a check with "ok": true that proves it worked. Only a problem-and-fix trick first shows the problem (a check with "ok": false). When the trick draws a cut line, finish it in the same trick: X the waste, then saw or chisel it, so the viewer sees the finished result.',
     'COORDINATES: a board is seen flat from above. x = fraction along its length (0 = left end, 1 = right end). y = fraction across its width (0 = edge nearest the viewer, 1 = far edge).',
     'PIECES: 1 to 3 per trick, e.g. {"id":"A","wood":"pine","length":400,"width":110,"thickness":22}. wood: pine, oak, walnut, maple, cherry or plywood. length 150-600 mm, width 40-200 mm, thickness 10-45 mm. A round piece is {"id":"A","shape":"disc","wood":"oak","length":240,"thickness":20}. A is on the bench; B and C wait beside it until a "place" step moves them.',
-    'STEPS: 3 to 7 per trick, in real working order. Every step is {"do":...,"on":"A","say":"...","label":"..."} plus these fields:',
+    'STEPS: 5 to 10 per trick, in real working order. Every step is {"do":...,"on":"A","say":"...","label":"..."} plus these fields:',
     '- screw, nail: "at":[x,y]',
     '- drill: "at", "d": hole size in mm',
     '- saw (cuts along from-to, the part with the X falls away; run the line across the whole piece; put xwaste before it): "from", "to"',
@@ -103,7 +92,7 @@ function tipsInstruction({ topics, marker, fix = '' }) {
     '- circle (compass): "at", "r": radius in mm',
     '- check (the result): "ok": true for a green tick, false for a red cross on the problem',
     'Every trick ends with a check step. Keep every point inside the wood.',
-    '"say": one or two short spoken sentences (10 to 26 words), lively plain English, say what the hands do and why it matters now, no numbering, no emoji. "label": at most 36 characters.',
+    '"say": two short spoken sentences (18 to 30 words): first what the hands do, with the numbers, then why it matters; lively plain English, no numbering, no emoji. "label": at most 36 characters.',
     'Each trick also has "n" (its number above), "title", "hook" (one spoken sentence that makes the viewer feel the problem), "why" (one short spoken sentence on why it works) and "need" (up to 4 short tool names).',
     'Example of one trick:',
     JSON.stringify(EXAMPLE),
