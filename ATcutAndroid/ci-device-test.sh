@@ -13,6 +13,8 @@ timeout 1200 gradle --no-daemon :app:connectedDebugAndroidTest 2>&1 | tee device
 status=$?
 log=$(timeout 60 adb logcat -d -s ATCUT:I | grep -o "export .*" | cut -c1-200 | tr '\n' ';')
 echo "::notice title=exports::${log:-none}"
+sliders=$(timeout 60 adb logcat -d -s ATCUT:I | grep -o "sliders slider .*" | tail -1 | cut -c1-600)
+[ -n "$sliders" ] && echo "::notice title=sliders::$sliders"
 names=$(find app/build/outputs/androidTest-results -name "*.xml" -exec cat {} + | grep -o '<testcase name="[^"]*"' | cut -d'"' -f2 | tr '\n' ' ')
 echo "::notice::device tests run: ${names:-none}"
 report=$(find app/build/outputs -name report.txt | head -1)

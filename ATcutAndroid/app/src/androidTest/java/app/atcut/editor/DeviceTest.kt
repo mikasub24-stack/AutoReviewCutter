@@ -5,8 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.util.Log
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -15,7 +19,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
-import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -509,6 +512,12 @@ class TouchTest {
         rule.waitForIdle()
     }
 
+    /** Puts a slider at one of its ends. What fingers do to sliders has a test of its own. */
+    private fun slide(tag: String, up: Boolean) {
+        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.SetProgress) { it(if (up) 1e6f else -1e6f) }
+        rule.waitForIdle()
+    }
+
     private fun near(want: Long, got: Long, what: String) = assertTrue("$what: wanted about $want, got $got", abs(want - got) <= 200)
 
     /** A picture of the screen at the moment a test failed says more than its message. */
@@ -518,6 +527,71 @@ class TouchTest {
         } catch (e: Throwable) {
             runCatching { shot(name) }
             throw e
+        }
+    }
+
+    /** A slider under a finger: the one Android sends, and the three kinds a test can make up. */
+    @Test
+    fun fingersMoveTheSliders() = explained("0-slider-failed") {
+        ui {
+            newProject()
+            addMedia(listOf(Uri.fromFile(asset("a.mp4"))))
+        }
+        rule.waitUntil(30_000) { vm.project.clips.size == 1 }
+        ui { selectedId = project.clips[0].id }
+        tool("Volume")
+        val slider = rule.onNodeWithTag("slider-Volume")
+        fun volume() = vm.project.clips[0].volume
+        fun reset() = ui {
+            liveClip { it.copy(volume = 1f) }
+            commit()
+        }
+        val seen = StringBuilder("slider at ${slider.fetchSemanticsNode().boundsInWindow}")
+        shot("0-slider")
+
+        slider.performTouchInput { swipeRight() }
+        rule.waitForIdle()
+        seen.append(" / test swipe ${volume()}")
+        reset()
+        slider.performTouchInput {
+            down(Offset(width * 0.3f, center.y))
+            repeat(20) {
+                advanceEventTime(16)
+                moveBy(Offset(width * 0.03f, 0f))
+            }
+            advanceEventTime(100)
+            up()
+        }
+        rule.waitForIdle()
+        seen.append(" / test drag ${volume()}")
+        reset()
+        slider.performTouchInput { click(Offset(width * 0.9f, center.y)) }
+        rule.waitForIdle()
+        seen.append(" / test tap ${volume()}")
+        reset()
+
+        val window = IntArray(2)
+        rule.runOnUiThread { rule.activity.window.decorView.getLocationOnScreen(window) }
+        val box = slider.fetchSemanticsNode().boundsInWindow
+        val y = (window[1] + box.center.y).toInt()
+        val from = (window[0] + box.left + box.width * 0.3f).toInt()
+        val to = (window[0] + box.left + box.width * 0.9f).toInt()
+        finger("input swipe $from $y $to $y 500")
+        seen.append(" / finger drag ${volume()}")
+        val dragged = volume()
+        reset()
+        finger("input tap $to $y")
+        seen.append(" / finger tap ${volume()}")
+        Log.i("ATCUT", "sliders $seen")
+        assertTrue("a finger does not move the slider: $seen", dragged > 1.2f && volume() > 1.2f)
+    }
+
+    /** A touch sent through Android itself, the way a finger on the glass arrives. */
+    private fun finger(command: String) {
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+        repeat(5) {
+            Thread.sleep(300)
+            rule.waitForIdle()
         }
     }
 
@@ -620,13 +694,11 @@ class TouchTest {
         drag("sound0-end", -28f)
         near(1500, vm.project.sounds[0].durationMs, "trimmed sound")
         tool("Fade")
-        rule.onNodeWithTag("slider-Fade in").performTouchInput { swipeRight() }
-        rule.waitForIdle()
+        slide("slider-Fade in", true)
         assertTrue("fade slider: ${vm.project.sounds[0].fadeInMs}", vm.project.sounds[0].fadeInMs > 3000)
         back()
         tool("Volume")
-        rule.onNodeWithTag("slider-Volume").performTouchInput { swipeRight() }
-        rule.waitForIdle()
+        slide("slider-Volume", true)
         assertTrue("volume slider: ${vm.project.sounds[0].volume}", vm.project.sounds[0].volume > 2f)
         back()
 
@@ -712,14 +784,14 @@ class TouchTest {
         val mono = sample()
         assertTrue("the filter did not show: ${plain.colourful()} then ${mono.colourful()}", mono.colourful() < 30)
         shot("8-filter")
-        rule.onNodeWithTag("slider-Strength").performTouchInput { swipeLeft() }
+        slide("slider-Strength", false)
         val weak = sample()
         assertTrue("filter strength did nothing: ${weak.colourful()}", weak.colourful() > 90)
         back()
 
         tool("Adjust")
         val before = sample()
-        rule.onNodeWithTag("slider-Brightness").performTouchInput { swipeLeft() }
+        slide("slider-Brightness", false)
         val dark = sample()
         assertTrue("brightness did nothing: ${before.light()} then ${dark.light()}", dark.light() < before.light() - 30)
         back()
@@ -744,7 +816,7 @@ class TouchTest {
         val negative = sample()
         assertTrue("the effect did not show: ${plain.differs(negative)}", plain.differs(negative) > 40)
         shot("10-effect")
-        rule.onNodeWithTag("slider-Strength").performTouchInput { swipeLeft() }
+        slide("slider-Strength", false)
         val faint = sample()
         assertTrue("effect strength did nothing: ${negative.differs(faint)}", negative.differs(faint) > 40)
         back()
@@ -768,7 +840,7 @@ class TouchTest {
 
         tool("Zoom, crop")
         val whole = sample()
-        rule.onNodeWithTag("slider-Zoom").performTouchInput { swipeRight() }
+        slide("slider-Zoom", true)
         val close = sample()
         assertTrue("zoom did nothing: ${whole.differs(close)}", whole.differs(close) > 30)
         back()
@@ -778,7 +850,7 @@ class TouchTest {
         rule.onNodeWithText("Fade").performClick()
         rule.waitForIdle()
         assertEquals(ClipAnim.FADE, vm.project.clips[0].animIn)
-        rule.onNodeWithTag("slider-Duration").performTouchInput { swipeRight() }
+        slide("slider-Duration", true)
         rule.waitForIdle()
         assertTrue("duration slider: ${vm.project.clips[0].animInMs}", vm.project.clips[0].animInMs > 1000)
         ui {
@@ -803,7 +875,7 @@ class TouchTest {
         tool("Edit")
         tool("Size")
         val middle = sample()
-        rule.onNodeWithTag("slider-Up and down").performTouchInput { swipeLeft() }
+        slide("slider-Up and down", false)
         val top = sample()
         assertTrue("moving the title did nothing: ${middle.differs(top)}", middle.differs(top) > 2)
         back()

@@ -7,6 +7,7 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.media.MediaPlayer
+import android.os.SystemClock
 import android.util.Log
 import android.view.SurfaceView
 import androidx.annotation.OptIn
@@ -83,6 +84,9 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     private var ticker: Job? = null
     private var work: Job? = null
     private var loadedKey: Project? = null
+    /** Failures of the preview close together, and when the last one was. */
+    private var failures = 0
+    private var failedAt = 0L
     /** Read by the preview's effects while they draw. */
     private val live = Live(Project())
     private var shownLook: Any? = null
@@ -980,6 +984,11 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         }
         try {
             val composition = withContext(Dispatchers.Default) { buildComposition(context, snapshot, previewShortSide, burnText = false, live = live) }
+            player?.let {
+                // Its decoders are let go first: setComposition gives that half a second, which a slow phone misses.
+                it.stop()
+                delay(150)
+            }
             val target = player ?: newPlayer().also { player = it }
             val at = positionMs.coerceIn(0, (snapshot.durationMs - 1).coerceAtLeast(0))
             target.setComposition(composition, at)
@@ -987,6 +996,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             drawWhenReady = true
             if (target.playbackState == Player.STATE_IDLE) target.prepare()
             loadedKey = key
+            // Changed again while it was being built (an undo, say): build once more.
+            if (key(project) != key) return reload()
             // A paused player does not always show a new composition by itself.
             delay(350)
             redraw()
@@ -1036,6 +1047,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         surface?.let { created.setVideoSurfaceView(it) }
         created.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (player !== created) return
                 playing = isPlaying
                 if (isPlaying) follow() else ticker?.cancel()
             }
@@ -1046,6 +1058,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 Log.i("ATCUT", "preview state $playbackState at ${created.currentPosition} want $positionMs")
+                if (player !== created) return
                 // Once per newly built preview: every redraw is a seek and ends in READY again.
                 if (playbackState == Player.STATE_READY && drawWhenReady && !created.playWhenReady) {
                     drawWhenReady = false
@@ -1058,11 +1071,26 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (player !== created) return
                 Log.e("ATCUT", "preview failed", error)
-                message = tr("Lỗi xem trước", "Preview failed") + ": " + error.errorCodeName
+                recover(error)
             }
         })
         return created
+    }
+
+    /** A player that has failed stays failed, so another one is built; only a phone that keeps failing is told. */
+    private fun recover(error: PlaybackException) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - failedAt > 20_000) failures = 0
+        failedAt = now
+        val attempt = ++failures
+        viewModelScope.launch {
+            // Not from inside the failed player's own call.
+            delay(250L * attempt.coerceAtMost(4))
+            releasePlayer()
+            if (attempt <= 3) reload() else message = tr("Lỗi xem trước", "Preview failed") + ": " + error.errorCodeName
+        }
     }
 
     private fun follow() {
@@ -1082,7 +1110,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun togglePlay() {
-        val p = player ?: return
+        // Given up on after repeated failures: asking to play tries once more.
+        val p = player ?: return reload()
         if (p.playWhenReady && p.playbackState != Player.STATE_ENDED) {
             stopAt = -1
             p.pause()
@@ -1129,8 +1158,10 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         playing = false
         shownAt = -1
         loadedKey = null
-        player?.release()
+        // Forgotten first: what it still reports while being taken down is no longer anybody's business.
+        val old = player
         player = null
+        old?.release()
     }
 
     /** The app left the screen. */
