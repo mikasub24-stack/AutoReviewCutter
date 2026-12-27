@@ -224,6 +224,63 @@ class ExportTest {
         assertTrue(frame!!.width >= 360)
     }
 
+    /** A tall video laid over a wide one, in a square frame. */
+    @Test
+    fun laysVideoOverVideo() = runBlocking<Unit> {
+        val base = video(asset("a.mp4"))
+        val top = video(asset("b.mp4"))
+        val plain = Project(clips = listOf(base), resolution = 360, ratio = Ratio.SQUARE)
+        val overlay = Layer(LayerKind.VIDEO, 500, 2000, uri = top.uri, inMs = 300, sourceMs = top.sourceMs, hasAudio = top.hasAudio, aspect = 360f / 640f)
+        fun frames(file: File): List<Bitmap> {
+            val r = MediaMetadataRetriever().apply { setDataSource(file.absolutePath) }
+            val out = listOf(200_000L, 1_200_000L, 2_800_000L).map { r.getFrameAtTime(it, MediaMetadataRetriever.OPTION_CLOSEST)!! }
+            r.release()
+            return out
+        }
+        /** How different two pictures are inside a box given in fractions of the frame. */
+        fun apart(x: Bitmap, y: Bitmap, left: Float, right: Float, upper: Float, lower: Float): Double {
+            var sum = 0L
+            var n = 0
+            for (py in (x.height * upper).toInt() until (x.height * lower).toInt() step 4) for (px in (x.width * left).toInt() until (x.width * right).toInt() step 4) {
+                val a = x.getPixel(px, py)
+                val b = y.getPixel(px, py)
+                sum += abs(Color.red(a) - Color.red(b)) + abs(Color.green(a) - Color.green(b)) + abs(Color.blue(a) - Color.blue(b))
+                n += 3
+            }
+            return sum.toDouble() / n
+        }
+        suspend fun made(name: String, project: Project): List<Bitmap> {
+            val out = export(name, project, 0)
+            assertTrue("$name length", abs(read(out).durationMs - project.durationMs) < 700)
+            return frames(out).also { out.delete() }
+        }
+        val without = made("overlay-none", plain)
+        val normal = made("overlay-normal", plain.copy(layers = listOf(overlay)))
+        // Nothing before it starts and after it ends; while it runs it covers the middle and leaves the sides.
+        assertTrue("there too early", apart(without[0], normal[0], 0.35f, 0.65f, 0.3f, 0.7f) < 12)
+        assertTrue("not drawn ${apart(without[1], normal[1], 0.4f, 0.6f, 0.3f, 0.7f)}", apart(without[1], normal[1], 0.4f, 0.6f, 0.3f, 0.7f) > 20)
+        assertTrue("spills to the side", apart(without[1], normal[1], 0f, 0.12f, 0f, 1f) < 12)
+        assertTrue("there too long", apart(without[2], normal[2], 0.35f, 0.65f, 0.3f, 0.7f) < 12)
+
+        val multiplied = made("overlay-multiply", plain.copy(layers = listOf(overlay.copy(blend = Blend.MULTIPLY))))
+        assertTrue("blend changes nothing", apart(normal[1], multiplied[1], 0.4f, 0.6f, 0.3f, 0.7f) > 6)
+        // Two at once, one moved aside and keyed, with a keyframe.
+        val second = overlay.copy(id = nextId(), x = 0.18f, scale = 0.5f, rotation = 15f, chroma = 0xFF00B140.toInt()).withKey(500).posed(2000) { it.copy(y = 0.3f) }
+        val two = made("overlay-two", plain.copy(layers = listOf(overlay, second)))
+        assertTrue("second not drawn", apart(normal[1], two[1], 0.1f, 0.26f, 0.35f, 0.65f) > 12)
+
+        // The overlay's own sound goes into the file, under a clip that has none.
+        val heard = Layer(LayerKind.VIDEO, 500, 2000, uri = base.uri, sourceMs = base.sourceMs, hasAudio = true, aspect = 16f / 9f)
+        val sounding = export("overlay-sound", Project(clips = listOf(top.copy(volume = 0f)), resolution = 360, layers = listOf(heard)), 0)
+        val levels = Audio.levels(app, Uri.fromFile(sounding).toString(), 0, top.durationMs, 100) { false }
+        assertTrue("overlay is silent ${levels.maxOrNull()}", levels.drop(levels.size / 4).take(levels.size / 3).any { it > 0.01f })
+        sounding.delete()
+
+        val still = stillFrame(app, plain.copy(layers = listOf(overlay)), 1200)
+        val bare = stillFrame(app, plain, 1200)
+        assertTrue("not in the still", apart(still!!, bare!!, 0.4f, 0.6f, 0.3f, 0.7f) > 20)
+    }
+
     @Test
     fun removesTheBackground() = runBlocking<Unit> {
         fun save(name: String, draw: (android.graphics.Canvas) -> Unit): String {
@@ -820,6 +877,48 @@ class TouchTest {
             undo()
             undo()
         }
+
+        // A second video laid over the first: it shows on the paused picture and follows the finger.
+        ui {
+            selectedId = null
+            seek(700)
+        }
+        val alone = sample()
+        ui {
+            seek(500)
+            addOverlay(Uri.fromFile(asset("b.mp4")))
+        }
+        rule.waitUntil(30_000) { vm.project.layers.any { it.kind == LayerKind.VIDEO } }
+        // Its frame and buttons are not the picture.
+        ui { selectedId = null }
+        Thread.sleep(3000)
+        ui { seek(700) }
+        var covered = sample()
+        repeat(4) { if (alone.differs(covered) <= 6) covered = sample() }
+        shot("14-overlay")
+        assertTrue("the overlay did not show: ${alone.differs(covered)}", alone.differs(covered) > 6)
+        rule.onNodeWithTag("preview").performTouchInput {
+            down(center)
+            repeat(10) {
+                advanceEventTime(16)
+                moveBy(Offset(width / 40f, 0f))
+            }
+            up()
+        }
+        rule.waitForIdle()
+        val pushed = vm.project.layers.first { it.kind == LayerKind.VIDEO }
+        assertTrue("dragging the overlay: ${pushed.x}", pushed.x > 0.6f)
+        ui { selectedId = null }
+        val aside = sample()
+        assertTrue("the picture did not follow: ${covered.differs(aside)}", covered.differs(aside) > 6)
+        ui { selectedId = pushed.id }
+        tool("Blend")
+        rule.onNodeWithText("Multiply").performClick()
+        rule.waitForIdle()
+        assertEquals(Blend.MULTIPLY, vm.project.layers.first { it.kind == LayerKind.VIDEO }.blend)
+        shot("15-blend")
+        back()
+        ui { edit { it.copy(layers = emptyList()) } }
 
         // An effect goes on a track of its own, from the playhead, and shows on the picture.
         ui {

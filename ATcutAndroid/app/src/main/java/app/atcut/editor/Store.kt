@@ -27,7 +27,7 @@ object Store {
         // Media the app can no longer open is left out.
         p.copy(
             clips = p.clips.filter { Media.readable(context, it.uri) },
-            layers = p.layers.filter { it.kind != LayerKind.IMAGE || Media.readable(context, it.uri) },
+            layers = p.layers.filter { (it.kind != LayerKind.IMAGE && it.kind != LayerKind.VIDEO) || Media.readable(context, it.uri) },
             sounds = p.sounds.filter { Media.readable(context, it.uri) },
             cover = p.cover.takeIf { it.isNotEmpty() && Media.readable(context, it) }.orEmpty(),
         )
@@ -121,6 +121,8 @@ object Store {
                 .put("x", l.x.toDouble()).put("y", l.y.toDouble()).put("scale", l.scale.toDouble()).put("rotation", l.rotation.toDouble())
                 .put("style", style(l.style)).put("anim", l.anim.name)
                 .put("w", l.w.toDouble()).put("h", l.h.toDouble()).put("cover", l.cover.name).put("alpha", l.alpha.toDouble()).put("animMs", l.animMs)
+                .put("in", l.inMs).put("source", l.sourceMs).put("volume", l.volume.toDouble()).put("hasAudio", l.hasAudio).put("aspect", l.aspect.toDouble())
+                .put("blend", l.blend.name).put("chroma", l.chroma).put("chromaLevel", l.chromaLevel.toDouble())
                 .put("keys", array(l.keys) { k -> JSONObject().put("t", k.t).put("x", k.x.toDouble()).put("y", k.y.toDouble()).put("scale", k.scale.toDouble()).put("rotation", k.rotation.toDouble()) })
         }
         val sounds = array(p.sounds) { s ->
@@ -171,6 +173,8 @@ object Store {
                 o.float("w", 0.8f), o.float("h", 0.1f), enum(o, "cover", Cover.BLUR),
                 list(o.optJSONArray("keys")) { Key(it.getLong("t"), it.float("x"), it.float("y"), it.float("scale", 1f), it.float("rotation")) },
                 o.float("alpha", 1f), o.optLong("animMs", ANIM_MS),
+                o.optLong("in"), o.optLong("source"), o.float("volume", 1f), o.optBoolean("hasAudio"), o.float("aspect", 1f),
+                enum(o, "blend", Blend.NORMAL), o.optInt("chroma"), o.float("chromaLevel", 0.5f),
             )
         }
         val sounds = list(root.optJSONArray("sounds")) { o ->

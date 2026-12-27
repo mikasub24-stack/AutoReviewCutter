@@ -72,7 +72,7 @@ import kotlin.math.roundToInt
 
 /* The tool panels that take the place of the bottom toolbar. */
 
-enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE, CUTOUT, CAPTION_TEXT, SOUND_FX, BEAUTY, ENHANCE }
+enum class Tool { AUDIO, SPEED, VOLUME, FADE, FILTER, ADJUST, FX, MOTION, TRANSITION, RATIO, TEXT, STICKER, CAPTIONS, CAPTION_STYLE, VOICE, SFX, FRAME, COVER, VOICE_ALL, TRANSLATE, CUTOUT, CAPTION_TEXT, SOUND_FX, BEAUTY, ENHANCE, OVERLAY }
 
 /** What a panel may ask the screen to do (things that need a system dialog). */
 class PanelActions(
@@ -152,6 +152,7 @@ fun ToolPanel(vm: EditorViewModel, tool: Tool, actions: PanelActions) {
             Tool.TRANSITION -> TransitionPanel(vm, actions)
             Tool.RATIO -> RatioPanel(vm, actions)
             Tool.TEXT -> TextPanel(vm, actions)
+            Tool.OVERLAY -> OverlayPanel(vm, actions)
             Tool.STICKER -> StickerPanel(vm, actions)
             Tool.CAPTIONS -> CaptionsPanel(vm, actions)
             Tool.CAPTION_STYLE -> CaptionStylePanel(vm, actions)
@@ -666,6 +667,68 @@ private fun TextPanel(vm: EditorViewModel, actions: PanelActions) {
                     onChange = { v -> vm.liveLayer { it.copy(durationMs = (v * 1000).toLong()) } }, onDone = vm::commit,
                     format = { "%.1fs".format(java.util.Locale.ROOT, it) },
                 )
+            }
+        }
+    }
+}
+
+/** The tabs of an overlay video, in this order. */
+const val OVERLAY_BLEND = 0
+const val OVERLAY_SOUND = 1
+const val OVERLAY_SCREEN = 2
+const val OVERLAY_ANIMATION = 3
+const val OVERLAY_PLACE = 4
+
+private val percent: (Float) -> String = { "${(it * 100).roundToInt()}%" }
+
+@Composable
+private fun OverlayPanel(vm: EditorViewModel, actions: PanelActions) {
+    val layer = vm.layer?.takeIf { it.kind == LayerKind.VIDEO } ?: return run {
+        PanelHeader(name("Lớp phủ", "Overlay"), actions.close)
+        Text(name("Chọn một video lớp phủ trên khung xem hoặc dòng thời gian.", "Select an overlay video on the preview or the timeline."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+    }
+    PanelHeader(name("Lớp phủ", "Overlay"), actions.close)
+    val tabs = listOf(name("Hoà trộn", "Blend"), name("Âm lượng", "Volume"), name("Phông xanh", "Green screen"), name("Hiệu ứng", "Animation"), name("Cỡ và chỗ", "Size"))
+    ChipRow { tabs.forEachIndexed { i, t -> Chip(t, vm.overlayTab == i) { vm.overlayTab = i } } }
+    Column(Modifier.height(132.dp).verticalScroll(rememberScrollState())) {
+        when (vm.overlayTab) {
+            OVERLAY_BLEND -> {
+                ChipRow { Blend.entries.forEach { b -> Chip(name(b.vi, b.en), layer.blend == b) { vm.setLayer { it.copy(blend = b) } } } }
+                SliderRow(name("Độ đậm", "Opacity"), layer.alpha, 0.05f..1f, onChange = { v -> vm.liveLayer { it.copy(alpha = v) } }, onDone = vm::commit, format = percent)
+            }
+            OVERLAY_SOUND -> if (!layer.hasAudio) {
+                Text(name("Video này không có tiếng.", "This video has no sound."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+            } else {
+                SliderRow(name("Âm lượng", "Volume"), layer.volume, 0f..2f, onChange = { v -> vm.liveLayer { it.copy(volume = v) } }, onDone = vm::commit, format = percent)
+            }
+            OVERLAY_SCREEN -> {
+                ChipRow {
+                    Chip(name("Tắt", "Off"), layer.chroma == 0) { vm.setLayer { it.copy(chroma = 0) } }
+                    Chip(name("Xanh lá", "Green"), layer.chroma == 0xFF00B140.toInt()) { vm.setLayer { it.copy(chroma = 0xFF00B140.toInt()) } }
+                    Chip(name("Xanh dương", "Blue"), layer.chroma == 0xFF0047BB.toInt()) { vm.setLayer { it.copy(chroma = 0xFF0047BB.toInt()) } }
+                    Chip(name("Tự dò màu", "Find the colour"), false) { vm.findOverlayScreen() }
+                }
+                if (layer.chroma != 0) {
+                    SliderRow(name("Mức xoá", "Strength"), layer.chromaLevel, 0f..1f, onChange = { v -> vm.liveLayer { it.copy(chromaLevel = v) } }, onDone = vm::commit, format = percent)
+                }
+            }
+            OVERLAY_ANIMATION -> {
+                ChipRow { Anim.entries.filter { it != Anim.TYPE }.forEach { a -> Chip(name(a.vi, a.en), layer.anim == a) { vm.setLayer { it.copy(anim = a) } } } }
+                if (layer.anim != Anim.NONE) {
+                    SliderRow(
+                        name("Thời gian", "Time"), layer.animMs / 1000f, 0.1f..2f,
+                        onChange = { v -> vm.liveLayer { it.copy(animMs = (v * 100).roundToInt() * 10L) } }, onDone = vm::commit,
+                        format = { "%.1fs".format(java.util.Locale.ROOT, it) },
+                    )
+                    TextAction(name("▶ Xem thử", "▶ Watch"), { vm.playRange(layer.startMs, layer.startMs + minOf(layer.durationMs, layer.animMs * 4)) })
+                }
+            }
+            else -> {
+                val now = layer.at(vm.positionMs)
+                SliderRow(name("Cỡ", "Size"), now.scale, 0.2f..4f, onChange = { v -> vm.liveLayerPose { it.copy(scale = v) } }, onDone = vm::commit)
+                SliderRow(name("Ngang", "Sideways"), now.x, 0f..1f, onChange = { v -> vm.liveLayerPose { it.copy(x = v) } }, onDone = vm::commit)
+                SliderRow(name("Dọc", "Up and down"), now.y, 0f..1f, onChange = { v -> vm.liveLayerPose { it.copy(y = v) } }, onDone = vm::commit)
+                SliderRow(name("Xoay", "Rotate"), now.rotation, -180f..180f, onChange = { v -> vm.liveLayerPose { it.copy(rotation = v) } }, onDone = vm::commit, format = { "${it.roundToInt()}°" })
             }
         }
     }

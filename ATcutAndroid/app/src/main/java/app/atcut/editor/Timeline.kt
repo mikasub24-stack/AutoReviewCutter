@@ -578,11 +578,13 @@ fun Timeline(
                                         LayerKind.STICKER -> Color(0xFF8A5BC9)
                                         LayerKind.IMAGE -> Color(0xFF2F7D4F)
                                         LayerKind.BLUR -> Color(0xFF5A6270)
+                                        LayerKind.VIDEO -> Color(0xFF2C6E8F)
                                     }
                                     val name = when {
                                         layer.kind == LayerKind.BLUR -> label("Che mờ", "Hidden")
                                         layer.kind == LayerKind.IMAGE && Library.isSticker(layer.uri) -> label("Nhãn dán", "Sticker")
                                         layer.kind == LayerKind.IMAGE -> label("Ảnh", "Image")
+                                        layer.kind == LayerKind.VIDEO -> label("Video phủ", "Overlay video")
                                         else -> layer.text
                                     }
                                     val picked = selected == layer.id

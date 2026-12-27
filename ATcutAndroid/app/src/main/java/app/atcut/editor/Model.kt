@@ -251,7 +251,13 @@ data class TextStyle(
     val shadow: Boolean = true,
 )
 
-enum class LayerKind { TEXT, STICKER, IMAGE, BLUR }
+enum class LayerKind { TEXT, STICKER, IMAGE, BLUR, VIDEO }
+
+/** How an overlay video mixes with what is under it; the shader numbers them the same way. */
+enum class Blend(val vi: String, val en: String) {
+    NORMAL("Thường", "Normal"), SCREEN("Màn hình", "Screen"), MULTIPLY("Nhân màu", "Multiply"), ADD("Cộng sáng", "Add"),
+    OVERLAY("Phủ", "Overlay"), SOFT("Ánh sáng dịu", "Soft light"), DARKEN("Tối hơn", "Darken"), LIGHTEN("Sáng hơn", "Lighten"),
+}
 
 /** What a cover box does to the video under it. */
 enum class Cover(val vi: String, val en: String) { BLUR("Làm mờ", "Blur"), MOSAIC("Ô vuông", "Mosaic"), SOLID("Che đen", "Black") }
@@ -284,6 +290,16 @@ data class Layer(
     val alpha: Float = 1f,
     /** How long the way in (and out) of the animation takes. */
     val animMs: Long = ANIM_MS,
+    // For an overlay video: where in its file it starts, how long the file is, its sound and its width over height.
+    val inMs: Long = 0,
+    val sourceMs: Long = 0,
+    val volume: Float = 1f,
+    val hasAudio: Boolean = false,
+    val aspect: Float = 1f,
+    val blend: Blend = Blend.NORMAL,
+    /** The screen colour removed from an overlay video; 0 removes nothing. */
+    val chroma: Int = 0,
+    val chromaLevel: Float = 0.5f,
 ) {
     val endMs: Long get() = startMs + durationMs
 
@@ -691,11 +707,19 @@ fun Project.dragged(id: Long, edge: Int, delta: Long): Project {
         return updateLayer(id) {
             when {
                 edge < 0 -> {
-                    val shift = delta.coerceIn(-l.startMs, maxOf(-l.startMs, l.durationMs - MIN_ITEM_MS))
+                    // A video cannot be pulled out before the start of its file.
+                    val lowest = if (l.kind == LayerKind.VIDEO) maxOf(-l.startMs, -l.inMs) else -l.startMs
+                    val shift = delta.coerceIn(lowest, maxOf(lowest, l.durationMs - MIN_ITEM_MS))
                     // Keyframes stay at their moment of the video.
-                    l.copy(startMs = l.startMs + shift, durationMs = l.durationMs - shift, keys = l.keys.map { k -> k.copy(t = (k.t - shift).coerceAtLeast(0)) })
+                    l.copy(
+                        startMs = l.startMs + shift, durationMs = l.durationMs - shift, inMs = if (l.kind == LayerKind.VIDEO) l.inMs + shift else 0,
+                        keys = l.keys.map { k -> k.copy(t = (k.t - shift).coerceAtLeast(0)) },
+                    )
                 }
-                edge > 0 -> l.copy(durationMs = (l.durationMs + delta).coerceAtLeast(MIN_ITEM_MS))
+                edge > 0 -> {
+                    val longest = if (l.kind == LayerKind.VIDEO) maxOf(MIN_ITEM_MS, l.sourceMs - l.inMs) else Long.MAX_VALUE
+                    l.copy(durationMs = (l.durationMs + delta).coerceIn(MIN_ITEM_MS, longest))
+                }
                 else -> l.copy(startMs = (l.startMs + delta).coerceIn(0, maxOf(0, total - MIN_ITEM_MS)))
             }
         }
@@ -812,7 +836,7 @@ fun Project.splitItem(id: Long, ms: Long): Project {
         val pose = l.at(ms)
         val left = whole.copy(durationMs = cut, keys = whole.keys.filter { it.t <= cut })
         val right = whole.copy(
-            id = nextId(), startMs = ms, durationMs = l.durationMs - cut,
+            id = nextId(), startMs = ms, durationMs = l.durationMs - cut, inMs = if (l.kind == LayerKind.VIDEO) l.inMs + cut else 0,
             x = pose.x, y = pose.y, scale = pose.scale, rotation = pose.rotation,
             keys = whole.keys.filter { it.t >= cut }.map { it.copy(t = it.t - cut) },
         )
@@ -894,6 +918,33 @@ fun <T> lanes(items: List<T>, from: (T) -> Long, to: (T) -> Long): List<List<T>>
 }
 
 fun captionLanes(captions: List<TimedCap>): List<List<TimedCap>> = lanes(captions, { it.startMs }, { it.endMs })
+
+/** How many overlay videos can be on screen together: each one needs a decoder of its own. */
+const val VIDEO_ROWS = 3
+
+/** The row of the overlay track each video plays in. Videos that overlap get different rows. */
+fun List<Layer>.videoRows(): Map<Long, Int> {
+    val ends = LongArray(VIDEO_ROWS)
+    val out = HashMap<Long, Int>()
+    for (l in filter { it.kind == LayerKind.VIDEO }.sortedBy { it.startMs }) {
+        val row = ends.indices.firstOrNull { ends[it] <= l.startMs } ?: continue
+        ends[row] = l.endMs
+        out[l.id] = row
+    }
+    return out
+}
+
+/** The size of an overlay video on a frame: most of its width at scale 1, without leaving it in height. */
+fun videoSize(layer: Layer, frameWidth: Float, frameHeight: Float): Pair<Float, Float> {
+    val aspect = layer.aspect.coerceIn(0.05f, 20f)
+    var w = frameWidth * 0.6f
+    var h = w / aspect
+    if (h > frameHeight * 0.6f) {
+        h = frameHeight * 0.6f
+        w = h * aspect
+    }
+    return w * layer.scale to h * layer.scale
+}
 
 /** Ready-made speed changes. */
 enum class Curve(val vi: String, val en: String, val speeds: FloatArray) {

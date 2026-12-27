@@ -56,15 +56,19 @@ import kotlin.math.min
 
 /* The video with titles, stickers and captions on top. Layers can be dragged, pinched and turned with two fingers. */
 
-/** [bitmap] is null for a cover box: only its frame is drawn here, the video itself is changed by the player. */
+/** [bitmap] is null for a cover box and an overlay video: only their frames are drawn here, the pictures are made by the player. */
 private class Placed(val id: Long, val bitmap: Bitmap?, val cx: Float, val cy: Float, val w: Float, val h: Float, val scale: Float, val rotation: Float, val alpha: Float)
 
 /** Where every visible layer goes, in the pixels of a [width] x [height] box. */
 private fun place(context: android.content.Context, project: Project, ms: Long, width: Int, height: Int): List<Placed> =
-    project.layers.filter { ms >= it.startMs && ms < it.endMs }.sortedBy { if (it.kind == LayerKind.BLUR) 0 else 1 }.map { layer ->
+    project.layers.filter { ms >= it.startMs && ms < it.endMs }.sortedBy { if (it.kind == LayerKind.BLUR) 0 else if (it.kind == LayerKind.VIDEO) 1 else 2 }.map { layer ->
         val now = layer.at(ms)
         if (layer.kind == LayerKind.BLUR) {
             Placed(layer.id, null, now.x * width, now.y * height, layer.w * width, layer.h * height, now.scale, 0f, 1f)
+        } else if (layer.kind == LayerKind.VIDEO) {
+            val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs, layer.animMs)
+            val (w, h) = videoSize(now.copy(scale = 1f), width.toFloat(), height.toFloat())
+            Placed(layer.id, null, (now.x + pose.dx) * width, (now.y + pose.dy) * height, w, h, pose.scale * now.scale, now.rotation + pose.rotation, 1f)
         } else {
             val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs, layer.animMs)
             // Keyframed layers are drawn once at their largest size and shrunk from there.

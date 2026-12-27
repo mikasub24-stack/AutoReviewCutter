@@ -68,7 +68,7 @@ fun asTemplate(project: Project, name: String): Project {
                 rotation = 0, mirror = false, zoom = 1f, panX = 0f, panY = 0f, tilt = 0f, crop = Edges(), cutout = Cutout.NONE, backUri = "",
             )
         },
-        layers = project.layers.filter { it.kind != LayerKind.IMAGE || builtIn(it.uri) },
+        layers = project.layers.filter { it.kind != LayerKind.VIDEO && (it.kind != LayerKind.IMAGE || builtIn(it.uri)) },
         sounds = project.sounds.filter { builtIn(it.uri) },
         id = "t" + nextId(),
         name = name,

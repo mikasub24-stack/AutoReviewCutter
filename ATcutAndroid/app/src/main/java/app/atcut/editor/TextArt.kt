@@ -146,6 +146,7 @@ object TextArt {
         return when (layer.kind) {
             LayerKind.IMAGE -> image(context, Library.frameUri(context, layer.uri, age), (short * 0.5f * layer.scale).toInt().coerceIn(2, 4096))
             LayerKind.BLUR -> Bitmap.createBitmap(max(2, (frameWidth * layer.w * layer.scale).toInt()), max(2, (frameHeight * layer.h * layer.scale).toInt()), Bitmap.Config.ALPHA_8)
+            LayerKind.VIDEO -> videoSize(layer, frameWidth.toFloat(), frameHeight.toFloat()).let { (w, h) -> Bitmap.createBitmap(max(2, w.toInt()), max(2, h.toInt()), Bitmap.Config.ALPHA_8) }
             LayerKind.STICKER -> render(context, layer.text, layer.style.copy(strokeWidth = 0f, box = 0, shadow = false), short * 0.16f * layer.scale, frameWidth * 3)
             LayerKind.TEXT -> render(context, layer.text, layer.style, short * 0.075f * layer.scale, (frameWidth * 0.9f * max(1f, layer.scale)).toInt(), reveal = reveal)
         }

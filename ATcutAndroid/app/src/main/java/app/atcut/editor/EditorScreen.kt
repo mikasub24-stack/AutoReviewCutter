@@ -55,7 +55,7 @@ fun EditorScreen(vm: EditorViewModel) {
     var full by remember { mutableStateOf(false) }
 
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { vm.addMedia(it) }
-    val picture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::addPicture) }
+    val picture = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::addOverlay) }
     val music = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.addAudio(it, loop = true) } }
     val sound = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.addAudio(it, loop = false) } }
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -72,6 +72,7 @@ fun EditorScreen(vm: EditorViewModel) {
         val layer = vm.layer
         tool = when {
             layer?.kind == LayerKind.BLUR -> Tool.COVER
+            layer?.kind == LayerKind.VIDEO -> Tool.OVERLAY
             layer != null -> Tool.TEXT
             vm.caption != null -> Tool.CAPTION_TEXT
             vm.effect != null -> Tool.FX
@@ -96,7 +97,8 @@ fun EditorScreen(vm: EditorViewModel) {
     LaunchedEffect(vm.selectedId) {
         tool = when (tool) {
             Tool.FADE -> tool.takeIf { vm.sound != null }
-            Tool.TEXT -> tool.takeIf { vm.layer != null }
+            Tool.TEXT -> tool.takeIf { vm.layer != null && vm.layer?.kind != LayerKind.VIDEO }
+            Tool.OVERLAY -> tool.takeIf { vm.layer?.kind == LayerKind.VIDEO }
             Tool.CAPTION_TEXT -> tool.takeIf { vm.caption != null }
             else -> tool
         }
@@ -185,7 +187,7 @@ fun EditorScreen(vm: EditorViewModel) {
         else if (open != null) ToolPanel(vm, open, actions)
         else Toolbar(
             vm, open = actions.open,
-            addPicture = { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            addPicture = { picture.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
             replace = { replacement.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
         )
     }
@@ -315,6 +317,23 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_duplicate, label("Nhân bản", "Copy"), vm::duplicateSelected)
                 ToolButton(R.drawable.ic_delete, label("Xoá", "Delete"), vm::removeSelected)
             }
+            layer != null && layer.kind == LayerKind.VIDEO -> {
+                fun panel(tab: Int) {
+                    vm.overlayTab = tab
+                    open(Tool.OVERLAY)
+                }
+                ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
+                ToolButton(R.drawable.ic_volume, label("Âm lượng", "Volume"), { panel(OVERLAY_SOUND) }, enabled = layer.hasAudio)
+                ToolButton(R.drawable.ic_blend, label("Hoà trộn", "Blend"), { panel(OVERLAY_BLEND) }, active = layer.blend != Blend.NORMAL || layer.alpha < 1f)
+                ToolButton(R.drawable.ic_motion, label("Hiệu ứng động", "Animation"), { panel(OVERLAY_ANIMATION) }, active = layer.anim != Anim.NONE)
+                ToolButton(R.drawable.ic_cutout, label("Phông xanh", "Green screen"), { panel(OVERLAY_SCREEN) }, active = layer.chroma != 0)
+                ToolButton(R.drawable.ic_crop, label("Cỡ và chỗ", "Size"), { panel(OVERLAY_PLACE) })
+                ToolButton(R.drawable.ic_keyframe, label("Khung chính", "Keyframe"), vm::toggleKey, active = layer.keyNear(vm.positionMs) != null)
+                ToolButton(R.drawable.ic_cut_left, label("Bắt đầu đây", "Start here"), { vm.edit { p -> p.dragged(layer.id, -1, vm.positionMs.coerceAtMost(layer.endMs - MIN_ITEM_MS) - layer.startMs) } })
+                ToolButton(R.drawable.ic_cut_right, label("Kết thúc đây", "End here"), { vm.edit { p -> p.dragged(layer.id, 1, vm.positionMs - layer.endMs) } })
+                ToolButton(R.drawable.ic_duplicate, label("Nhân bản", "Copy"), { vm.edit { it.duplicate(layer.id) } })
+                ToolButton(R.drawable.ic_delete, label("Xoá", "Delete"), { vm.edit { it.remove(layer.id) } })
+            }
             layer != null -> {
                 ToolButton(R.drawable.ic_text, label("Chỉnh sửa", "Edit"), { open(if (layer.kind == LayerKind.BLUR) Tool.COVER else Tool.TEXT) })
                 ToolButton(R.drawable.ic_split, label("Cắt đôi", "Split"), vm::splitSelected)
@@ -352,7 +371,7 @@ private fun Toolbar(vm: EditorViewModel, open: (Tool) -> Unit, addPicture: () ->
                 ToolButton(R.drawable.ic_music, label("Âm thanh", "Audio"), { open(Tool.AUDIO) }, enabled = any)
                 ToolButton(R.drawable.ic_text, label("Chữ", "Text"), { vm.addText(tr("Nhập chữ", "Your text")); open(Tool.TEXT) }, enabled = any)
                 ToolButton(R.drawable.ic_sticker, label("Nhãn dán", "Stickers"), { open(Tool.STICKER) }, enabled = any)
-                ToolButton(R.drawable.ic_image, label("Lớp ảnh", "Overlay"), addPicture, enabled = any)
+                ToolButton(R.drawable.ic_overlay, label("Lớp phủ", "Overlay"), addPicture, enabled = any)
                 ToolButton(R.drawable.ic_caption, label("Phụ đề", "Captions"), { open(Tool.CAPTIONS) }, enabled = any)
                 ToolButton(R.drawable.ic_filter, label("Bộ lọc", "Filters"), { open(Tool.FILTER) }, enabled = any)
                 ToolButton(R.drawable.ic_adjust, label("Chỉnh màu", "Adjust"), { open(Tool.ADJUST) }, enabled = any)

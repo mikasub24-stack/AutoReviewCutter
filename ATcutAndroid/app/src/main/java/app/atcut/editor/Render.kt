@@ -423,6 +423,15 @@ fun stillFrame(context: Context, project: Project, ms: Long): Bitmap? {
     val canvas = android.graphics.Canvas(out)
     val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     val visible = project.layers.filter { ms >= it.startMs && ms < it.endMs }
+    fun stamp(bitmap: Bitmap, cx: Float, cy: Float, scale: Float, rotation: Float, alpha: Float) {
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(rotation)
+        canvas.scale(scale, scale)
+        paint.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
+        canvas.drawBitmap(bitmap, -bitmap.width / 2f, -bitmap.height / 2f, paint)
+        canvas.restore()
+    }
     visible.filter { it.kind == LayerKind.BLUR }.forEach { layer ->
         val p = layer.at(ms)
         val w = (layer.w * p.scale * width).toInt()
@@ -439,16 +448,13 @@ fun stillFrame(context: Context, project: Project, ms: Long): Bitmap? {
             canvas.drawBitmap(small, null, RectF(x.toFloat(), y.toFloat(), (x + bw).toFloat(), (y + bh).toFloat()), Paint().apply { isFilterBitmap = layer.cover == Cover.BLUR })
         }
     }
-    fun stamp(bitmap: Bitmap, cx: Float, cy: Float, scale: Float, rotation: Float, alpha: Float) {
-        canvas.save()
-        canvas.translate(cx, cy)
-        canvas.rotate(rotation)
-        canvas.scale(scale, scale)
-        paint.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt()
-        canvas.drawBitmap(bitmap, -bitmap.width / 2f, -bitmap.height / 2f, paint)
-        canvas.restore()
+    visible.filter { it.kind == LayerKind.VIDEO }.sortedBy { it.startMs }.forEach { layer ->
+        val now = layer.at(ms)
+        val source = Media.frame(context, layer.uri, layer.inMs + (ms - layer.startMs), max(width, height)) ?: return@forEach
+        val (w, h) = videoSize(now, width.toFloat(), height.toFloat())
+        stamp(source, now.x * width, now.y * height, w / source.width, now.rotation, now.alpha)
     }
-    visible.filter { it.kind != LayerKind.BLUR }.forEach { layer ->
+    visible.filter { it.kind != LayerKind.BLUR && it.kind != LayerKind.VIDEO }.forEach { layer ->
         val now = layer.at(ms)
         val pose = poseAt(layer.anim, ms - layer.startMs, layer.durationMs, layer.animMs)
         stamp(TextArt.layer(context, now, width, height, pose.reveal, ms - layer.startMs), (now.x + pose.dx) * width, (now.y + pose.dy) * height, pose.scale, now.rotation + pose.rotation, pose.alpha * layer.alpha)
@@ -531,6 +537,10 @@ private fun clipItem(
 
     if (live != null || clip.animIn != ClipAnim.NONE || clip.animOut != ClipAnim.NONE) video += AnimEffect(now, startUs)
 
+    // Overlay videos lie over the clip and under effects, titles and captions.
+    val layers: () -> List<Layer> = if (live == null) ({ project.layers }) else ({ live.project.layers })
+    repeat(project.layers.videoRows().values.maxOfOrNull { it + 1 } ?: 0) { video += PipEffect(layers, startUs, it) }
+
     // Effects of the effects track work on the finished picture, under titles and captions.
     val effects: () -> List<FxItem> = if (live == null) ({ project.effects }) else ({ live.project.effects })
     if (project.effects.any { it.fx.onBody }) video += BodyEffect(effects, startUs)
@@ -542,7 +552,7 @@ private fun clipItem(
     }
     if (burnText) {
         val endMs = startMs + clip.durationMs
-        project.layers.filter { it.kind != LayerKind.BLUR && it.startMs < endMs && it.endMs > startMs }.take(12).forEach { overlays += LayerOverlay(context, it, width, height, startUs) }
+        project.layers.filter { it.kind != LayerKind.BLUR && it.kind != LayerKind.VIDEO && it.startMs < endMs && it.endMs > startMs }.take(12).forEach { overlays += LayerOverlay(context, it, width, height, startUs) }
         captions.take(2).forEachIndexed { lane, lines ->
             val mine = lines.filter { it.startMs < endMs && it.endMs > startMs }
             if (mine.isNotEmpty()) overlays += CaptionOverlay(context, mine, project.captionStyle, width, height, startUs, lane)
@@ -582,7 +592,10 @@ private fun soundItem(sound: Sound, outMs: Long): EditedMediaItem {
 private fun soundSequences(project: Project): List<EditedMediaItemSequence> {
     val total = project.durationMs
     val result = mutableListOf<EditedMediaItemSequence>()
-    soundRows(project.sounds.flatMap { it.pieces(total) }.filter { it.outMs - it.inMs >= 20 }).forEach { row ->
+    val overlaid = project.layers.filter { it.kind == LayerKind.VIDEO && it.hasAudio && it.volume > 0f && it.startMs < total }.map {
+        Sound(it.uri, "", it.sourceMs, startMs = it.startMs, inMs = it.inMs, outMs = min(it.sourceMs, it.inMs + min(it.durationMs, total - it.startMs)), volume = it.volume, id = it.id)
+    }
+    soundRows((project.sounds.flatMap { it.pieces(total) } + overlaid).filter { it.outMs - it.inMs >= 20 }).forEach { row ->
         val builder = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
         var at = 0L
         for (s in row) {

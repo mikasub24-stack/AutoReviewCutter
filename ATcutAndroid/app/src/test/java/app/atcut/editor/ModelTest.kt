@@ -487,4 +487,30 @@ class ModelTest {
         assertEquals(0.4f, item.strength, 0.001f)
         assertEquals(2f, item.speed, 0.001f)
     }
+
+    @Test
+    fun anOverlayVideoKeepsItsPlaceInTheFile() {
+        val video = Layer(LayerKind.VIDEO, 1000, 4000, uri = "v", sourceMs = 6000, id = 900)
+        val project = Project(clips = listOf(Clip("a", 20_000)), layers = listOf(video))
+        val halves = project.splitItem(900, 2500).layers
+        assertEquals(listOf(0L, 1500L), halves.map { it.inMs })
+        assertEquals(listOf(1500L, 2500L), halves.map { it.durationMs })
+        // Pulled past either end of its file it stops there.
+        assertEquals(7000L, project.dragged(900, 1, 60_000).layer(900)!!.endMs)
+        assertEquals(1000L, project.dragged(900, -1, -800).layer(900)!!.startMs)
+        val later = project.dragged(900, -1, 700).layer(900)!!
+        assertEquals(700L, later.inMs)
+        assertEquals(1700L, later.startMs)
+        assertEquals(1000L, project.dragged(900, -1, 700).dragged(900, -1, -5000).layer(900)!!.startMs)
+    }
+
+    @Test
+    fun overlappingOverlayVideosGetRowsOfTheirOwn() {
+        fun video(id: Long, from: Long, length: Long) = Layer(LayerKind.VIDEO, from, length, uri = "v", sourceMs = 9000, id = id)
+        val rows = listOf(video(1, 0, 3000), video(2, 1000, 3000), video(3, 3000, 1000), video(4, 3500, 1000), video(5, 3600, 500)).videoRows()
+        assertEquals(mapOf(1L to 0, 2L to 1, 3L to 0, 4L to 2), rows)
+        val (w, h) = videoSize(Layer(LayerKind.VIDEO, 0, 1000, aspect = 0.5f), 1000f, 1000f)
+        assertEquals(300f, w, 0.01f)
+        assertEquals(600f, h, 0.01f)
+    }
 }

@@ -37,6 +37,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
 import java.util.Locale
+import kotlin.math.min
 import kotlin.math.roundToLong
 
 /** A long job shown in a dialog that can be cancelled. */
@@ -455,6 +456,56 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         val layer = Layer(LayerKind.STICKER, positionMs, 3000, emoji, anim = Anim.POP)
         edit { it.copy(layers = it.layers + layer) }
         selectedId = layer.id
+    }
+
+    /** A photo or a video laid over the video, starting where the playhead is. */
+    fun addOverlay(uri: Uri) {
+        if (Media.isImage(context, uri)) addPicture(uri) else addVideoOverlay(uri)
+    }
+
+    private fun addVideoOverlay(uri: Uri) {
+        val at = positionMs.coerceIn(0, (project.durationMs - MIN_ITEM_MS).coerceAtLeast(0))
+        if (project.layers.count { it.kind == LayerKind.VIDEO && it.startMs <= at && it.endMs > at } >= VIDEO_ROWS) {
+            message = tr("Một lúc chỉ chồng được 3 video", "Only 3 videos can overlap at once")
+            return
+        }
+        viewModelScope.launch {
+            val layer = withContext(Dispatchers.IO) {
+                Media.keepAccess(context, uri)
+                val info = Media.probe(context, uri) ?: return@withContext null
+                val shape = Media.shapeOf(context, Clip(uri.toString(), info.durationMs))
+                Layer(
+                    LayerKind.VIDEO, at, min(info.durationMs, (project.durationMs - at).coerceAtLeast(MIN_ITEM_MS)), uri = uri.toString(),
+                    sourceMs = info.durationMs, hasAudio = info.hasAudio, aspect = if (shape > 0f) shape else 9f / 16f,
+                )
+            }
+            if (layer == null) message = tr("Không mở được video", "Could not open the video")
+            else {
+                edit { it.copy(layers = it.layers + layer) }
+                selectedId = layer.id
+            }
+        }
+    }
+
+    /** Which tab of the overlay panel is open. */
+    var overlayTab by mutableIntStateOf(OVERLAY_BLEND)
+
+    /** The screen colour of the picked overlay video, read from the frame on screen. */
+    fun findOverlayScreen() {
+        val l = layer?.takeIf { it.kind == LayerKind.VIDEO } ?: return
+        val source = l.inMs + (positionMs - l.startMs).coerceIn(0, l.durationMs)
+        viewModelScope.launch {
+            val color = withContext(Dispatchers.IO) {
+                Media.frame(context, l.uri, source, 320)?.let { frame ->
+                    val soft = frame.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                    val pixels = IntArray(soft.width * soft.height)
+                    soft.getPixels(pixels, 0, soft.width, 0, 0, soft.width, soft.height)
+                    screenColorOf(pixels, soft.width, soft.height)
+                }
+            }
+            if (color == null) message = tr("Không thấy phông màu trong video này", "No coloured screen found in this video")
+            else edit { p -> p.updateLayer(l.id) { it.copy(chroma = color) } }
+        }
     }
 
     fun addPicture(uri: Uri) {
@@ -942,7 +993,8 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
         // A clip whose last picture is laid over the next one: that picture is made when the player is built.
         val pictured = p.clips.indices.filter { p.clips.getOrNull(it + 1)?.transition?.usesPrevious == true }.toSet()
         return p.copy(
-            layers = p.layers.filter { it.kind == LayerKind.BLUR }.map { Layer(LayerKind.BLUR, 0, 1, id = it.id) },
+            layers = p.layers.filter { it.kind == LayerKind.BLUR }.map { Layer(LayerKind.BLUR, 0, 1, id = it.id) } +
+                p.layers.filter { it.kind == LayerKind.VIDEO }.map { Layer(LayerKind.VIDEO, it.startMs, it.durationMs, uri = it.uri, id = it.id, inMs = it.inMs, sourceMs = it.sourceMs, volume = it.volume, hasAudio = it.hasAudio) },
             captionStyle = CaptionStyle(), name = "", resolution = 0, canvas = if (pictured.isEmpty()) Canvas.FIT else p.canvas,
             // Effects are read while drawing; the player is only built again when it needs another pass for them.
             effects = List(p.effects.depth()) { FxItem(Fx.NONE, 0, 1, id = it.toLong()) } +
@@ -955,7 +1007,7 @@ class EditorViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** What the running effects draw with. */
-    private fun look(p: Project): Any = Triple(p.canvas, p.layers.filter { it.kind == LayerKind.BLUR }, p.clips.map { it.copy(captions = emptyList(), volume = 0f) })
+    private fun look(p: Project): Any = Triple(p.canvas, p.layers.filter { it.kind == LayerKind.BLUR || it.kind == LayerKind.VIDEO }, p.clips.map { it.copy(captions = emptyList(), volume = 0f) })
 
     private fun reload() {
         if (!opened || busy != null || holding) return
