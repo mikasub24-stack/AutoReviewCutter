@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.43"
+VERSION = "2.6.44"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,15 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.44", [
+        "Edit: «Mẫu» — 12 mẫu dựng sẵn (mẹo hay, review, du lịch, tin nhanh, điện ảnh…): bấm là áp màu, chuyển cảnh, hiệu ứng, chữ mở đầu / kết thúc; lưu được mẫu của riêng bạn.",
+        "Edit: phụ đề song ngữ — «Dịch song ngữ…» thêm hàng bản dịch ngay dưới hàng gốc; xóa riêng từng hàng, đọc giọng từng hàng, xuất .srt hai dòng.",
+        "Edit: HSL 8 màu và đường cong màu, khung xem và bản xuất giống nhau.",
+        "Edit: «Dò nhịp nhạc» tự đánh mốc theo nhịp (mỗi nhịp, mỗi 2 hoặc 4 nhịp).",
+        "Edit: xuất thêm ảnh GIF.",
+        "Edit: chống rung thấy ngay ở khung xem (app tự tạo bản xem đã ổn định).",
+        "Giọng mới «Chatterbox» (tiếng Anh, chạy trên máy): giọng gốc và bắt chước giọng ★ của bạn; lần đầu dùng tự tải mô hình khoảng 1 GB.",
+    ]),
     ("2.6.43", [
         "Edit: «Phụ đề tự động» có ô «Ngôn ngữ người nói»: để «Tự nhận diện» hoặc chọn hẳn tiếng Việt, Anh, Trung, Nhật, Hàn… (nhớ lần chọn trước); làm xong báo đã nhận ra tiếng gì.",
     ]),

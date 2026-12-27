@@ -57,6 +57,7 @@ def _boot(pct, text):
 _boot(6, "Đang nạp thư viện…")
 import appinfo, suite, tabs, audio, textplan, jobs, projects, conwin, align, gop, tools, voicefx, blurfx, blurui, speakers, engine as eng
 import vieneu_voices
+import chatterbox_tts
 _boot(22, "Đang nạp công cụ…")
 import local_align, edit_style, workdir
 import looks as L, substyle, donate, licensing, licensepage, themepage      # licensepage: tab Ban quyen (nap qua tabs.py) - import tinh de Nuitka dong goi
@@ -2204,6 +2205,14 @@ class App(tk.Tk):
         except Exception as e:
             eng.log("edit_voice_catalog VieNeu: %r" % e)
             out += vieneu_voices.catalog()
+        try:                                             # Chatterbox Turbo (tren may, tieng Anh): giong goc + giong ★ da co file mau
+            try:
+                clones = self.clone_voices().names()
+            except Exception:
+                clones = []
+            out += chatterbox_tts.catalog(clones)
+        except Exception as e:
+            eng.log("edit_voice_catalog Chatterbox: %r" % e)
         try:
             import json as _json
             cat = _json.load(open(os.path.join(APP_DIR, "Voice.json"), encoding="utf-8"))
@@ -2273,17 +2282,24 @@ class App(tk.Tk):
         c = self.common()                                              # doc o nhap o luong chinh
         short = voice.rsplit(" · ", 1)[-1] if voice.startswith("Microsoft · ") else None
         preset = vieneu_voices.name_of(voice)
-        cname = preset or (voice[2:] if voice.startswith("★ ") else None)
+        cbox = chatterbox_tts.name_of(voice)
+        cname = (chatterbox_tts.DEFAULT_NAME if cbox == chatterbox_tts.DEFAULT else cbox) or preset or (voice[2:] if voice.startswith("★ ") else None)
         vtype, clone, extra = "", None, ""
         lang = edit_catalog.voice_info(voice)[2] if voice else self._lang_by_name.get(self.v_lang.get(), "vi-VN")
         text = self.PREVIEW_LINES.get(str(lang or "vi")[:2].lower(), self.PREVIEW_LINES["vi"])
         if cname:
-            clone = vieneu_voices.PresetReader(self.clone_voices()) if preset else self.clone_voices()
+            if cbox:
+                clone = chatterbox_tts.Reader(lambda n: self.clone_voices().path_of(n))
+                note = getattr(done, "note", None)
+                if note is not None:                                     # lan dau: bao dang tai mo hinh
+                    clone.note = lambda pct, text: self.q.put(("call", lambda: note(text)))
+            else:
+                clone = vieneu_voices.PresetReader(self.clone_voices()) if preset else self.clone_voices()
             why = clone.check([cname])
             if why:
                 done("", why)
                 return stop
-            if not preset:
+            if cbox and cbox != chatterbox_tts.DEFAULT or not preset and not cbox:
                 try:
                     extra = str(os.path.getmtime(self.clone_voices().path_of(cname)))   # thu am lai -> nghe thu lai
                 except (OSError, TypeError, ValueError):
@@ -2319,7 +2335,7 @@ class App(tk.Tk):
                             jobs.run_edit_tts(None if clone is not None else eng.Engine(cancel=stop.is_set), [(text, 0.0, 0.0)], vtype, 1.0,
                                               c["limit"], True, folder, lambda *a: None, stop.is_set, stamp=key, clone=clone, clone_name=cname)
                         finally:
-                            if clone is not None:
+                            if clone is not None and not cbox:          # Chatterbox giu mo hinh de nghe thu giong khac cho nhanh
                                 clone.close()
                 why, out = "", path
             except Exception as e:
@@ -2341,7 +2357,15 @@ class App(tk.Tk):
             return self.edge_tts_for_edit(items, done, str(voice).rsplit(" · ", 1)[-1])
         capcut_type = str(voice).rsplit(" · ", 1)[-1] if voice and str(voice).startswith("CapCut · ") else None
         preset = vieneu_voices.name_of(voice)
-        if preset or (voice and str(voice).startswith("★ ")):
+        cbox = chatterbox_tts.name_of(voice)
+        if cbox:
+            cname = chatterbox_tts.DEFAULT_NAME if cbox == chatterbox_tts.DEFAULT else cbox
+            clone = chatterbox_tts.Reader(lambda n: self.clone_voices().path_of(n))
+            why = clone.check([cname])
+            if why:
+                messagebox.showinfo("Giọng Chatterbox", why, parent=self)
+                return None
+        elif preset or (voice and str(voice).startswith("★ ")):
             cname = preset or str(voice)[2:]
             clone = vieneu_voices.PresetReader(self.clone_voices()) if preset else self.clone_voices()
             why = clone.check([cname])
@@ -2356,6 +2380,8 @@ class App(tk.Tk):
         folder = os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "edit_tts")
 
         def fn(job):
+            if cbox:
+                clone.note = job.prog                                        # lan dau: tien trinh tai mo hinh hien tren thanh
             try:
                 res = jobs.run_edit_tts(getattr(job, "engine", None), items, c["voice"], c["rate"], c["limit"], c["trim"], folder, job.prog, job.cancel,
                                         pitch=c["pitch"], link=c["link"], comma=c["comma"], clone=clone, clone_name=cname)

@@ -1,5 +1,5 @@
 """Render the AutoStudio Edit timeline without opening or changing CapCut."""
-import copy, math, os, re, shutil, subprocess, tempfile, time, unicodedata
+import copy, math, os, re, shutil, subprocess, tempfile, time, unicodedata, uuid
 from functools import lru_cache
 from pathlib import Path
 
@@ -41,7 +41,7 @@ ENCODERS = ("Tự động (GPU rồi CPU)","Chỉ CPU")
 JOBS_AUTO = "Tự động theo máy"
 JOBS_CHOICES = (JOBS_AUTO,"3","4","5","6")       # so lenh ffmpeg chay CUNG LUC khi xuat bang card do hoa: x3..x6 (0 = tu dong theo so nhan CPU, xem edit_parallel.auto_jobs)
 EXPORT_DEFAULTS = {"res":"1080P","quality":"Được đề xuất","custom_mbps":10.0,"codec":"H.264","fmt":"mp4","fps":30,"encoder":ENCODERS[0],"audio":"AAC 192 kbps",
-                   "cover":False,"srt":False,"mp3":False,"jobs":0}
+                   "cover":False,"srt":False,"mp3":False,"gif":False,"jobs":0}
 _CRF = {"x264":(26,21,17),"x265":(29,24,20),"nvenc":(28,23,19),"qsv":(28,23,19),"amf":(30,25,21)}
 # Original, local presets: only EQ/dynamics, no tempo, pitch, delay or tail.
 VOICE_PRESETS = {
@@ -226,16 +226,27 @@ def video_args(encoder,codec,quality,custom,hevc_tag=True):
         a=["-c:v","hevc_amf" if hevc else "h264_amf","-quality","speed"]+(br if br else ["-rc","cqp","-qp_i",str(crf),"-qp_p",str(crf+2)])
     if hevc and hevc_tag:a+=["-tag:v","hvc1"]
     return a
+def _sub_entries(layers):
+    """Cac muc phu de theo thu tu thoi gian; cap song ngu (cung `pair`, cung moc gio) gop thanh mot muc hai dong: goc truoc, dich sau."""
+    rows=sorted((o for o in layers if o.get("kind")=="text" and str(o.get("text","")).strip()),key=lambda o:(o.get("start",0),bool(o.get("tl"))))
+    out=[];seen={}
+    for o in rows:
+        key=(o.get("pair"),round(float(o.get("start",0)),2),round(float(o.get("end",0)),2)) if o.get("pair") else None
+        if key and key in seen:
+            seen[key]["lines"].append(str(o["text"]).strip());continue
+        item=dict(start=o.get("start",0),end=o.get("end",0),lines=[str(o["text"]).strip()])
+        if key:seen[key]=item
+        out.append(item)
+    return out
+
 def srt_text(layers):
-    rows=sorted((o for o in layers if o.get("kind")=="text" and str(o.get("text","")).strip()),key=lambda o:o.get("start",0))
     def ts(t):
         ms=max(0,round(float(t)*1000));return f"{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02},{ms%1000:03}"
-    return "".join(f"{i}\n{ts(o['start'])} --> {ts(o['end'])}\n{str(o['text']).strip()}\n\n" for i,o in enumerate(rows,1))
+    return "".join(f"{i}\n{ts(o['start'])} --> {ts(o['end'])}\n"+"\n".join(o["lines"])+"\n\n" for i,o in enumerate(_sub_entries(layers),1))
 
 def txt_text(layers):
-    """Phu de dang TXT: moi dong phu de mot dong (theo thu tu thoi gian), khong moc gio."""
-    rows=sorted((o for o in layers if o.get("kind")=="text" and str(o.get("text","")).strip()),key=lambda o:o.get("start",0))
-    return "".join(" ".join(str(o["text"]).split())+"\n" for o in rows)
+    """Phu de dang TXT: moi dong phu de mot dong (theo thu tu thoi gian), khong moc gio; song ngu thi ban dich nam ngay dong duoi."""
+    return "".join(" ".join(line.split())+"\n" for o in _sub_entries(layers) for line in o["lines"])
 
 def layer_turn(o):
     """Goc xoay (do, theo chieu kim) cua lop anh / video chong."""
@@ -1438,11 +1449,16 @@ def is_sub_line(l):
     return l.get("kind") == "text" and bool(l.get("sub") or l.get("cue") is not None)
 
 
+def same_row(a, b):
+    """Phu de song ngu co hai hang (goc / ban dich): «Lien ket» chi noi cac dong trong cung mot hang."""
+    return bool(a.get("tl")) == bool(b.get("tl"))
+
+
 def linked_subs(layers, src):
     """Cac dong phu de di cung `src` khi «Liên kết» bat (gom ca `src`); chu them tay thi chi minh no."""
     if not is_sub_line(src):
         return [src]
-    return [l for l in layers if l is src or is_sub_line(l)]
+    return [l for l in layers if l is src or (is_sub_line(l) and same_row(l, src))]
 
 
 def share_sub_style(layers, src, keys, allowed=SHARED_STYLE):
@@ -1453,7 +1469,7 @@ def share_sub_style(layers, src, keys, allowed=SHARED_STYLE):
         return 0
     n = 0
     for l in layers:
-        if l is src or not is_sub_line(l):
+        if l is src or not is_sub_line(l) or not same_row(l, src):
             continue
         before = dict(l)
         for k in keys:
@@ -1463,6 +1479,61 @@ def share_sub_style(layers, src, keys, allowed=SHARED_STYLE):
                 l.pop(k, None)
         n += l != before
     return n
+
+
+# ---- phu de song ngu -----------------------------------------------------------------------------------------------------
+def has_translations(layers):
+    return any(is_sub_line(l) and l.get("tl") for l in layers)
+
+
+def _box_height(layer, w, h):
+    size = max(1, round(clamp(layer.get("size", .048), .01, .32) * h))
+    return caption_box(layer, wrapped_text(layer, w, h), size, w)[1] / float(h)
+
+
+def set_translation(layers, original, text, w, h):
+    """Dat ban dich cua dong `original` o hang rieng ngay duoi no (chat mep duoi thi day ca cap len). Da co thi chi doi chu.
+    Tra ve lop ban dich (da them vao `layers`)."""
+    pair = original.get("pair")
+    if pair:
+        for l in layers:
+            if l is not original and l.get("pair") == pair and l.get("tl") and abs(float(l.get("start", 0)) - float(original.get("start", 0))) < .05:
+                l["text"] = text
+                return l
+    pair = pair or uuid.uuid4().hex[:10]
+    new = copy.deepcopy(original)
+    for key in ("cue", "kf", "words", "kara", "hl"):              # theo tung tu cua cau goc / diem chuyen dong rieng: khong chep sang ban dich
+        new.pop(key, None)
+    new.update(text=text, sub=True, tl=True, pair=pair, size=round(clamp(original.get("size", .048) * .85, .01, .32), 4))
+    home = float(original.get("y", SUB_Y))
+    top, low = _box_height(original, w, h), _box_height(new, w, h)
+    y = home + (top + low) / 2 + .006
+    over = y + low / 2 - .985
+    if over > 0:
+        original["y"] = round(home - over, 4)
+        y -= over
+    new["y"] = round(y, 4)
+    original.update(pair=pair, home_y=home, auto_y=original.get("y", home))
+    new.update(home_y=home, auto_y=new["y"])
+    layers.append(new)
+    return new
+
+
+def drop_sub_row(layers, translation):
+    """Xoa ca hang ban dich (translation=True) hoac hang goc cua cac cap song ngu; hang con lai ve lai cho cu neu chua ai keo di.
+    Tra ve (danh sach lop moi, so dong da xoa). Khong sua cac lop bi xoa."""
+    gone = [l for l in layers if is_sub_line(l) and l.get("pair") and bool(l.get("tl")) == bool(translation)]
+    ids = {l["pair"] for l in gone}
+    partnered = {l["pair"] for l in layers if is_sub_line(l) and l.get("pair") in ids and bool(l.get("tl")) != bool(translation)}
+    gone_ids = {id(l) for l in gone if l["pair"] in partnered}
+    keep = [l for l in layers if id(l) not in gone_ids]
+    for l in keep:
+        if l.get("pair") in partnered:
+            if l.get("home_y") is not None and l.get("y") == l.get("auto_y"):
+                l["y"] = l["home_y"]
+            for key in ("tl", "pair", "home_y", "auto_y"):
+                l.pop(key, None)
+    return keep, len(gone_ids)
 
 
 OUT_VISIBLE=.2        # anh / logo / video chong keo ra ngoai khung: it nhat bay nhieu phan thanh (dung 20 %) con nam trong khung
@@ -1607,7 +1678,7 @@ def build(ff,p,tmp,encoder,output,opts=None,part="all",window=None,tag=""):
         blank=",drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill" if c.get("blank") else ""      # hang Video bi an: hinh den (tieng giu nguyen)
         flip=("hflip," if "h" in str(c.get("flip") or "") else "")+("vflip," if "v" in str(c.get("flip") or "") else "")        # lat ngang / doc (soi guong) truoc khi co khung
         place=xform_filter(w,h,c) if has_xform(c) and not KF.keyed(c,KF.CLIP_KEYS) else f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2"      # hinh bi keo / co gian: dat theo (zoom, ox, oy); khong thi vua khung nhu cu
-        pre=crop_filter(c)+stab_filter(c)+smooth_filter(c)+skin_filter(c,i)+edit_adjust.ffmpeg_pre(c)      # cat khung + chong rung + xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
+        pre=crop_filter(c)+stab_filter(c)+smooth_filter(c)+skin_filter(c,i)+edit_adjust.ffmpeg_pre(c,tmp)      # cat khung + chong rung + xoay + chinh mau / bo loc: truoc buoc dat hinh vao khung (thanh den hai ben khong bi doi mau)
         lo=float(c.get("_t0",0.));whole=float(c.get("_dur",amount(c)))       # doan xuat song song cat giua clip: mo dan van tinh theo ca clip
         fade=edit_adjust.ffmpeg_fade_video(c,whole,lo)
         mot=KF.clip_filter(w,h,c,lo,i)                                         # khung hinh chinh: thu phong / vi tri doi theo diem (kieu CapCut)
@@ -2069,6 +2140,7 @@ def check_output(ff,p,dest,opts=None):
     try:info=probe(ff,dest)
     except Exception as e:return ["Không đọc được video vừa xuất: "+str(e).splitlines()[0]]
     exp=length(p)
+    if opts and opts.get("gif") and not Path(os.fspath(dest.with_suffix(""))+".gif").is_file():problems.append("Chưa tạo được ảnh GIF đi kèm (video vẫn xuất xong).")
     if not info["size"]:problems.append("Video xuất ra không có luồng hình.")
     if info["dur"] and abs(info["dur"]-exp)>max(.6,exp*.02):problems.append(f"Thời lượng xuất {info['dur']:.1f}s khác dự kiến {exp:.1f}s.")
     if expected_audible(p,opts):
@@ -2084,7 +2156,7 @@ def check_output(ff,p,dest,opts=None):
 
 
 def extras(ff,p,dest,opts,notify=lambda s:None):
-    """Tep di kem: anh bia JPG, phu de SRT, am thanh MP3 (lam sau khi video xong)."""
+    """Tep di kem: anh bia JPG, phu de SRT, am thanh MP3, anh dong GIF (lam sau khi video xong)."""
     stem=dest.with_suffix("")
     if opts.get("cover"):
         notify("Đang lưu ảnh bìa…")
@@ -2096,6 +2168,19 @@ def extras(ff,p,dest,opts,notify=lambda s:None):
     if opts.get("mp3") and opts.get("audio")!="Không âm thanh":
         notify("Đang tách âm thanh MP3…")
         shell(ff,["-hide_banner","-nostdin","-y","-loglevel","error","-i",os.fspath(dest),"-vn","-c:a","libmp3lame","-b:a","192k",os.fspath(stem)+".mp3"])      # video dai bao nhieu cung tach du: khong dat han gio
+    if opts.get("gif"):
+        notify("Đang tạo ảnh GIF…")
+        save_gif(ff,dest,os.fspath(stem)+".gif")
+
+GIF_SECONDS, GIF_WIDTH, GIF_FPS = 60, 480, 12      # GIF rat nang: chi lay toi da 60 giay dau, canh dai 480
+
+def save_gif(ff,source,dest):
+    """Anh GIF tu video da xuat: tinh bang mau rieng cho ca doan (mau dep hon bang mau mac dinh), lap vo han."""
+    vf=(f"fps={GIF_FPS},scale='if(gt(iw,ih),min({GIF_WIDTH},iw),-2)':'if(gt(iw,ih),-2,min({GIF_WIDTH},ih))':flags=lanczos,"
+        "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle")
+    run=shell(ff,["-hide_banner","-nostdin","-y","-loglevel","error","-t",str(GIF_SECONDS),"-i",os.fspath(source),"-an","-filter_complex",vf,"-loop","0",os.fspath(dest)])
+    if run.returncode!=0:Path(dest).unlink(missing_ok=True)      # loi thi khong de lai tep dở; check_output se bao thieu GIF
+    return run.returncode==0
 
 
 

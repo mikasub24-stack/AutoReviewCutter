@@ -11,6 +11,7 @@ Mau: anh RGB 0..1 -> (1) ma tran 3x3, cat 0..1 -> (2) moi kenh  v*C + K, cat 0..
 Mo dan: nhan sang / mau / tieng voi he so F(t) = min(1, (t+lo)/fi, (tong-lo-t)/fo) (t = giay tren timeline ke tu dau clip; lo = phan clip da bi cat ra o doan xuat song song)."""
 import math
 
+import edit_color
 import edit_fx
 import edit_vfx
 
@@ -178,7 +179,7 @@ def has_turn(c):
 
 
 def is_default(c):
-    return not (has_color(c) or has_fade(c) or has_turn(c) or edit_fx.has_fx(c) or edit_vfx.active(c) or edit_vfx.trans_of(c))
+    return not (has_color(c) or has_fade(c) or has_turn(c) or edit_color.active(c) or edit_fx.has_fx(c) or edit_vfx.active(c) or edit_vfx.trans_of(c))
 
 
 def color_params(c):
@@ -220,9 +221,9 @@ def ffmpeg_turn(c):
     return {0: "", 90: "transpose=1,", 180: "hflip,vflip,", 270: "transpose=2,"}[t]
 
 
-def ffmpeg_pre(c):
-    """Xoay roi chinh mau (sau buoc lat, truoc buoc dat hinh)."""
-    return ffmpeg_turn(c) + ffmpeg_color(c) + edit_fx.ffmpeg(c)
+def ffmpeg_pre(c, tmp=None):
+    """Xoay roi chinh mau (sau buoc lat, truoc buoc dat hinh). `tmp`: thu muc tam cua lenh xuat, noi ghi bang LUT cho HSL / duong cong."""
+    return ffmpeg_turn(c) + ffmpeg_color(c) + (edit_color.ffmpeg(c, tmp) if tmp is not None else "") + edit_fx.ffmpeg(c)
 
 
 def turn_aspect(aspect, c):
@@ -300,7 +301,7 @@ def preview(im, c, t=0.0, total=None):
     if turn:
         out = out.transpose({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}[turn])    # thuan chieu kim dong ho
     f = fade_factor(c, t, total if total is not None else float("inf")) if has_fade(c) else 1.0
-    if not has_color(c) and not edit_fx.has_fx(c) and f >= 0.999:
+    if not has_color(c) and not edit_color.active(c) and not edit_fx.has_fx(c) and f >= 0.999:
         return out
     import numpy as np
     x = np.asarray(out.convert("RGB"), dtype=np.float32) / 255.0
@@ -309,6 +310,7 @@ def preview(im, c, t=0.0, total=None):
         x = np.clip(x @ np.asarray(m, dtype=np.float32).T, 0.0, 1.0)
         x = np.clip(x * ct + np.asarray(k, dtype=np.float32), 0.0, 1.0)
     out = Image.fromarray((x * 255.0 + 0.5).astype("uint8"), "RGB")
+    out = edit_color.preview(out, c)                      # HSL / duong cong: sau chinh mau, truoc hieu ung (cung thu tu luc xuat)
     if edit_fx.has_fx(c):
         out = edit_fx.preview(out, c, t)
     if f < 0.999:
@@ -323,6 +325,7 @@ def describe(c):
         out.append(filter_name(c))
     elif has_color(c):
         out.append("chỉnh màu")
+    out.extend(edit_color.describe(c))
     out.extend(edit_fx.describe(c)[:2])
     out.extend(edit_vfx.describe(c))
     if has_fade(c):
@@ -334,7 +337,7 @@ def describe(c):
 
 # ---- o nhap cua bang thuoc tinh (edit_tab) -----------------------------------------------------------------------------------
 
-KEYS = ("flt", "flta", "br", "ct", "sa", "wm", "hu", "fi", "fo", "turn") + edit_fx.KEYS + ("vfx", "vfxa", "vfxs", "tr", "trd")
+KEYS = ("flt", "flta", "br", "ct", "sa", "wm", "hu", "fi", "fo", "turn") + edit_color.KEYS + edit_fx.KEYS + ("vfx", "vfxa", "vfxs", "tr", "trd")
 
 
 def field_values(c):

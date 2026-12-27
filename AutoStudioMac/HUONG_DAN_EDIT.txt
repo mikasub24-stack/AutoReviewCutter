@@ -47,3 +47,12 @@ VẼ 2D (2.6.27)
 - App chọn cảnh khớp lời, xếp liền nhau đúng nhịp lời, thêm phụ đề tô sáng chữ, nhạc nền, zoom / lia / chớp, tốc độ và màu cho từng cảnh. Tiếng video gốc tắt; không có tiếng chuyển cảnh.
 - Lúc dựng có nhiều con trỏ cùng chạy và ô «Nhật ký dựng»; «Bỏ qua ▶▶» để xong ngay. Xong là bản dựng thường: chọn clip để sửa / thay, Ctrl+Z về bản trước, Xuất MP4 như mọi khi.
 - Khóa clip mới: push (phóng chậm), punch (giật zoom đầu cảnh), beats (giật zoom theo chữ), pan + zb (lia ngang), fx / fy (điểm phóng tới), tr (chớp trắng / đen), bg = blur (nền mờ). Phụ đề: kara (mốc từng chữ), hl (màu tô sáng).
+
+MỚI Ở 2.6.44
+- Mẫu: tab «Mẫu» ở khung trái. Bấm một mẫu để áp cho video đang dựng (Ctrl+Z để bỏ). «Lưu bản dựng này thành mẫu» giữ lại phong cách của bạn; chuột phải vào mẫu đó để xóa. Mẫu không đổi video và tiếng của bạn.
+- Phụ đề song ngữ: chọn tab «Chú thích» hoặc «Văn bản» → «Dịch song ngữ» (cần cài dịch ở trang «Dịch phụ đề»). Hàng gốc và hàng dịch xóa / đọc giọng riêng được.
+- Màu: chọn clip → «Điều chỉnh» → «HSL (8 màu)» hoặc «Đường cong màu».
+- Dò nhịp: tab «Âm thanh» → «Dò nhịp nhạc», hoặc chuột phải nút đánh mốc trên dòng thời gian.
+- GIF: bật «Xuất thêm ảnh GIF» trong hộp Xuất (tối đa 60 giây đầu).
+- Chống rung: bật «Ổn định hình» ở clip; đợi vài giây là khung xem hiện bản đã ổn định.
+- Giọng Chatterbox: nhóm «Chatterbox» trong lưới giọng. Chỉ đọc tiếng Anh. Lần đầu tự tải mô hình (khoảng 1 GB, cần mạng một lần), sau đó chạy không cần mạng.

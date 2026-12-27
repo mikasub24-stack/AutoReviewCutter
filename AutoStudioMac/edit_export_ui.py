@@ -66,7 +66,7 @@ class ExportDialog(tk.Toplevel):
             "audio": tk.StringVar(value=o["audio"] if o["audio"] in core.AUDIO_CHOICES else core.AUDIO_CHOICES[1]),
         }
         self.has_text = any(l.get("kind") == "text" and str(l.get("text", "")).strip() for l in project.get("layers", []))
-        self.flags = {k: tk.BooleanVar(value=bool(o[k]) and (k != "srt" or self.has_text)) for k in ("cover", "srt", "mp3")}
+        self.flags = {k: tk.BooleanVar(value=bool(o[k]) and (k != "srt" or self.has_text)) for k in ("cover", "srt", "mp3", "gif")}
         self.info = tk.StringVar()
         self._build(frame)
         for var in list(self.v.values()) + list(self.flags.values()):
@@ -169,6 +169,7 @@ class ExportDialog(tk.Toplevel):
         self.srt_switch = T.Switch(sw, "Lưu phụ đề SRT từ các lớp chữ", self.flags["srt"])
         self.srt_switch.pack(anchor="w", pady=2)
         T.Switch(sw, "Tách riêng âm thanh MP3", self.flags["mp3"]).pack(anchor="w", pady=2)
+        T.Switch(sw, "Xuất thêm ảnh GIF (tối đa 60 giây đầu, cạnh dài 480)", self.flags["gif"]).pack(anchor="w", pady=2)
         if not self.has_text:
             self.srt_switch.lb.configure(fg=T.DIM if hasattr(T, "DIM") else T.MUTED)
         foot = tk.Frame(self, bg=T.PANEL, highlightbackground=T.BORDER, highlightthickness=1)
@@ -191,7 +192,7 @@ class ExportDialog(tk.Toplevel):
         fps = int(re.sub(r"\D", "", self.v["fps"].get()) or 30)
         return {"res": self.v["res"].get(), "quality": self.v["quality"].get(), "custom_mbps": min(200.0, max(.5, mbps)), "codec": self.v["codec"].get(),
                 "encoder": self.v["encoder"].get(), "fmt": self.v["fmt"].get(), "fps": fps, "audio": self.v["audio"].get(), "jobs": self.jobs_value(),
-                "cover": self.flags["cover"].get(), "srt": self.flags["srt"].get() and self.has_text, "mp3": self.flags["mp3"].get(), "cover_t": self.playhead}
+                "cover": self.flags["cover"].get(), "srt": self.flags["srt"].get() and self.has_text, "mp3": self.flags["mp3"].get(), "gif": self.flags["gif"].get(), "cover_t": self.playhead}
 
     def jobs_value(self):
         """0 = tu dong theo may; 3..6 = so lenh ban chon (chi co nghia khi xuat bang card do hoa: «Chi CPU» thi bo qua)."""
