@@ -770,6 +770,93 @@ def shaker(spout, obj=786, hand=True):
     return m
 
 
+def _leaf(base, yaw, pitch, length, width, m="leaf"):
+    """Flat oval leaf from `base`, pointing out along yaw, tipped up by pitch."""
+    pts = [(length * q, width * 0.5 * math.sin(math.pi * q) ** 0.8) for q in np.linspace(0, 1, 9)]
+    poly = pts + [(x, -y) for x, y in pts[::-1][1:-1]]
+    R = rot_z(yaw) @ rot_y(-pitch)
+    return prism(poly, -0.04, 0.04, mat=mat(m), bevel=0.02).xform(R, tuple(base))
+
+
+def plant(base, kind="seedling", scale=1.0, seed=3, obj=770):
+    """Small garden plant standing at `base` (on the soil)."""
+    rng = np.random.default_rng(seed)
+    b = np.array(base, float)
+    s = scale
+    parts = []
+    h = {"seedling": 4.0, "tomato": 10.0, "flower": 7.0, "herb": 4.5, "bulb": 2.0}.get(kind, 4.0) * s
+    if kind == "bulb":
+        parts.append(lathe([(0, 0.01), (0.4, 1.1), (1.4, 1.2), (2.4, 0.5), (3.2, 0.05)], tuple(b), (0, 0, 1), [mat("seed")] * 4, seg=16))
+        parts.append(rod(tuple(b + (0, 0, 3.0)), tuple(b + (0, 0, 4.2)), 0.18, mat("stem")))
+    else:
+        parts.append(rod(tuple(b), tuple(b + (0, 0, h)), 0.16 * s + 0.08, mat("stem"), seg=10))
+        n_leaf = {"seedling": 4, "tomato": 9, "flower": 5, "herb": 12}.get(kind, 4)
+        for i in range(n_leaf):
+            q = (i + 1) / (n_leaf + 1)
+            z = h * (0.25 + 0.7 * q) if kind != "herb" else h * rng.uniform(0.2, 0.95)
+            yaw = i * 2.4 + rng.uniform(-0.3, 0.3)
+            ln = (2.6 if kind != "herb" else 1.6) * s * (1.2 - 0.5 * q)
+            parts.append(_leaf(b + (0, 0, z), yaw, rng.uniform(0.25, 0.6), ln, ln * 0.55, "leaf" if i % 2 else "leaf_dark"))
+        if kind == "tomato":
+            for i in range(3):
+                a_ = i * 2.1 + 0.4
+                c = b + (1.6 * s * math.cos(a_), 1.6 * s * math.sin(a_), h * (0.45 + 0.12 * i))
+                parts.append(lathe([(-0.9 * s, 0.01), (-0.6 * s, 0.7 * s), (0, 0.95 * s), (0.6 * s, 0.75 * s), (0.85 * s, 0.01)], tuple(c), (0, 0, 1), [mat("tomato_red")] * 4, seg=16))
+        if kind == "flower":
+            top = b + (0, 0, h)
+            for i in range(8):
+                parts.append(_leaf(top, i * math.pi / 4, 0.15, 1.8 * s, 1.0 * s, "petal_pink"))
+            parts.append(lathe([(-0.2, 0.01), (0, 0.6 * s), (0.3, 0.01)], tuple(top + (0, 0, 0.08)), (0, 0, 1), [mat("petal_yellow")] * 2, seg=14))
+    m = merge(parts)
+    m.O[:] = obj
+    return m
+
+
+def trowel(tip, obj=772, hand=True):
+    """Garden trowel stabbing down into the soil at `tip`."""
+    d = np.array((0.45, -0.35, 0.82))
+    d /= np.linalg.norm(d)
+    side = np.cross((0, 0, 1.0), d)
+    side /= np.linalg.norm(side)
+    R = frame_from(d, side)
+    blade = prism([(0, 0), (1.5, -1.6), (6.0, -1.9), (7.0, -0.6), (7.0, 0.6), (6.0, 1.9), (1.5, 1.6)], -0.12, 0.12, mat=mat("steel"), bevel=0.06)
+    shank = rod((7.0, 0, 0), (8.6, 0, 0), 0.3, mat("steel_dark"))
+    handle = lathe([(0, 0.6), (1.0, 0.85), (5.0, 0.8), (6.2, 0.6), (6.3, 0.01)], (8.6, 0, 0), (1, 0, 0), [mat("tool_handle")] * 4, seg=18)
+    m = merge([blade, shank, handle]).xform(R, tuple(tip))
+    m.O[:] = obj
+    if hand:
+        anchor = np.array(tip, float) + d * 12.4
+        a = np.array((0.7, -0.6, 0.5))
+        fwd = -(a - d * (a @ d))
+        m = merge([m, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])
+    return m
+
+
+def watering_can(spout, pour=1.0, obj=774, hand=True):
+    """Watering can tipped toward `spout`; pour 0..1 shows the stream."""
+    s = np.array(spout, float)
+    R = rot_z(0.6) @ rot_y(0.35 * pour)
+    body = lathe([(0, 0.01), (0, 3.2), (6.4, 3.0), (6.9, 2.0), (7.0, 0.01)], (0, 0, 0), (0, 0, 1), [mat("can_green")] * 4, seg=24)
+    sp = rod((-3.5, 0, 1.5), (-13.0, 0, 9.0), 0.45, mat("can_green"))
+    rose = lathe([(0, 0.5), (1.0, 1.1), (1.1, 0.01)], (-13.0, 0, 9.0), (-0.79, 0, 0.62), [mat("can_green")] * 2, seg=16)
+    hd = rod((2.5, 0, 8.4), (5.5, 0, 11.5), 0.4, mat("can_green"))
+    hd2 = rod((5.5, 0, 11.5), (7.0, 0, 6.0), 0.4, mat("can_green"))
+    m = merge([body, sp, rose, hd, hd2])
+    tipw = R @ np.array((-13.9, 0, 9.7))
+    m = m.xform(R, tuple(s - tipw))
+    parts = [m]
+    if pour > 0.05:
+        for k in range(5):
+            o = np.array((0.35 * math.cos(k * 1.26), 0.35 * math.sin(k * 1.26), 0))
+            parts.append(rod(tuple(s + o), tuple(np.array((s[0] + o[0] * 2.5 - 1.2, s[1] + o[1] * 2.5, 0.2))), 0.09, mat("water_drop"), seg=6))
+    out = merge(parts)
+    out.O[:] = obj
+    if hand:
+        a = R @ np.array((5.5, 0, 11.5)) + (s - tipw)
+        out = merge([out, hand_on("fist", a, frame_from((0.3, -0.9, 0.3), R @ np.array((0.45, 0, -0.9))), obj=obj + 1)])
+    return out
+
+
 def press_hand(pos, rz=2.2, obj=798):
     """Flat hand pressing on the work (smoothing tape)."""
     return hand_on("flat", np.array(pos, float) + (1.0, -0.5, 0.4), rot_z(rz), obj=obj)

@@ -182,3 +182,22 @@ test('thể loại bếp và dọn nhà: vết bẩn có sẵn, rắc, xịt, ch
   assert.ok(r.issues.some(i => /40, 25/.test(i)), 'vết bẩn không ai chà phải báo');
   assert.ok(!r.issues.some(i => /12, 10/.test(i)));
 });
+
+test('thể loại làm vườn: đào trước rồi mới trồng', () => {
+  const c = P.options({ genre: 'gardening' });
+  assert.equal(c.genre, 'gardening');
+  assert.match(P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] }), /"op":"dig"/);
+  const st = (k, d) => ({ label: 'L' + k, say: ['Step ' + ['one', 'two', 'three', 'four'][k - 1] + ', work slowly around the young plant and keep the roots moist.'], do: d });
+  const raw = { boards: [{ id: 'A', length: 50, width: 28, wood: 'oak' }], steps: [
+    { key: 'intro', say: ['Tomato seedlings planted too shallow flop over in the first wind.', 'Here is how to plant them so they stand up strong.'], do: [] },
+    st(1, [{ op: 'dig', board: 'A', at: [10, 14] }]), st(2, [{ op: 'plant', board: 'A', at: [10, 14], type: 'tomato' }, { op: 'plant', board: 'A', at: [40, 14], type: 'cactus' }]),
+    st(3, [{ op: 'water', board: 'A', at: [10, 14] }]), st(4, [{ op: 'mulch', board: 'A', area: [0, 0, 80, 28] }]),
+    { key: 'result', say: ['Strong upright plants with deep roots all along the stem.', 'Tomatoes grow extra roots from a buried stem, so they drink and stand better.'], do: [{ op: 'check', text: 'Deep roots' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'gardening');
+  assert.equal(r.tip.boards[0].wood, 'soil');
+  const ops = r.tip.steps.flatMap(s => s.do);
+  assert.equal(ops.filter(o => o.op === 'plant')[1].type, 'seedling');
+  assert.deepEqual(ops.find(o => o.op === 'mulch').area, [0, 0, 50, 28]);
+  assert.ok(r.issues.some(i => /40, 14/.test(i)));
+  assert.ok(!r.issues.some(i => /10, 14/.test(i)));
+});

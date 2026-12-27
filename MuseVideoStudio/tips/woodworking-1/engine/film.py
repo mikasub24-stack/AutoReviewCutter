@@ -7,7 +7,7 @@ from PIL import Image
 import numpy as np
 
 from scene import (lathe, Camera, Light, Mesh, merge, material, mat, prism, box, ribbon, rot_x, rot_y, rot_z, srgb,
-                   WOOD, PLASTER, PAINT, METAL, MATTE, texture)
+                   WOOD, PLASTER, PAINT, METAL, MATTE, CLEAR, texture)
 import props
 from common import seg, pulse, clamp01
 
@@ -79,6 +79,20 @@ def setup():
     material("wire_grey", PAINT, srgb(170, 172, 176), rough=0.36, f0=0.05)
     material("connector_orange", PAINT, srgb(238, 122, 30), rough=0.3, f0=0.05)
     material("connector_clear", PAINT, srgb(226, 230, 232), rough=0.2, f0=0.06)
+    # làm vườn: đất, lá, hoa, quả, vỏ bào phủ gốc
+    material("soil", PLASTER, srgb(92, 66, 44), fiber=0.02, pore=0.95, rough=0.95, f0=0.0)
+    material("soil_dark", PLASTER, srgb(48, 34, 24), fiber=0.02, pore=0.95, rough=0.95, f0=0.0)
+    material("soil_wet", PLASTER, srgb(58, 40, 28), fiber=0.02, pore=0.9, rough=0.6, f0=0.03)
+    material("leaf", PAINT, srgb(70, 140, 56), rough=0.45, f0=0.04)
+    material("leaf_dark", PAINT, srgb(42, 104, 44), rough=0.45, f0=0.04)
+    material("stem", PAINT, srgb(96, 150, 70), rough=0.5, f0=0.03)
+    material("tomato_red", PAINT, srgb(214, 46, 32), rough=0.2, f0=0.06)
+    material("petal_pink", PAINT, srgb(236, 120, 160), rough=0.4, f0=0.04)
+    material("petal_yellow", PAINT, srgb(246, 200, 50), rough=0.4, f0=0.04)
+    material("seed", PAINT, srgb(214, 190, 140), rough=0.5, f0=0.03)
+    material("mulch", PLASTER, srgb(122, 82, 46), fiber=0.3, pore=0.5, rough=0.9, f0=0.0)
+    material("can_green", PAINT, srgb(46, 120, 90), rough=0.3, f0=0.06)
+    material("water_stream", CLEAR, srgb(170, 200, 230), alpha=0.35)
     # dọn dẹp: mặt bếp, vết bẩn, bọt, nước, bột
     material("counter_white", PAINT, srgb(236, 234, 228), rough=0.25, f0=0.05)
     material("stove_glass", PAINT, srgb(22, 22, 24), rough=0.07, f0=0.08)

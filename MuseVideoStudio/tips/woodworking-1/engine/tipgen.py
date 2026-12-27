@@ -12,20 +12,20 @@ import math
 
 import numpy as np
 
-from scene import Camera, Light, mat, ribbon, disc, lathe, merge, rot_z, rod
+from scene import Camera, Light, mat, ribbon, disc, lathe, merge, rot_z, rod, box
 import props
 from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, clamp01
 from film import Piece, PipePiece, CablePiece, Scene, chrome, ground, setup
 import script
 
 WOODS = ("pine", "oak", "walnut", "maple", "teak", "cherry", "mdf")
-SURFACES = ("counter_white", "stove_glass", "stainless", "tile_white", "granite_grey")
+SURFACES = ("soil", "counter_white", "stove_glass", "stainless", "tile_white", "granite_grey")
 STAINS = {"grease": "stain_grease", "coffee": "stain_coffee", "rust": "stain_rust", "limescale": "stain_lime", "dirt": "stain_dirt"}
 PAINTS = ("paint_white", "paint_navy", "paint_sage", "paint_terracotta", "paint_yellow", "paint_black")
 PIPES = ("pvc", "pvc_grey", "pvc_blue")       # ống nước: «board» kind "pipe", tròn, dài theo u
 WIRES = ("wire_red", "wire_blue", "wire_black", "wire_brown", "wire_green", "wire_grey")   # dây điện: kind "cable"
 GAP = 7.0                                  # between boards laid side by side
-DUR = {"spray": 3.8, "sprinkle": 3.8, "scrub": 6.2, "wipe": 5.6, "fitting": 4.6, "strip": 5.2, "tape": 4.4, "paint": 7.0, "peel": 4.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
+DUR = {"dig": 4.6, "seed": 3.6, "plant": 4.8, "water": 4.6, "mulch": 4.4, "cover": 3.4, "spray": 3.8, "sprinkle": 3.8, "scrub": 6.2, "wipe": 5.6, "fitting": 4.6, "strip": 5.2, "tape": 4.4, "paint": 7.0, "peel": 4.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
        "glue": 3.8, "join": 4.4, "clamp": 3.2, "sand": 4.2, "note": 3.0, "check": 2.8}
 FACTOR = 1.15                              # working steps play a little slower (warp.py)
 
@@ -513,6 +513,119 @@ def build_n(n):
                     stickers.append((t_cut, 1e9, b, b.p(uc - sgn * 0.5, b.W / 2), core))
                     sfx.append((t_cut + 0.3, "slide", 0.6))
                 focus.append((t0, t1, world_of(b, b.p(uc, b.W / 2), t0), 0.3, 40))
+            elif kind in ("dig", "seed", "plant", "water", "cover"):
+                at = o.get("at") or [b.L / 2, b.W / 2]
+                cx, cy = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                if kind == "dig":
+                    rad = min(5.0, max(1.0, _num(o.get("r"), 2.2)))
+                    dirt.append({"b": b, "x": cx, "y": cy, "r": rad, "mat": "soil_dark", "on": g0 + (g1 - g0) * 0.35, "off": 1e9, "kind": "hole"})
+                    for _ in range(26):                       # đất đào lên đổ bên cạnh
+                        a_, d_ = rng.uniform(-1.2, 0.4), rad * rng.uniform(1.2, 2.2)
+                        dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_), "r": rng.uniform(0.35, 0.8),
+                                     "mat": "soil", "on": g0 + (g1 - g0) * rng.uniform(0.3, 0.9), "off": 1e9, "kind": "mound", "z": 0.12 + rng.uniform(0, 0.3)})
+
+                    def dg_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        dip = 0.6 + 0.6 * math.sin((tt - g0) * 6.0)
+                        lift = 7 * (1 - seg(tt, g0 - 0.5, g0)) + 7 * seg(tt, g1, g1 + 0.5)
+                        w = world_of(b, (cx, cy), tt, z + 0.6 + dip + lift)
+                        objs.append(props.trowel(tuple(w)))
+                    events.append((g0 - 0.5, g1 + 0.5, dg_ev))
+                    sfx.append((g0 + 0.4, "sand", g1 - g0 - 0.6))
+                elif kind == "seed":
+                    for i in range(int(max(1, min(6, _num(o.get("count"), 3))))):
+                        dirt.append({"b": b, "x": cx + rng.uniform(-0.9, 0.9), "y": cy + rng.uniform(-0.9, 0.9), "r": 0.28,
+                                     "mat": "seed", "on": g0 + 0.6 + i * 0.35, "off": 1e9, "kind": "seed", "z": 0.16})
+
+                    def sd2_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                        w = world_of(b, (cx, cy), tt, z + 4.5 + lift)
+                        objs.append(props.press_hand(tuple(w), rz=2.4))
+                    events.append((g0 - 0.5, g1 + 0.5, sd2_ev))
+                    sfx.append((g0 + 0.6, "tap", 0.3))
+                elif kind == "cover":
+                    for d in dirt:
+                        if d["b"] is b and d["kind"] in ("hole", "seed", "mound") and math.hypot(d["x"] - cx, d["y"] - cy) < 6 and d["on"] < g0:
+                            d["off"] = min(d["off"], g0 + (g1 - g0) * rng.uniform(0.2, 0.8))
+
+                    def cv_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        k = math.sin((tt - g0) * 5.0) * 1.5
+                        lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                        w = world_of(b, (cx + k, cy), tt, z + 0.3 + lift)
+                        objs.append(props.press_hand(tuple(w), rz=2.2))
+                    events.append((g0 - 0.5, g1 + 0.5, cv_ev))
+                    sfx.append((g0, "sand", g1 - g0))
+                elif kind == "plant":
+                    pk = str(o.get("type") or "seedling")
+                    pk = pk if pk in ("seedling", "tomato", "flower", "herb", "bulb") else "seedling"
+                    tp = g0 + (g1 - g0) * 0.55
+                    for d in dirt:                         # cây vào lỗ: lấp đất quanh gốc
+                        if d["b"] is b and d["kind"] in ("hole", "mound") and math.hypot(d["x"] - cx, d["y"] - cy) < 6 and d["on"] < tp:
+                            d["off"] = min(d["off"], tp + 0.2 + rng.uniform(0, 0.9))
+                    sd_ = int(cx * 13 + cy * 7) % 997
+
+                    def pl_mesh(tt, cx=cx, cy=cy, z=z, pk=pk, sd_=sd_):
+                        return props.plant((cx, cy, z - 0.2), pk, seed=sd_)
+                    stickers.append((tp, 1e9, b, (cx, cy), pl_mesh))
+                    dirt.append({"b": b, "x": cx, "y": cy, "r": 0.01, "mat": "soil", "on": 1e9, "off": 1e9, "kind": "plantbase"})
+
+                    def pl_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, tp=tp, z=z, pk=pk, sd_=sd_):
+                        if not (g0 - 0.5 <= tt < tp + 0.6):
+                            return
+                        drop = 10.0 * (1 - seg(tt, g0, tp))
+                        w = world_of(b, (cx, cy), tt, z - 0.2 + drop)
+                        if tt < tp:
+                            objs.append(props.plant(tuple(w), pk, seed=sd_))
+                        hz = {"tomato": 7.0, "flower": 5.0}.get(pk, 2.6)
+                        objs.append(props.hand_on("grab", np.array(w) + (0.6, -0.3, hz + 6 * seg(tt, tp, tp + 0.6)), rot_z(2.3), obj=799))
+                    events.append((g0 - 0.5, tp + 0.6, pl_ev))
+                    sfx.append((tp, "tap", 0.3))
+                else:                                       # water: tưới quanh gốc, đất sẫm lại
+                    rad = min(8.0, max(1.5, _num(o.get("r"), 3.0)))
+                    for _ in range(30):
+                        a_, d_ = rng.uniform(0, 2 * math.pi), rad * math.sqrt(rng.uniform(0, 1))
+                        dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_), "r": rng.uniform(0.6, 1.3),
+                                     "mat": "soil_wet", "on": g0 + 0.4 + (g1 - g0 - 0.6) * (d_ / rad) * rng.uniform(0.4, 1.0), "off": 1e9, "kind": "wetsoil", "z": 0.02})
+
+                    def wt_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                        if not (g0 - 0.6 <= tt < g1 + 0.6):
+                            return
+                        pour = seg(tt, g0, g0 + 0.4) * (1 - seg(tt, g1 - 0.3, g1))
+                        lift = 5 * (1 - seg(tt, g0 - 0.6, g0)) + 5 * seg(tt, g1, g1 + 0.6)
+                        w = world_of(b, (cx + 1.0, cy), tt, z + 9.0 + lift)
+                        objs.append(props.watering_can(tuple(w), pour=pour))
+                    events.append((g0 - 0.6, g1 + 0.6, wt_ev))
+                    sfx.append((g0 + 0.3, "squeeze", g1 - g0 - 0.6))
+                focus.append((t0, t1, world_of(b, (cx, cy), t0), 0.5, 36))
+            elif kind == "mulch":
+                ar = o.get("area") or [0, 0, b.L, b.W]
+                u0, v0, u1, v1 = [_num(x) for x in (list(ar) + [0, 0, b.L, b.W])[:4]]
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                k_n = int(min(400, max(40, (u1 - u0) * (v1 - v0) * 0.6)))
+                for _ in range(k_n):
+                    x, y = b.p(rng.uniform(min(u0, u1), max(u0, u1)), rng.uniform(min(v0, v1), max(v0, v1)))
+                    if any(d["kind"] == "plantbase" and math.hypot(d["x"] - x, d["y"] - y) < 1.4 for d in dirt):
+                        continue
+                    dirt.append({"b": b, "x": x, "y": y, "r": rng.uniform(0.25, 0.5), "mat": "mulch", "on": g0 + (g1 - g0) * rng.uniform(0, 1),
+                                 "off": 1e9, "kind": "mulch", "z": 0.06 + rng.uniform(0, 0.12)})
+                mid = b.p((u0 + u1) / 2, (v0 + v1) / 2)
+
+                def ml_ev(tt, objs, ov, b=b, mid=mid, g0=g0, g1=g1, z=z, u0=u0, u1=u1):
+                    if not (g0 - 0.5 <= tt < g1 + 0.5):
+                        return
+                    k = math.sin((tt - g0) * 2.2) * (abs(u1 - u0) * 0.35)
+                    lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                    w = world_of(b, (mid[0] + k, mid[1]), tt, z + 3.5 + lift)
+                    objs.append(props.press_hand(tuple(w), rz=2.3))
+                events.append((g0 - 0.5, g1 + 0.5, ml_ev))
+                sfx.append((g0, "sand", g1 - g0))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.6, 36))
             elif kind in ("spray", "sprinkle"):
                 at = o.get("at") or [b.L / 2, b.W / 2]
                 cx, cy = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
@@ -919,6 +1032,13 @@ def build_n(n):
     for d in dirt:                                    # bọt không ai lau thì tan dần sau khi chà xong
         if d["kind"] == "foam" and d["off"] > 1e8:
             d["off"] = d["end"] + 1.2 + rng.uniform(0, 1.0)
+    for b in order:                                   # luống đất: khung gỗ quanh
+        if b.mat == "soil":
+            fr = merge([box(b.x0 - 1.6, b.y0 - 1.6, b.x0 + b.L + 1.6, b.y0, 0, b.T + 1.0, mat=mat("pine"), bevel=0.15),
+                        box(b.x0 - 1.6, b.y0 + b.W, b.x0 + b.L + 1.6, b.y0 + b.W + 1.6, 0, b.T + 1.0, mat=mat("pine"), bevel=0.15),
+                        box(b.x0 - 1.6, b.y0, b.x0, b.y0 + b.W, 0, b.T + 1.0, mat=mat("pine"), bevel=0.15),
+                        box(b.x0 + b.L, b.y0, b.x0 + b.L + 1.6, b.y0 + b.W, 0, b.T + 1.0, mat=mat("pine"), bevel=0.15)])
+            stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), lambda tt, fr=fr: fr))
     for b in order:
         mine = [d for d in dirt if d["b"] is b]
         if not mine:
@@ -929,7 +1049,7 @@ def build_n(n):
             ms = []
             for d in mine:
                 if d["on"] <= tt < d["off"]:
-                    lift = {"stain": 0.035, "wet": 0.07, "powder": 0.08, "foam": 0.1}.get(d["kind"], 0.05)
+                    lift = d.get("z") or {"stain": 0.035, "wet": 0.07, "powder": 0.08, "foam": 0.1, "hole": 0.04}.get(d["kind"], 0.05)
                     r = d["r"] * (min(1.0, (tt - d["on"]) / 0.15) if d["kind"] != "stain" else 1.0)
                     ms.append(disc((d["x"], d["y"], zz + lift), max(0.04, r), mat(d["mat"]), n=10, obj=963))
             return merge(ms) if ms else None
