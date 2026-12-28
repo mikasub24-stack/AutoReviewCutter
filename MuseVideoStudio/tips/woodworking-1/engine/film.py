@@ -57,6 +57,8 @@ def setup():
     material("box_paint", PAINT, srgb(150, 163, 156), rough=0.62, f0=0.035)
     material("line_faint", MATTE, srgb(150, 146, 138), rough=0.8, f0=0.0)
     wood("cherry", (188, 112, 70), (128, 68, 40), seed=1.0, inlay=([-2.2, 2.2], 0.28, 0.35, BRASS))
+    wood("floor_oak", (196, 158, 112), (150, 112, 74), seed=5.0)          # sàn phòng (mẹo mộc kiểu clip mẫu)
+    wood("floor_dark", (92, 74, 62), (62, 48, 40), seed=7.0)
     wood("oak", (212, 166, 108), (152, 100, 56), seed=2.0)
     wood("oak_brass", (212, 166, 108), (152, 100, 56), seed=2.0, inlay=([-2.2, 2.2], 0.28, 0.35, (0.10, 0.09, 0.09)))
     wood("walnut", (122, 78, 50), (62, 38, 24), seed=3.0, pore=0.16, detail_k=1.8)

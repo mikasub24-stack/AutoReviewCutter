@@ -167,6 +167,9 @@ def build_n(n):
     setup()
     tip = script.TIPS[n - 1]
     spec = tip["spec"]
+    if spec.get("fit"):                                # mộc kiểu clip mẫu: chỗ vướng thật, miếng ráp vào đó
+        import fit
+        return fit.build(tip)
     steps = spec["steps"]
     minimum = {}
     for key, _, _ in tip["beats"]:
@@ -1006,7 +1009,7 @@ def build_n(n):
                     return merge(m)
 
                 stickers.append((f0 - 0.01, 1e9, b, tuple(b.main(f0).c), fit_mesh))   # đi theo phần ống / dây chính
-                if shape in ("wago", "cap", "sleeve"):    # tay cầm cút đẩy vào đầu dây (chụp xoắn thì vặn)
+                if True:                                  # tay cầm cút đẩy vào đầu ống / dây (chụp xoắn thì vặn)
 
                     def fh_ev(tt, objs, ov, b=b, p_end=p_end, sgn=sgn, r=r, f0=f0, f1=f1, shape=shape):
                         if not (f0 - 0.4 <= tt < f1 + 0.6):
