@@ -57,6 +57,8 @@ def setup():
     material("box_paint", PAINT, srgb(150, 163, 156), rough=0.62, f0=0.035)
     material("line_faint", MATTE, srgb(150, 146, 138), rough=0.8, f0=0.0)
     wood("cherry", (188, 112, 70), (128, 68, 40), seed=1.0, inlay=([-2.2, 2.2], 0.28, 0.35, BRASS))
+    wood("floor_oak", (196, 158, 112), (150, 112, 74), seed=5.0)          # sàn phòng (mẹo mộc kiểu clip mẫu)
+    wood("floor_dark", (92, 74, 62), (62, 48, 40), seed=7.0)
     wood("oak", (212, 166, 108), (152, 100, 56), seed=2.0)
     wood("oak_brass", (212, 166, 108), (152, 100, 56), seed=2.0, inlay=([-2.2, 2.2], 0.28, 0.35, (0.10, 0.09, 0.09)))
     wood("walnut", (122, 78, 50), (62, 38, 24), seed=3.0, pore=0.16, detail_k=1.8)
@@ -103,6 +105,9 @@ def setup():
     material("can_green", PAINT, srgb(46, 120, 90), rough=0.3, f0=0.06)
     material("water_stream", CLEAR, srgb(170, 200, 230), alpha=0.35)
     material("water_blue", PAINT, srgb(120, 170, 220), rough=0.05, f0=0.1)
+    # kìm điện: cán bọc nhựa đỏ / xanh
+    material("grip_red", PAINT, srgb(200, 40, 36), rough=0.5, f0=0.04)
+    material("grip_blue", PAINT, srgb(40, 90, 190), rough=0.5, f0=0.04)
     # dọn dẹp: mặt bếp, vết bẩn, bọt, nước, bột
     material("counter_white", PAINT, srgb(236, 234, 228), rough=0.25, f0=0.05)
     material("stove_glass", PAINT, srgb(22, 22, 24), rough=0.07, f0=0.08)

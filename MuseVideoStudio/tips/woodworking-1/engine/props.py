@@ -757,6 +757,24 @@ def spray_bottle(nozzle, obj=784, hand=True, arm=(0.7, -0.6, 0.5)):
     return m
 
 
+def aerosol(nozzle, obj=785, hand=True, arm=(0.7, -0.6, 0.5)):
+    """Bình xịt dầu xích (bình phun sương có ống hút đỏ), đứng nghiêng, vòi ở `nozzle`."""
+    n = np.array(nozzle, float)
+    base = n + np.array((4.2, -2.6, -13.0))
+    can = lathe([(0, 0.01), (0, 2.2), (10.5, 2.2), (11.6, 1.5), (12.0, 0.6), (12.2, 0.01)], tuple(base), (0, 0, 1),
+                [mat("tool_black"), mat("tool_yellow"), mat("steel"), mat("steel"), mat("steel")], seg=22)
+    cap = box(-0.6, -0.6, 0.6, 0.6, 0.0, 1.0, mat=mat("tool_black"), bevel=0.15).xform(np.eye(3), tuple(base + (0, 0, 12.1)))
+    straw = rod(tuple(base + (0, 0, 12.7)), tuple(n), 0.14, mat("bottle_head"))
+    m = merge([can, cap, straw])
+    m.O[:] = obj
+    if hand:
+        up = np.array((0, 0, 1.0))
+        a = np.array(arm, float)
+        fwd = -(a - up * (a @ up))
+        m = merge([m, hand_on("fist", base + (0, 0, 8.0), frame_from(fwd, up), obj=obj + 1)])
+    return m
+
+
 def shaker(spout, obj=786, hand=True):
     """Box of baking soda tipped over, spout at `spout`."""
     s = np.array(spout, float)
@@ -967,6 +985,49 @@ def feeler(gap, depth=1.0, obj=791, hand=True):
     m.O[:] = obj
     if hand:
         m = merge([m, hand_on("grab", g + (0.4, -12.5 * depth, 1.2), rot_z(1.6), obj=obj + 1)])
+    return m
+
+
+def pliers(jaw, back=(0.25, -0.75, 0.6), open_=0.0, kind="stripper", obj=792, hand=True, arm=(0.6, -0.7, 0.6)):
+    """Kìm điện: mỏ kìm ôm dây tại `jaw`, cán đi ngược theo `back` (lên, về phía người xem).
+    kind: stripper (kìm tuốt dây, mỏ có lỗ tuốt) hoặc cutter (kìm cắt). open_ 0 = khép, 1 = mở."""
+    d = np.array(back, float)
+    d /= np.linalg.norm(d)
+    side = np.cross((0, 0, 1.0), d)
+    side /= np.linalg.norm(side)
+    up = np.cross(d, side)
+    R = np.stack([d, side, up], axis=1)               # x: về phía cán, y: dọc dây, z: mặt mở mỏ
+    a = 0.06 + 0.3 * open_
+    piv = np.array((2.6, 0, 0))
+    grip = "grip_red" if kind == "stripper" else "grip_blue"
+    parts = []
+    for sgn in (1, -1):                              # hai má kìm xoay quanh chốt
+        Rj = rot_y(-sgn * a)
+        jaw_poly = [(-0.2, -0.55), (2.8, -0.75), (2.8, 0.75), (-0.2, 0.55)]
+        j = prism(jaw_poly, -0.28, 0.28, mat=mat("steel_dark"), bevel=0.08)
+        j = j.xform(rot_x(math.pi / 2), (0, 0, 0))     # tấm mỏ đứng trong mặt x-z
+        j = j.xform(np.eye(3), (0, 0, sgn * 0.32))
+        j = j.xform(Rj, tuple(piv - Rj @ piv))
+        parts.append(j)
+        Rh = rot_y(sgn * (a * 0.9 + 0.08))
+        h0 = piv + (0.4, 0, sgn * 0.25)
+        h1 = piv + (11.0, 0, sgn * 0.9)
+        parts.append(rod(tuple(Rh @ (h0 - piv) + piv), tuple(Rh @ (h1 - piv) + piv), 0.38, mat("steel_dark"), seg=10))
+        g0, g1 = piv + (3.5, 0, sgn * 0.45), piv + (11.2, 0, sgn * 0.95)
+        parts.append(lathe([(0, 0.55), (0.6, 0.62), (7.2, 0.6), (7.7, 0.4), (7.75, 0.01)], tuple(Rh @ (g0 - piv) + piv),
+                           tuple(Rh @ (g1 - g0)), [mat(grip)] * 4, seg=14))
+    parts.append(rod((piv[0], -0.5, 0), (piv[0], 0.5, 0), 0.42, mat("steel"), seg=12))   # chốt
+    if kind == "stripper":                            # vạch lỗ tuốt trên má
+        for k in range(4):
+            x = 0.5 + k * 0.5
+            parts.append(box(x - 0.06, -0.62, x + 0.06, 0.62, 0.28, 0.34, mat=mat("steel"), bevel=0.01))
+    m = merge(parts).xform(R, tuple(np.array(jaw, float)))
+    m.O[:] = obj
+    if hand:
+        anchor = np.array(jaw, float) + d * 10.5
+        aa = np.array(arm, float)
+        fwd = -(aa - d * (aa @ d))
+        m = merge([m, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])
     return m
 
 

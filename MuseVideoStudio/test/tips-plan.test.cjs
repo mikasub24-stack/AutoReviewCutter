@@ -6,13 +6,13 @@ const { createTipsWriter } = require('../src/tips-write.cjs');
 const outlineReply = n => JSON.stringify({ title: `${n} Woodworking Tricks`, tips: Array.from({ length: n }, (_, i) => ({ n: i + 1, title: `Trick title ${i + 1}`, short: 'BIG\\nTEXT', idea: 'Why it works.' })),
   hook: ['One.', 'Two.', 'Three.'], hookText: { words: ['A PEN', 'A SAW', 'A SQUARE'], teaserText: 'LAST ONE' }, outro: ['Bye.', 'Save it.'],
   upload: { title: 'Great title', description: 'Desc.', hashtags: ['woodworking', '#diy'], tags: ['wood', '#tips'], shortsHashtags: ['#shorts'] }, thumbs: { long: ['thumb a'], shorts: ['s1'] } });
-const tip = n => ({ n, tools: ['Tape', 'Pen', 'Saw'], boards: [{ id: 'A', length: 48, width: 9, thick: 2, wood: 'pine' }], steps: [
-  { key: 'intro', say: ['Trick number one.', 'A cut that wanders ruins a project.', 'Here is the fix.'], do: [] },
-  { label: 'Measure 30', say: ['Step one, measure thirty centimeters from the end and make a tick.'], do: [{ op: 'measure', board: 'A', from: 0, to: 30, label: '30 cm' }] },
-  { label: 'Square a line', say: ['Hold a square on the edge and draw the line across.'], do: [{ op: 'line', board: 'A', at: 30, angle: 90 }] },
-  { label: 'X the waste', say: ['Step three, mark the waste side with an X so you know where to cut.'], do: [{ op: 'x', board: 'A', at: [39, 4.5] }] },
-  { label: 'Cut', say: ['Step four, saw on the waste side of the line, and let the saw do the work for you.'], do: [{ op: 'cut', board: 'A', at: 30, waste: 'right' }, { op: 'fly' }] },
-  { key: 'result', say: ['And that is a clean square end, exactly thirty centimeters long.', 'Cutting beside the line keeps the size exact.'], do: [] }] });
+const tip = n => ({ n, tools: ['Trim board', 'Set square', 'Pencil', 'Saw'], fit: { shape: 'niche', width: 8, a: 30, b: 12, wood: 'cherry' }, steps: [
+  { key: 'intro', say: ['Trick number one.', 'A straight trim board will never follow a niche in the wall.', 'Here is the fix.'], do: [] },
+  { label: 'Measure the niche', say: ['Step one, measure the niche, thirty centimeters wide and twelve deep.'], do: [{ op: 'measure' }] },
+  { label: 'Mark 45s', say: ['Hold the set square on the edge and draw a forty five degree line at every corner.'], do: [{ op: 'mark' }] },
+  { label: 'Cut', say: ['Step three, saw straight down each line and keep the pieces in order.'], do: [{ op: 'cut' }] },
+  { label: 'Flip and fit', say: ['Step four, flip every second piece over and they close around the niche, the saw does the rest.'], do: [{ op: 'fit' }, { op: 'fly' }] },
+  { key: 'result', say: ['And that is a trim that wraps the niche with tight corners all the way round.', 'Flipping the pieces makes each joint meet at the same angle.'], do: [] }] });
 
 test('dàn ý: đủ mẹo, chữ to hai dòng, hashtag có dấu #, tag không #', () => {
   const o = P.parseOutline('xx ```json\n' + outlineReply(8) + '\n```\nMSDONEabc123', P.options({ count: 8 }));
@@ -22,18 +22,24 @@ test('dàn ý: đủ mẹo, chữ to hai dòng, hashtag có dấu #, tag không 
   assert.equal(P.options({ count: 30 }).count, P.MAX_TIPS); assert.equal(P.options({ count: 1 }).count, P.MIN_TIPS);
 });
 
-test('chi tiết mẹo: tự thêm «Trick number N.», đánh số «Step …», bỏ thao tác lạ nhưng báo lỗi, luôn kết bằng check xanh', () => {
-  const r = P.normalizeTip(tip(3), { n: 3, title: 'Cut square', short: 'CUT' });
+test('chi tiết mẹo mộc: chỗ vướng thật, tự thêm «Trick number N.», đánh số «Step …», đủ đo / kẻ / cắt / ráp, luôn kết bằng check xanh', () => {
+  const r = P.normalizeTip(tip(3), { n: 3, title: 'Wrap a niche', short: 'NICHE' });
   const s = r.tip.steps;
   assert.deepEqual(s[0].say.slice(0, 1), ['Trick number three.']); assert.equal(s[0].say.filter(x => /trick number/i.test(x)).length, 1);
-  assert.match(s[2].say[0], /^Step two, hold a square/);
+  assert.match(s[2].say[0], /^Step two, hold the set square/);
   assert.equal(s.at(-1).key, 'result'); assert.ok(s.at(-1).do.some(o => o.op === 'check'));
-  assert.ok(r.issues.some(x => /fly/.test(x)));
   assert.deepEqual(s.map(x => x.key), ['intro', 's1', 's2', 's3', 's4', 'result']);
-  const bad = P.normalizeTip({ ...tip(1), steps: tip(1).steps.map(x => x.label === 'X the waste' ? { ...x, do: [{ op: 'dot', board: 'A', at: [5, 5] }] } : x) }, { n: 1, title: 't' });
-  assert.ok(bad.issues.some(x => /đánh X/.test(x)), 'cưa mà chưa đánh X phần bỏ');
-  const out = P.normalizeTip({ ...tip(1), steps: tip(1).steps.map(x => x.label === 'Cut' ? { ...x, do: [{ op: 'cut', board: 'A', at: 90 }] } : x) }, { n: 1, title: 't' });
-  assert.ok(out.issues.some(x => /ngoài tấm/.test(x)));
+  assert.deepEqual(r.tip.fit, { shape: 'niche', width: 8, a: 30, b: 12, angle: 120, wood: 'cherry' });
+  assert.deepEqual(r.issues, []);
+  const odd = P.normalizeTip({ ...tip(1), fit: { shape: 'spiral', a: 999 } }, { n: 1, title: 't' });
+  assert.ok(odd.issues.some(x => /fit.shape/.test(x))); assert.equal(odd.tip.fit.a, 50);
+  const noCut = P.normalizeTip({ ...tip(1), steps: tip(1).steps.filter(x => x.label !== 'Cut') }, { n: 1, title: 't' });
+  assert.ok(noCut.issues.some(x => /thiếu bước «cut»/.test(x)));
+  const back = P.normalizeTip({ ...tip(1), steps: [tip(1).steps[0], tip(1).steps[3], tip(1).steps[1], tip(1).steps[2], tip(1).steps[4], tip(1).steps[5]] }, { n: 1, title: 't' });
+  assert.ok(back.issues.some(x => /thứ tự/.test(x)));
+  const ins = P.buildTipsInstruction(P.options({}), { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(ins, /"shape":"niche/); assert.match(ins, /CHỖ VƯỚNG/); assert.doesNotMatch(ins, /"op":"drill"/);
+  assert.match(P.buildOutlineInstruction(P.options({})), /hốc tường/);
 });
 
 test('ghép kịch bản: câu mở đầu, câu kết, tiêu đề video; lời đọc gồm cả câu đọc thêm; chữ đăng YouTube có công nhận bàn tay', () => {
@@ -58,7 +64,7 @@ test('Muse viết: dàn ý rồi từng lượt 2 mẹo, hỏi lại mẹo lỗi
     if (!/Viết CHI TIẾT/.test(instruction)) return outlineReply(6);
     const r = /các mẹo số (\d+)–(\d+)/.exec(instruction), a = +r[1], b = +r[2];
     const clean = n => { const t = tip(n); t.steps[4].do = t.steps[4].do.slice(0, 1); return t; };
-    const tips = []; for (let n = a; n <= b; n++) tips.push(n === 3 && firstBad ? { n, boards: [], steps: [] } : clean(n));
+    const tips = []; for (let n = a; n <= b; n++) tips.push(n === 3 && firstBad ? { n, fit: {}, steps: [] } : clean(n));
     if (a <= 3 && b >= 3) firstBad = false;
     return JSON.stringify({ tips }) + '\nMSDONE' + marker;
   };

@@ -22,7 +22,8 @@
   const WIRES = ['wire_red', 'wire_blue', 'wire_black', 'wire_brown', 'wire_green', 'wire_grey'];
   // Mỗi thể loại: chữ trong lời dặn Muse, loại phôi (board = tấm gỗ, pipe = ống tròn) và các thao tác bộ vẽ dựng được.
   const GENRES = {
-    woodworking: { label: 'Mộc (woodworking)', en: 'woodworking', noun: 'WOODWORKING', piece: 'board', tag: '#woodworking', ops: null },
+    woodworking: { label: 'Mộc (woodworking)', en: 'woodworking', noun: 'WOODWORKING', piece: 'fit', tag: '#woodworking',
+      ops: ['measure', 'mark', 'cut', 'fit', 'fix', 'check'] },
     plumbing: { label: 'Ống nước (plumbing)', en: 'plumbing (PVC pipe)', noun: 'PLUMBING', piece: 'pipe', tag: '#plumbing',
       ops: ['measure', 'line', 'x', 'cut', 'sand', 'glue', 'fitting', 'join', 'dot', 'note', 'check'] },
     electrical: { label: 'Điện (nối dây)', en: 'electrical wiring', noun: 'WIRING', piece: 'cable', tag: '#electrical',
@@ -36,6 +37,17 @@
     motorbike: { label: 'Xe máy (motorbike)', en: 'motorbike maintenance', noun: 'MOTORBIKE', piece: 'part', tag: '#motorcycle',
       ops: ['measure', 'dot', 'tighten', 'gauge', 'spray', 'scrub', 'wipe', 'note', 'check'] }
   };
+  // Mộc kiểu clip mẫu: chỗ vướng thật, bộ vẽ tự tính đường vát và chỗ ráp từng miếng.
+  const FIT_SHAPES = {
+    niche: 'hốc lõm vào tường (a = rộng miệng hốc, b = sâu): nẹp đi vào hốc và ra, 4 mối vát 45°',
+    box: 'hộp ốp ống / cột lồi ra khỏi tường (a = rộng mặt trước, b = nhô ra): nẹp ôm quanh hộp, 4 mối vát 45°',
+    step: 'tường lùi một bậc (b = sâu bậc): nẹp rẽ hai lần, 2 mối vát 45°',
+    corner_in: 'góc trong vuông của phòng: 1 mối vát 45°',
+    corner_out: 'góc ngoài (góc lồi) vuông: 1 mối vát 45°',
+    angle: 'góc trong KHÔNG vuông (angle = góc trong phòng, 60–160 độ): mối vát bằng nửa góc rẽ, không cần thước đo góc',
+    gap: 'khe hở tam giác ở góc sàn khi lát ván chéo (angle = góc lát ván 25–65 độ, a = khe rộng bao nhiêu từ góc): đặt ván lên, kẻ theo mép tường, cắt, thả vào khe'
+  };
+  const FIT_WOODS = ['cherry', 'pine', 'oak', 'walnut', 'maple', 'teak'];
   const genreOf = g => (GENRES[g] ? g : 'woodworking');
   const NOT_WOOD = ['tighten', 'gauge', 'fitting', 'strip', 'tape', 'paint', 'peel', 'spray', 'sprinkle', 'scrub', 'wipe', 'dig', 'seed', 'cover', 'plant', 'water', 'mulch'];
   const opsOf = g => GENRES[genreOf(g)].ops || OPS.filter(o => !NOT_WOOD.includes(o));
@@ -94,9 +106,9 @@
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút đo và vạch quanh ống nhựa, đánh X phần bỏ, cưa ống, chà bavia, quét keo, lắp cút nối, có check xanh khi xong).`,
         `Hãy nghĩ ${n} mẹo ống nước nhựa PVC THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay (cắt ống vuông, đo độ sâu lồng vào cút, vạch dấu thẳng hàng trước khi dán keo, lót keo đúng cách, chà bavia, nối thẳng, co 90°, tê…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: ống nước PVC.`,
         `Mỗi mẹo phải làm được CHỈ với 1–3 đoạn ống nhựa PVC tròn nằm trên thảm cắt và các thao tác: đo dọc ống bằng thước dây, vạch quanh ống, đánh X phần bỏ, cưa ống vuông, chà bavia, quét lót/keo quanh đầu ống, lắp cút nối thẳng / co 90° / tê vào đầu ống, nối hai ống, chấm điểm, ghi chú. Đơn vị đo: ${u}.`] : [
-        `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút chỉ từng bước, kẻ, đánh X phần bỏ, cưa, ráp, có check xanh khi xong).`,
-        `Hãy nghĩ ${n} mẹo ${g.en} THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay ở bàn thợ. Mỗi mẹo khác hẳn nhau (đo, kẻ góc, cắt chuẩn, ráp mộng đơn giản, bắt vít không nứt, dán keo, kẹp, chà nhám…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: ${g.en}.`,
-        `Mỗi mẹo phải làm được CHỈ với tấm gỗ phẳng hình chữ nhật (1–3 tấm) và các thao tác: đo bằng thước dây, kẻ vạch thẳng hoặc xiên, đánh X phần bỏ, cưa thẳng hoặc xiên, chấm điểm, khoan, bắt vít, đóng đinh, quét keo, ráp hai tấm (nối đầu, góc vuông chữ L, ghép cạnh, chồng lên), kẹp, chà nhám. Đơn vị đo: ${u}.`]),
+        `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D nhìn từ trên xuống: mỗi mẹo mở đầu bằng một CHỖ VƯỚNG THẬT trong nhà (hốc tường, hộp ốp ống, góc phòng, góc xiên, tường lùi bậc, khe hở ở góc sàn), thanh gỗ thẳng không vừa; bàn tay đo, kẻ ê ke, cưa, rồi các miếng xoay / lật lại ráp khít đúng chỗ đó; có check xanh khi xong.`,
+        `Hãy nghĩ ${n} mẹo mộc THẬT SỰ HỮU ÍCH để ốp nẹp, len chân tường, viền sàn hay điền khe cho khít mà không cần máy móc hay thước đo góc. Video nói về các loại GÓC: mỗi mẹo là MỘT loại góc / chỗ vướng KHÁC NHAU, chọn trong danh sách dưới; dùng hết các loại khác nhau trước khi lặp lại, khi lặp thì đổi số đo, đổi góc xiên (ví dụ 100°, 120°, 135°, 150°) hoặc đổi mục đích (len chân tường, nẹp viền sàn, nẹp khung). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: mộc.`,
+        'CÁC CHỖ VƯỚNG bộ vẽ dựng được: ' + Object.entries(FIT_SHAPES).map(([k, v]) => k + ' – ' + v).join('; ') + `. Đơn vị đo: ${u}.`]),
       'Toàn bộ chữ người xem thấy và nghe (tiêu đề, lời đọc, chữ đăng YouTube) viết bằng TIẾNG ANH, giọng thân thiện, rõ ràng.',
       'Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn, đúng khuôn:',
       `{"title":"<tên video ngắn, ví dụ ${n} ${g.noun.charAt(0) + g.noun.slice(1).toLowerCase()} Tricks…>","tips":[{"n":1,"title":"<tên mẹo, ≤ 34 ký tự>","short":"<chữ to cho Short, IN HOA, 2 dòng ngăn bằng \\n, ≤ 14 ký tự mỗi dòng>","idea":"<ý chính và vì sao nó hiệu quả, 1–2 câu>"}],` +
@@ -252,7 +264,29 @@
       'Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:',
       '{"tips":[{"n":' + range[0] + ',"tools":["Wrench","Paint pen"],"boards":[{"id":"A","kind":"part","part":"disc","length":30,"width":30}],"steps":[{"key":"intro","say":["…","…"],"do":[]},{"label":"Snug bolt 1","say":["Step one, …"],"do":[{"op":"tighten","board":"A","bolt":1}]},…,{"key":"result","say":["…","…"],"do":[{"op":"check","text":"…"}]}]}]}'
     ] : null;
-    const body = part || bed || surface || panel || cable || (pipe ? [
+    const fitBody = g.piece === 'fit' ? [
+      `Viết CHI TIẾT các mẹo số ${range[0]}–${range[1]} của video «${outline.title}» (kênh mẹo mộc 3D, tiếng Anh). Video dài 8–15 phút nên mỗi mẹo đi CHẬM, từng bước rõ ràng để người xem làm theo được.`,
+      'Bộ vẽ 3D dựng sẵn cảnh từ trên xuống: tường thật, sàn gỗ, một thanh nẹp thẳng. Bạn chỉ chọn CHỖ VƯỚNG và số đo; bộ vẽ tự tính đường cắt vát, các miếng, chỗ ráp và miếng nào phải lật mặt. Đơn vị ' + u + '.',
+      'CHỖ VƯỚNG ("fit"): {"shape":"' + Object.keys(FIT_SHAPES).join('|') + '","width":8,"a":30,"b":12,"angle":120,"wood":"' + FIT_WOODS.join('|') + '"}',
+      ...Object.entries(FIT_SHAPES).map(([k, v]) => `- ${k}: ${v}`),
+      '- width: bề rộng thanh nẹp 5–12. a: 10–50, b: 4–20 (chỉ dùng cho loại cần). angle: chỉ cho angle (60–160) và gap (25–65).',
+      'CÁC BƯỚC (mỗi bước một thao tác trong "do", ĐÚNG thứ tự):',
+      '- {"op":"measure"} – đo các cạnh của chỗ vướng (bộ vẽ hiện đúng số a, b); với angle/corner: chỉ ra góc; với gap: đặt ván mới lên chỗ khe',
+      '- {"op":"mark"} – chấm điểm, áp ê ke kẻ các đường vát lên thanh (góc vuông: 45°; góc xiên: nửa góc rẽ); với gap: kẻ theo mép tường lên ván',
+      '- {"op":"cut"} – cưa theo từng đường',
+      '- {"op":"fit"} – các miếng xoay vào chỗ, miếng xen kẽ được LẬT MẶT, khép khít quanh chỗ vướng; với gap: thả miếng vào khe',
+      '- {"op":"fix"} (tùy chọn) – dán keo, ấn chặt các mối',
+      'LUẬT:',
+      '- "steps": bước đầu "key":"intro" (không "label", "do": []), rồi 4–5 bước theo thứ tự measure, mark, cut, fit, (fix), cuối cùng "key":"result" (không "label", "do" có một "check").',
+      '- Bước làm: "label" ngắn ≤ 26 ký tự, "say" 1–3 câu tiếng Anh, câu đầu bắt đầu đúng «Step one, …», «Step two, …» theo thứ tự; tùy chọn "extra": một câu mẹo nhỏ.',
+      '- "intro" "say": 2 câu: câu 1 nêu vấn đề (thanh thẳng không ôm được hốc / hộp / góc, khe hở xấu…), câu 2 hứa cách giải. KHÔNG viết «Trick number…».',
+      '- "result" "say": 2 câu: câu 1 khoe kết quả khít, câu 2 giải thích VÌ SAO cách này khít (vát bằng nửa góc, lật mặt để hai mối cùng góc…).',
+      '- Lời đọc phải KHỚP số đo (đọc a, b đúng như "fit"). Mỗi mẹo tổng 90–190 từ.',
+      '- "tools": 3–5 dụng cụ tiếng Anh ngắn (Trim board, Tape, Set square, Pencil, Saw, Glue…).',
+      'Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:',
+      '{"tips":[{"n":' + range[0] + ',"tools":["Trim board","Set square","Pencil","Saw"],"fit":{"shape":"niche","width":8,"a":30,"b":12,"wood":"cherry"},"steps":[{"key":"intro","say":["…","…"],"do":[]},{"label":"Measure the niche","say":["Step one, …"],"do":[{"op":"measure"}]},{"label":"Mark 45° lines","say":["Step two, …"],"do":[{"op":"mark"}]},{"label":"Cut on the lines","say":["Step three, …"],"do":[{"op":"cut"}]},{"label":"Flip and fit","say":["Step four, …"],"do":[{"op":"fit"}]},{"key":"result","say":["…","…"],"do":[{"op":"check","text":"…"}]}]}]}'
+    ] : null;
+    const body = fitBody || part || bed || surface || panel || cable || (pipe ? [
       `Viết CHI TIẾT các mẹo số ${range[0]}–${range[1]} của video «${outline.title}» (kênh mẹo ống nước PVC 3D, tiếng Anh). Video dài 8–15 phút nên mỗi mẹo đi CHẬM, từng bước rõ ràng để người xem làm theo được.`,
       'Bộ vẽ 3D CHỈ dựng được các thao tác dưới đây trên đoạn ống nhựa PVC tròn nằm ngang trên thảm cắt. Tọa độ trên một ống: u đo dọc ống từ ĐẦU TRÁI (0 → dài), v đo ngang qua ống từ mép trước (0 → đường kính; giữa đỉnh ống là v = đường kính/2). Mọi số đo cùng đơn vị ' + u + '.',
       'THAO TÁC (trường "do" là danh sách, mỗi bước 1–3 thao tác):',
@@ -320,7 +354,51 @@
   const sentence = s => { s = flat(s); return s && !/[.!?]$/.test(s) ? s + '.' : s; };
 
   // Chuẩn hóa một mẹo: trả về { tip, issues } – issues là lỗi cần Muse viết lại.
+  function normalizeFit(raw, outlineTip) {
+    const issues = [], n = outlineTip.n, tag = `Mẹo ${n}`;
+    const f = (raw && raw.fit) || {};
+    const shape = Object.keys(FIT_SHAPES).includes(flat(f.shape).toLowerCase()) ? flat(f.shape).toLowerCase() : null;
+    if (!shape) issues.push(`${tag}: «fit.shape» phải là một trong ${Object.keys(FIT_SHAPES).join(', ')}.`);
+    const w0 = flat(f.wood).toLowerCase();
+    const fit = { shape: shape || 'niche', width: clampN(num(f.width, 8), 5, 12), a: clampN(num(f.a, 30), 10, 50), b: clampN(num(f.b, 12), 4, 20),
+      angle: shape === 'gap' ? clampN(num(f.angle, 45), 25, 65) : clampN(num(f.angle, 120), 60, 160), wood: FIT_WOODS.includes(w0) ? w0 : 'cherry' };
+    const stepsIn = Array.isArray(raw && raw.steps) ? raw.steps : [];
+    const intro = stepsIn.find(s => flat(s && s.key) === 'intro') || stepsIn[0];
+    const result = stepsIn.slice().reverse().find(s => flat(s && s.key) === 'result') || stepsIn[stepsIn.length - 1];
+    const middle = stepsIn.filter(s => s && s !== intro && s !== result);
+    const want = ['measure', 'mark', 'cut', 'fit', 'fix'];
+    const steps = [];
+    const introSay = (Array.isArray(intro && intro.say) ? intro.say : [intro && intro.say]).map(sentence).filter(Boolean).filter(s => !/^trick number/i.test(s));
+    if (!introSay.length) issues.push(`${tag}: «intro» thiếu lời đọc.`);
+    steps.push({ key: 'intro', label: null, say: [`Trick number ${NUM[n] || n}.`, ...introSay.slice(0, 2)], do: [] });
+    let k = 0, last = -1;
+    for (const s of middle.slice(0, 5)) {
+      const op = flat(s && Array.isArray(s.do) && s.do[0] && s.do[0].op).toLowerCase();
+      const pos = want.indexOf(op);
+      if (pos < 0 || pos <= last) { issues.push(`${tag}: bước «${flat(s && s.label) || '?'}» (${op || 'không có thao tác'}) cần một thao tác theo thứ tự measure, mark, cut, fit, fix.`); continue; }
+      last = pos; k++;
+      let say = (Array.isArray(s.say) ? s.say : [s.say]).map(sentence).filter(Boolean).slice(0, 3);
+      if (!say.length) issues.push(`${tag}, bước ${k}: thiếu lời đọc.`);
+      else if (!new RegExp(`^step ${NUM[k]}\\b`, 'i').test(say[0])) {
+        const rest = say[0].replace(/^step\s+\w+\s*[,:.]?\s*/i, '');
+        say[0] = `Step ${NUM[k]}, ${rest.charAt(0).toLowerCase()}${rest.slice(1)}`;
+      }
+      steps.push({ key: 's' + k, label: flat(s.label).slice(0, 28) || CAP(op), say, ...(flat(s.extra) ? { extra: sentence(s.extra).slice(0, 200) } : {}), do: [{ op }] });
+    }
+    for (const need of ['measure', 'mark', 'cut', 'fit']) if (!steps.some(st => st.do[0] && st.do[0].op === need)) issues.push(`${tag}: thiếu bước «${need}».`);
+    const resSay = (Array.isArray(result && result.say) ? result.say : [result && result.say]).map(sentence).filter(Boolean).slice(0, 3);
+    if (!resSay.length) issues.push(`${tag}: «result» thiếu lời đọc.`);
+    const chk = (Array.isArray(result && result.do) ? result.do : []).find(o => flat(o && o.op) === 'check');
+    steps.push({ key: 'result', label: null, say: resSay, do: [{ op: 'check', text: flat(chk && chk.text).slice(0, 22) }] });
+    const total = steps.reduce((a, st) => a + st.say.reduce((x, l) => x + words(l), 0), 0);
+    if (total < 60) issues.push(`${tag}: lời đọc quá ngắn (${total} từ), cần 90–190 từ.`);
+    const tools = (Array.isArray(raw && raw.tools) ? raw.tools : []).map(flat).filter(Boolean).slice(0, 5).map(t => t.slice(0, 16));
+    return { tip: { title: outlineTip.title, short: outlineTip.short || outlineTip.title.toUpperCase(), tools: tools.length ? tools : ['Trim board', 'Set square', 'Pencil', 'Saw'],
+      fit, boards: [{ id: 'A', length: 60, width: fit.width, thick: 1.3, wood: fit.wood }], steps }, issues };
+  }
+
   function normalizeTip(raw, outlineTip, genre = 'woodworking') {
+    if (GENRES[genreOf(genre)].piece === 'fit') return normalizeFit(raw, outlineTip);
     const issues = [], n = outlineTip.n, tag = `Mẹo ${n}`;
     const piece = GENRES[genreOf(genre)].piece, pipe = piece === 'pipe' || piece === 'cable', allowed = opsOf(genre);
     const boards = (Array.isArray(raw && raw.boards) ? raw.boards : []).slice(0, 3).map((b, i) => {
@@ -522,7 +600,7 @@
 
   function thumbPrompts(outline) {
     const pc = GENRES[genreOf(outline.genre)].piece;
-    const thing = pc === 'part' ? 'a shiny motorbike brake disc with a wrench on one bolt and a clean chain on a black rubber mat' : pc === 'bed' ? 'a young tomato plant in a wooden raised bed with a trowel and a green watering can' : pc === 'surface' ? 'a yellow sponge and a spray bottle on a stovetop that is half greasy, half sparkling clean' : pc === 'panel' ? 'a paint brush and blue masking tape on a two-tone painted panel' : pc === 'pipe' ? 'a white PVC pipe and a grey elbow fitting' : pc === 'cable' ? 'a stripped red wire with bare copper and a lever connector' : 'a pine board';
+    const thing = pc === 'fit' ? 'a cherry wood trim wrapped perfectly around a wall niche with tight 45 degree joints' : pc === 'part' ? 'a shiny motorbike brake disc with a wrench on one bolt and a clean chain on a black rubber mat' : pc === 'bed' ? 'a young tomato plant in a wooden raised bed with a trowel and a green watering can' : pc === 'surface' ? 'a yellow sponge and a spray bottle on a stovetop that is half greasy, half sparkling clean' : pc === 'panel' ? 'a paint brush and blue masking tape on a two-tone painted panel' : pc === 'pipe' ? 'a white PVC pipe and a grey elbow fitting' : pc === 'cable' ? 'a stripped red wire with bare copper and a lever connector' : 'a pine board';
     const kind = pc === 'part' ? 'motorbike maintenance' : pc === 'bed' ? 'gardening' : pc === 'surface' ? 'cleaning' : pc === 'panel' ? 'painting' : pc === 'pipe' ? 'plumbing' : pc === 'cable' ? 'electrical wiring' : 'woodworking';
     const long = outline.thumbs.long.length ? outline.thumbs.long : [`YouTube thumbnail, 3D render, a hand holding a pencil over ${thing} on a green cutting mat, big bold text "${outline.tips.length} TRICKS"`];
     const shorts = outline.tips.map((t, i) => outline.thumbs.shorts[i] || `Vertical 9:16 thumbnail, 3D render of a ${kind} trick: ${t.title}, a hand holding a pencil, green cutting mat, big bold text "${t.short.replace(/\n/g, ' ')}"`);
