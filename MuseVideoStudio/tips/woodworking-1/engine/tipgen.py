@@ -753,13 +753,15 @@ def build_n(n):
                                          "mat": "oil" if str(o.get("with") or "") == "lube" else "water_drop", "on": pf + 0.05 + d_ * 0.01, "off": 1e9, "kind": "wet"})
                         sfx.append((pf, "zip", 0.35))
 
-                    def sp_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z, puffs=puffs, rad=rad):
+                    lube = str(o.get("with") or "") == "lube"
+
+                    def sp_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z, puffs=puffs, rad=rad, lube=lube):
                         if not (g0 - 0.5 <= tt < g1 + 0.5):
                             return
                         lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
                         w = np.array(world_of(b, (cx, cy), tt, z))
                         noz = w + (6.0, -5.0, 8.0 + lift)
-                        objs.append(props.spray_bottle(tuple(noz)))
+                        objs.append(props.aerosol(tuple(noz)) if (b.kind == "part" and lube) else props.spray_bottle(tuple(noz)))
                         for pf in puffs:                      # màn sương xịt bay từ vòi xuống vết bẩn
                             q = (tt - pf) / 0.45
                             if 0 <= q < 1:
@@ -770,7 +772,7 @@ def build_n(n):
                                     end = w + (d_ * math.cos(a_), d_ * math.sin(a_), 0.1)
                                     f_ = min(1.0, q * r_.uniform(1.0, 1.8))
                                     p_ = noz + (end - noz) * f_
-                                    ms.append(box(p_[0] - 0.09, p_[1] - 0.09, p_[0] + 0.09, p_[1] + 0.09, p_[2] - 0.09, p_[2] + 0.09, mat=mat("water_blue"), bevel=0.04))
+                                    ms.append(box(p_[0] - 0.09, p_[1] - 0.09, p_[0] + 0.09, p_[1] + 0.09, p_[2] - 0.09, p_[2] + 0.09, mat=mat("oil" if lube else "water_blue"), bevel=0.04))
                                 objs.append(merge(ms))
                     events.append((g0 - 0.5, g1 + 0.5, sp_ev))
                 else:
@@ -1093,6 +1095,32 @@ def build_n(n):
                 sfx.append((t0 + 1.2, "clamp", 1.0))
                 part = ja.main(t0)
                 focus.append((t0, t1, part.world(tuple(mid), t0), 0.6, 38))
+            elif kind == "sand" and b.kind == "pipe":
+                # chà bavia ở ĐẦU ống vừa cắt bằng giấy nhám quấn tay, không chà giữa thân ống
+                part = b.main(t0)
+                xs_ = [p[0] for p in part.poly]
+                left = str(o.get("end") or o.get("edge") or "right") == "left"
+                ex = (min(xs_) + 0.8) if left else (max(xs_) - 0.8)
+                ep = (ex, b.y0 + b.W / 2)
+                r_ = b.T / 2.0
+
+                def db_ev(tt, objs, ov, b=b, ep=ep, t0=t0, t1=t1, part=part, r_=r_):
+                    if not (t0 <= tt < t1):
+                        return
+                    w = np.array(part.world(ep, tt, r_ * 2 + 0.05))
+                    k = math.sin((tt - t0) * 2 * math.pi * 2.2) * 0.9
+                    lift = 6 * (1 - seg(tt, t0, t0 + 0.5)) + 6 * seg(tt, t1 - 0.5, t1)
+                    pad = props.box(-1.6, -r_ * 1.3, 1.6, r_ * 1.3, 0.0, 0.25, mat=mat("sandpaper"), bevel=0.04).xform(
+                        props.rot_z(0.0), (float(w[0]), float(w[1] + k), float(w[2] + lift)))
+                    objs.append(pad)
+                    objs.append(props.hand_on("flat", np.array((w[0] + 0.6, w[1] + k - 0.3, w[2] + lift - 0.6)), props.rot_z(2.2), obj=797))
+                    dst = props.dust(int(t0 * 7) % 991, (w[0], w[1]), 1.6, 0.0, n=30, age=(tt - t0) / (t1 - t0))
+                    if dst is not None:
+                        objs.append(dst)
+
+                events.append((t0, t1, db_ev))
+                sfx.append((t0 + 0.5, "sand", dur - 1.0))
+                focus.append((t0, t1, part.world(ep, t0), 0.35, 34))
             elif kind == "sand":
                 part = b.main(t0)
                 cen = part.c

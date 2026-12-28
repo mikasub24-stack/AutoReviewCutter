@@ -757,6 +757,24 @@ def spray_bottle(nozzle, obj=784, hand=True, arm=(0.7, -0.6, 0.5)):
     return m
 
 
+def aerosol(nozzle, obj=785, hand=True, arm=(0.7, -0.6, 0.5)):
+    """Bình xịt dầu xích (bình phun sương có ống hút đỏ), đứng nghiêng, vòi ở `nozzle`."""
+    n = np.array(nozzle, float)
+    base = n + np.array((4.2, -2.6, -13.0))
+    can = lathe([(0, 0.01), (0, 2.2), (10.5, 2.2), (11.6, 1.5), (12.0, 0.6), (12.2, 0.01)], tuple(base), (0, 0, 1),
+                [mat("tool_black"), mat("tool_yellow"), mat("steel"), mat("steel"), mat("steel")], seg=22)
+    cap = box(-0.6, -0.6, 0.6, 0.6, 0.0, 1.0, mat=mat("tool_black"), bevel=0.15).xform(np.eye(3), tuple(base + (0, 0, 12.1)))
+    straw = rod(tuple(base + (0, 0, 12.7)), tuple(n), 0.14, mat("bottle_head"))
+    m = merge([can, cap, straw])
+    m.O[:] = obj
+    if hand:
+        up = np.array((0, 0, 1.0))
+        a = np.array(arm, float)
+        fwd = -(a - up * (a @ up))
+        m = merge([m, hand_on("fist", base + (0, 0, 8.0), frame_from(fwd, up), obj=obj + 1)])
+    return m
+
+
 def shaker(spout, obj=786, hand=True):
     """Box of baking soda tipped over, spout at `spout`."""
     s = np.array(spout, float)
