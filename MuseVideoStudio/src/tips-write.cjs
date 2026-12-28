@@ -49,7 +49,7 @@ function createTipsWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
         if (good.has(n) || have.has(n)) continue;
         const raw = items.get(n), ot = outline.tips[n - 1];
         if (!raw) { issues.push(`Thiếu mẹo ${n}.`); continue; }
-        const r = plan.normalizeTip(raw, ot);
+        const r = plan.normalizeTip(raw, ot, config.genre);
         if (!r.issues.length || attempt === ATTEMPTS - 1 && r.tip.steps.length >= 5) good.set(n, r.tip);
         else issues.push(...r.issues);
       }

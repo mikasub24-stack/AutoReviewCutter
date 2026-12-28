@@ -690,6 +690,291 @@ def sander(pos, rz=0.0, obj=796, hand=True):
     return m
 
 
+def brush(tip, direction, paint="paint_white", obj=797, hand=True, width=3.2, arm=(0.7, -0.6, 0.5)):
+    """Paint brush with its bristle tip at `tip`, handle back along `direction` (tilted up)."""
+    d = np.array(direction, float)
+    d /= np.linalg.norm(d)
+    side = np.cross((0, 0, 1.0), d)
+    if np.linalg.norm(side) < 1e-3:
+        side = np.array([0, 1.0, 0])
+    side /= np.linalg.norm(side)
+    R = frame_from(d, side)
+    hw = width / 2
+    wet = prism([(0, -hw), (1.4, -hw), (1.4, hw), (0, hw)], -0.32, 0.32, mat=mat(paint), bevel=0.1)
+    bristle = prism([(1.4, -hw), (3.6, -hw), (3.6, hw), (1.4, hw)], -0.36, 0.36, mat=mat("tool_black"), bevel=0.1)
+    ferrule = prism([(3.6, -hw - 0.1), (5.4, -hw - 0.1), (5.4, hw + 0.1), (3.6, hw + 0.1)], -0.45, 0.45, mat=mat("steel"), bevel=0.12)
+    handle = lathe([(0, 0.55), (2.0, 0.75), (6.0, 0.6), (8.6, 0.5), (8.8, 0.01)], (5.4, 0, 0), (1, 0, 0), [mat("tool_handle")] * 4, seg=18)
+    m = merge([wet, bristle, ferrule, handle]).xform(R, tip)
+    m.O[:] = obj
+    if hand:                                     # nắm cán như cầm đục, cẳng tay đi về phía người xem bên phải
+        anchor = np.array(tip, float) + d * 10.5
+        a = np.array(arm, float)
+        fwd = -(a - d * (a @ d))
+        m = merge([m, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])
+    return m
+
+
+def sponge(pos, rz=0.0, obj=780, hand=True):
+    """Kitchen sponge, green scrub side down, flat hand on top."""
+    R = rot_z(rz)
+    pad = box(-3.6, -2.2, 3.6, 2.2, 0.0, 0.5, mat=mat("sponge_green"), bevel=0.12)
+    foam = box(-3.6, -2.2, 3.6, 2.2, 0.5, 2.2, mat=mat("sponge_yellow"), bevel=0.45)
+    m = merge([pad, foam]).xform(R, pos)
+    m.O[:] = obj
+    if hand:
+        m = merge([m, hand_on("flat", np.array(pos) + (1.0, -0.5, 2.3), rot_z(2.2), obj=obj + 1)])
+    return m
+
+
+def cloth(pos, rz=0.0, obj=782, hand=True):
+    """Folded microfiber cloth under a flat hand."""
+    R = rot_z(rz)
+    c = box(-5.0, -3.6, 5.0, 3.6, 0.0, 0.6, mat=mat("cloth_blue"), bevel=0.28)
+    m = c.xform(R, pos)
+    m.O[:] = obj
+    if hand:
+        m = merge([m, hand_on("flat", np.array(pos) + (1.0, -0.5, 0.7), rot_z(2.2), obj=obj + 1)])
+    return m
+
+
+def spray_bottle(nozzle, obj=784, hand=True, arm=(0.7, -0.6, 0.5)):
+    """Trigger spray bottle standing upright, nozzle at `nozzle` aiming down-left at the work."""
+    n = np.array(nozzle, float)
+    base = n + np.array((5.0, -3.0, -14.0))
+    body = lathe([(0, 3.0), (9.0, 3.0), (10.5, 2.4), (12.0, 1.3), (13.0, 1.3)], tuple(base), (0, 0, 1), [mat("bottle_clear")] * 4, seg=22)
+    neck = base + (0, 0, 13.0)
+    head = box(-1.6, -1.4, 1.6, 1.4, 0.0, 2.6, mat=mat("bottle_head"), bevel=0.4).xform(np.eye(3), tuple(neck))
+    d = n - (neck + (0, 0, 2.0))
+    snout = rod(tuple(neck + (0, 0, 2.0)), tuple(n), 0.55, mat("bottle_head"))
+    trig = box(-0.4, -0.5, 0.4, 0.5, -2.8, 0.0, mat=mat("bottle_head"), bevel=0.15).xform(np.eye(3), tuple(neck + d * 0.4 + (0, 0, 1.5)))
+    m = merge([body, head, snout, trig])
+    m.O[:] = obj
+    if hand:
+        up = np.array((0, 0, 1.0))
+        a = np.array(arm, float)
+        fwd = -(a - up * (a @ up))
+        m = merge([m, hand_on("fist", neck + (0.0, 0.0, -0.6), frame_from(fwd, up), obj=obj + 1)])
+    return m
+
+
+def shaker(spout, obj=786, hand=True):
+    """Box of baking soda tipped over, spout at `spout`."""
+    s = np.array(spout, float)
+    R = frame_from((0.55, -0.45, -0.7), (0.6, 0.8, 0.0))
+    bx = box(-0.2, -2.4, 9.0, 2.4, -1.6, 1.6, mat=mat("box_orange"), bevel=0.2)
+    m = bx.xform(R, tuple(s))
+    m.O[:] = obj
+    if hand:
+        anchor = s + R @ np.array((6.0, 0.0, 1.8))
+        m = merge([m, hand_on("grab", anchor, R @ rot_z(3.14), obj=obj + 1)])
+    return m
+
+
+def _leaf(base, yaw, pitch, length, width, m="leaf"):
+    """Flat oval leaf from `base`, pointing out along yaw, tipped up by pitch."""
+    pts = [(length * q, width * 0.5 * math.sin(math.pi * q) ** 0.8) for q in np.linspace(0, 1, 9)]
+    poly = pts + [(x, -y) for x, y in pts[::-1][1:-1]]
+    R = rot_z(yaw) @ rot_y(-pitch)
+    return prism(poly, -0.04, 0.04, mat=mat(m), bevel=0.02).xform(R, tuple(base))
+
+
+def plant(base, kind="seedling", scale=1.0, seed=3, obj=770):
+    """Small garden plant standing at `base` (on the soil)."""
+    rng = np.random.default_rng(seed)
+    b = np.array(base, float)
+    s = scale
+    parts = []
+    h = {"seedling": 4.0, "tomato": 10.0, "flower": 7.0, "herb": 4.5, "bulb": 2.0}.get(kind, 4.0) * s
+    if kind == "bulb":
+        parts.append(lathe([(0, 0.01), (0.4, 1.1), (1.4, 1.2), (2.4, 0.5), (3.2, 0.05)], tuple(b), (0, 0, 1), [mat("seed")] * 4, seg=16))
+        parts.append(rod(tuple(b + (0, 0, 3.0)), tuple(b + (0, 0, 4.2)), 0.18, mat("stem")))
+    else:
+        parts.append(rod(tuple(b), tuple(b + (0, 0, h)), 0.16 * s + 0.08, mat("stem"), seg=10))
+        n_leaf = {"seedling": 4, "tomato": 9, "flower": 5, "herb": 12}.get(kind, 4)
+        for i in range(n_leaf):
+            q = (i + 1) / (n_leaf + 1)
+            z = h * (0.25 + 0.7 * q) if kind != "herb" else h * rng.uniform(0.2, 0.95)
+            yaw = i * 2.4 + rng.uniform(-0.3, 0.3)
+            ln = (2.6 if kind != "herb" else 1.6) * s * (1.2 - 0.5 * q)
+            parts.append(_leaf(b + (0, 0, z), yaw, rng.uniform(0.25, 0.6), ln, ln * 0.55, "leaf" if i % 2 else "leaf_dark"))
+        if kind == "tomato":
+            for i in range(3):
+                a_ = i * 2.1 + 0.4
+                c = b + (1.6 * s * math.cos(a_), 1.6 * s * math.sin(a_), h * (0.45 + 0.12 * i))
+                parts.append(lathe([(-0.9 * s, 0.01), (-0.6 * s, 0.7 * s), (0, 0.95 * s), (0.6 * s, 0.75 * s), (0.85 * s, 0.01)], tuple(c), (0, 0, 1), [mat("tomato_red")] * 4, seg=16))
+        if kind == "flower":
+            top = b + (0, 0, h)
+            for i in range(8):
+                parts.append(_leaf(top, i * math.pi / 4, 0.15, 1.8 * s, 1.0 * s, "petal_pink"))
+            parts.append(lathe([(-0.2, 0.01), (0, 0.6 * s), (0.3, 0.01)], tuple(top + (0, 0, 0.08)), (0, 0, 1), [mat("petal_yellow")] * 2, seg=14))
+    m = merge(parts)
+    m.O[:] = obj
+    return m
+
+
+def trowel(tip, obj=772, hand=True):
+    """Garden trowel stabbing down into the soil at `tip`."""
+    d = np.array((0.45, -0.35, 0.82))
+    d /= np.linalg.norm(d)
+    side = np.cross((0, 0, 1.0), d)
+    side /= np.linalg.norm(side)
+    R = frame_from(d, side)
+    blade = prism([(0, 0), (1.5, -1.6), (6.0, -1.9), (7.0, -0.6), (7.0, 0.6), (6.0, 1.9), (1.5, 1.6)], -0.12, 0.12, mat=mat("steel"), bevel=0.06)
+    shank = rod((7.0, 0, 0), (8.6, 0, 0), 0.3, mat("steel_dark"))
+    handle = lathe([(0, 0.6), (1.0, 0.85), (5.0, 0.8), (6.2, 0.6), (6.3, 0.01)], (8.6, 0, 0), (1, 0, 0), [mat("tool_handle")] * 4, seg=18)
+    m = merge([blade, shank, handle]).xform(R, tuple(tip))
+    m.O[:] = obj
+    if hand:
+        anchor = np.array(tip, float) + d * 12.4
+        a = np.array((0.7, -0.6, 0.5))
+        fwd = -(a - d * (a @ d))
+        m = merge([m, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])
+    return m
+
+
+def watering_can(spout, pour=1.0, obj=774, hand=True, yaw=0.55, drop=9.0):
+    """Watering can whose rose sits at `spout`, tipped forward by pour 0..1, stream falling to the soil."""
+    s = np.array(spout, float)
+    body = lathe([(0, 0.01), (0, 3.0), (6.4, 3.0), (6.6, 2.2), (6.7, 0.01)], (0, 0, 0), (0, 0, 1), [mat("can_green")] * 4, seg=24)
+    sp = rod((-2.6, 0, 1.2), (-11.0, 0, 7.5), 0.42, mat("can_green"))
+    rose = lathe([(0, 0.45), (1.0, 1.0), (1.1, 0.01)], (-11.0, 0, 7.5), (-0.79, 0, 0.61), [mat("can_green")] * 2, seg=16)
+    hd = merge([rod((-1.6, 0, 6.5), (-0.6, 0, 9.2), 0.38, mat("can_green")), rod((-0.6, 0, 9.2), (2.4, 0, 9.2), 0.38, mat("can_green")),
+                rod((2.4, 0, 9.2), (3.0, 0, 5.5), 0.38, mat("can_green"))])
+    R = rot_z(yaw) @ rot_y(-0.55 * pour)
+    tip_local = np.array((-11.9, 0, 8.2))
+    off = s - R @ tip_local
+    parts = [merge([body, sp, rose, hd]).xform(R, tuple(off))]
+    if pour > 0.05:
+        for k in range(4):
+            o = np.array((0.35 * math.cos(k * 1.57), 0.35 * math.sin(k * 1.57), 0))
+            bot = np.array((s[0] + o[0] * 2.2 - 0.8, s[1] + o[1] * 2.2, s[2] - drop * min(1.0, pour * 1.4)))
+            parts.append(rod(tuple(s + o * 0.5), tuple(bot), 0.08, mat("water_blue"), seg=6))
+    out = merge(parts)
+    out.O[:] = obj
+    if hand:
+        d = R @ np.array((1.0, 0, 0))
+        anchor = R @ np.array((0.9, 0, 9.2)) + off
+        a = np.array((0.7, -0.6, 0.5))
+        fwd = -(a - d * (a @ d))
+        out = merge([out, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])
+    return out
+
+
+CHAIN_PITCH = 1.9
+
+
+def part_top(kind):
+    """Độ cao mặt trên của chi tiết xe máy nằm trên thảm (để vết bẩn, giọt dầu nằm đúng chỗ)."""
+    return {"chain": 1.75, "disc": 0.62, "plug": 2.2}.get(kind, 1.0)
+
+
+def chain_mesh(x0, x1, y, z0=0.0, obj=960):
+    """Đoạn xích nằm thẳng dọc x (phóng to cho dễ nhìn)."""
+    parts = []
+    n = max(2, int((x1 - x0) / CHAIN_PITCH))
+    for i in range(n):
+        x = x0 + i * CHAIN_PITCH
+        outer = i % 2 == 0
+        w = 0.95 if outer else 0.72
+        plate = _rounded_rect(x - 0.35, -0.7, x + CHAIN_PITCH + 0.35, 0.7, 0.6)
+        for sgn in (-1, 1):
+            parts.append(prism(plate, -0.12, 0.12, mat=mat("chain_steel" if outer else "chain_dark"), bevel=0.05).xform(rot_x(math.pi / 2), (0, y + sgn * w, z0 + 0.9)))
+        parts.append(rod((x, y - 0.9, z0 + 0.9), (x, y + 0.9, z0 + 0.9), 0.48, mat("chain_dark"), seg=12))
+        parts.append(rod((x, y - 1.15, z0 + 0.9), (x, y + 1.15, z0 + 0.9), 0.2, mat("chain_steel"), seg=8))
+    m = merge(parts)
+    m.O[:] = obj
+    return m
+
+
+def disc_mesh(cx, cy, R, z0=0.0, bolts=6, marked=(), obj=960):
+    """Đĩa phanh nằm phẳng, lỗ khoan và bulông quanh tâm."""
+    parts = [lathe([(0, R * 0.42), (0, R), (0.5, R), (0.5, R * 0.42), (0, R * 0.42)], (cx, cy, z0), (0, 0, 1), [mat("disc_steel")] * 4, seg=48)]
+    parts.append(lathe([(0, R * 0.15), (0, R * 0.46), (0.55, R * 0.46), (0.55, R * 0.15), (0, R * 0.15)], (cx, cy, z0), (0, 0, 1), [mat("steel_dark")] * 4, seg=36))
+    for k in range(18):
+        a = k * 2 * math.pi / 18
+        rr = R * (0.62 + 0.18 * (k % 2))
+        parts.append(disc((cx + rr * math.cos(a), cy + rr * math.sin(a), z0 + 0.52), R * 0.035, mat("hole"), n=10))
+    for i, (bx, by) in enumerate(bolt_points(cx, cy, R, bolts)):
+        hexp = [(0.62 * math.cos(j * math.pi / 3), 0.62 * math.sin(j * math.pi / 3)) for j in range(6)]
+        parts.append(prism(hexp, z0 + 0.55, z0 + 1.15, mat=mat("bolt_black"), bevel=0.06).xform(np.eye(3), (bx, by, 0)))
+        if i in marked:
+            parts.append(box(bx - 0.08, by - 0.55, bx + 0.08, by + 1.3, z0 + 0.58, z0 + 1.18, mat=mat("torque_mark"), bevel=0.02))
+    m = merge(parts)
+    m.O[:] = obj
+    return m
+
+
+def bolt_points(cx, cy, R, n=6):
+    return [(cx + R * 0.32 * math.cos(i * 2 * math.pi / n + 0.3), cy + R * 0.32 * math.sin(i * 2 * math.pi / n + 0.3)) for i in range(n)]
+
+
+def plug_mesh(x0, y, z0=0.0, obj=960):
+    """Bugi nằm dọc x, đầu điện cực ở bên phải (phóng to 1.6 lần)."""
+    k = 1.6
+    prof = [(0, 0.01), (0, 0.45), (0.9, 0.45), (1.0, 0.65), (4.4, 0.62), (4.6, 0.75), (4.7, 0.55)]
+    parts = [lathe([(s * k, r * k) for s, r in prof], (x0, y, z0 + 1.35), (1, 0, 0), [mat("plug_ceramic")] * 6, seg=20)]
+    hexp = [(0.0, 1.05 * k * math.cos(j * math.pi / 3 + math.pi / 6)) for j in range(6)]
+    parts.append(lathe([(0, 0.7 * k), (0, 1.0 * k), (1.1 * k, 1.0 * k), (1.1 * k, 0.7 * k)], (x0 + 4.7 * k, y, z0 + 1.35), (1, 0, 0), [mat("steel")] * 3, seg=6))
+    t0 = x0 + 5.8 * k
+    for j in range(8):
+        parts.append(lathe([(0, 0.48 * k), (0.12 * k, 0.56 * k), (0.25 * k, 0.48 * k)], (t0 + j * 0.25 * k, y, z0 + 1.35), (1, 0, 0), [mat("steel")] * 2, seg=16))
+    tip = t0 + 2.0 * k
+    parts.append(rod((tip, y, z0 + 1.35), (tip + 0.5 * k, y, z0 + 1.35), 0.12 * k, mat("steel_dark")))
+    parts.append(box(tip + 0.45 * k, -0.12 * k + y, tip + 0.62 * k, 0.12 * k + y, z0 + 1.35 - 0.45 * k, z0 + 1.35 + 0.32 * k, mat=mat("steel_dark"), bevel=0.02))
+    parts.append(box(tip - 0.1 * k, -0.12 * k + y, tip + 0.62 * k, 0.12 * k + y, z0 + 1.35 - 0.62 * k, z0 + 1.35 - 0.45 * k, mat=mat("steel_dark"), bevel=0.02))
+    m = merge(parts)
+    m.O[:] = obj
+    return m
+
+
+def plug_gap_point(x0, y, z0=0.0):
+    k = 1.6
+    return (x0 + 5.8 * k + 2.0 * k + 0.55 * k, y, z0 + 1.35 + 0.18 * k)
+
+
+def wrench(bolt, turn=0.0, obj=788, hand=True):
+    """Cờ lê vòng ôm bulông, xoay quanh bulông theo turn (rad)."""
+    R = rot_z(2.4 + turn)
+    ring = lathe([(0, 0.75), (0, 1.25), (0.35, 1.25), (0.35, 0.75), (0, 0.75)], (0, 0, 0), (0, 0, 1), [mat("steel")] * 4, seg=20)
+    arm = box(1.0, -0.5, 14.0, 0.5, 0.0, 0.35, mat=mat("steel"), bevel=0.12)
+    m = merge([ring, arm]).xform(R, tuple(np.array(bolt, float)))
+    m.O[:] = obj
+    if hand:
+        a = np.array(bolt, float) + R @ np.array((11.5, 0, 0.6))
+        m = merge([m, hand_on("fist", a, R @ frame_from((0, 1.0, 0), (1.0, 0, 0.0)), obj=obj + 1)])
+    return m
+
+
+def wire_brush(pos, rz=0.0, obj=789, hand=True):
+    """Bàn chải cước đang chà."""
+    R = rot_z(rz)
+    head = box(-3.0, -0.9, 3.0, 0.9, 0.7, 1.5, mat=mat("tool_handle"), bevel=0.2)
+    bris = box(-2.8, -0.75, 2.8, 0.75, 0.0, 0.7, mat=mat("steel"), bevel=0.05)
+    handle = box(3.0, -0.6, 11.0, 0.6, 0.9, 1.7, mat=mat("tool_handle"), bevel=0.3)
+    m = merge([head, bris, handle]).xform(R, tuple(pos))
+    m.O[:] = obj
+    if hand:
+        m = merge([m, hand_on("fist", np.array(pos) + R @ np.array((8.5, 0, 1.3)), R @ frame_from((0, 1.0, 0), (1.0, 0, 0.0)), obj=obj + 1)])
+    return m
+
+
+def feeler(gap, depth=1.0, obj=791, hand=True):
+    """Thước lá nhét vào khe điện cực bugi từ phía trước."""
+    g = np.array(gap, float)
+    blade = box(-0.35, -9.0 * depth, 0.35, 0.6, -0.04, 0.04, mat=mat("steel"), bevel=0.01)
+    hold = box(-1.2, -14.0 * depth - 1.0, 1.2, -9.0 * depth, -0.4, 0.4, mat=mat("tool_red"), bevel=0.2)
+    m = merge([blade, hold]).xform(np.eye(3), tuple(g + (0, -0.6, 0)))
+    m.O[:] = obj
+    if hand:
+        m = merge([m, hand_on("grab", g + (0.4, -12.5 * depth, 1.2), rot_z(1.6), obj=obj + 1)])
+    return m
+
+
+def press_hand(pos, rz=2.2, obj=798):
+    """Flat hand pressing on the work (smoothing tape)."""
+    return hand_on("flat", np.array(pos, float) + (1.0, -0.5, 0.4), rot_z(rz), obj=obj)
+
+
 def dust(seed, center, spread, z, n=60, age=1.0, obj=850):
     """Sawdust chips scattered around center; age 0..1 grows the pile."""
     rng = np.random.default_rng(seed)

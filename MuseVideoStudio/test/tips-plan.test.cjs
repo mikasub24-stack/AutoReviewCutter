@@ -95,3 +95,130 @@ test('Muse viết: cửa sổ Muse đóng giữa chừng thì đổi tài khoả
   assert.equal(asked.filter(i => !/Viết CHI TIẾT/.test(i)).length, 1, 'không hỏi lại dàn ý');
   assert.equal(asked.filter(i => /các mẹo số 1–2/.test(i)).length, 1, 'không viết lại mẹo 1–2');
 });
+
+test('Ống nước: Muse viết trên ống PVC tròn, cưa luôn vuông, có thao tác lắp cút; thao tác của mộc bị từ chối', () => {
+  assert.equal(P.options({ genre: 'plumbing' }).genre, 'plumbing');
+  assert.equal(P.options({ genre: 'xx' }).genre, 'woodworking');
+  const ins = P.buildTipsInstruction(P.options({ genre: 'plumbing' }), { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(ins, /ống nhựa PVC/); assert.match(ins, /"op":"fitting"/); assert.doesNotMatch(ins, /tấm gỗ phẳng/);
+  const raw = { boards: [{ id: 'A', length: 50, diameter: 3.2, color: 'pvc_blue' }], steps: [
+    { key: 'intro', say: ['Glued at the wrong angle.', 'Here is the fix.'], do: [] },
+    { label: 'Measure', say: ['Step one, measure thirty two centimeters and mark it on the top of the pipe.'], do: [{ op: 'measure', board: 'A', from: 0, to: 32 }] },
+    { label: 'Mark', say: ['Step two, draw a line all the way around the pipe.'], do: [{ op: 'line', board: 'A', at: 32, angle: 45 }] },
+    { label: 'X', say: ['Step three, mark the waste side with an X.'], do: [{ op: 'x', board: 'A', at: [42, 1.6] }, { op: 'screw', board: 'A', at: [4, 1] }] },
+    { label: 'Cut', say: ['Step four, cut on the waste side with even strokes.'], do: [{ op: 'cut', board: 'A', at: 32, angle: 60 }] },
+    { label: 'Elbow', say: ['Step five, push the elbow on with a quarter turn so the cement spreads.'], do: [{ op: 'fitting', board: 'A', end: 'right', at: 32, type: 'elbow' }] },
+    { key: 'result', say: ['The elbow points where you planned and the joint will not leak.', 'Square ends seat fully in the fitting.'], do: [{ op: 'check', text: 'Lined up' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'plumbing');
+  assert.deepEqual(r.tip.boards[0], { id: 'A', kind: 'pipe', length: 50, width: 3.2, thick: 3.2, diameter: 3.2, wood: 'pvc_blue' });
+  const ops = r.tip.steps.flatMap(s => s.do);
+  assert.equal(ops.find(o => o.op === 'cut').angle, 90); assert.equal(ops.find(o => o.op === 'line').angle, 90);
+  assert.deepEqual(ops.find(o => o.op === 'fitting'), { op: 'fitting', board: 'A', end: 'right', type: 'elbow', at: 32 });
+  assert.ok(r.issues.some(x => /screw/.test(x)), 'bắt vít không có ở ống nước');
+  assert.ok(P.normalizeTip({ ...raw, steps: raw.steps.map(s => s.label === 'Elbow' ? { ...s, do: [{ op: 'fitting', board: 'A' }] } : s) }, { n: 1, title: 't' }).issues.some(x => /fitting/.test(x)), 'mộc không có lắp cút');
+});
+
+test('Điện: dây bọc nhựa, tuốt vỏ, cút nối dây; lời dặn nhắc ngắt điện', () => {
+  const c = P.options({ genre: 'electrical' });
+  assert.equal(c.genre, 'electrical');
+  assert.match(P.buildOutlineInstruction(c), /ngắt điện/);
+  const ins = P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(ins, /"op":"strip"/); assert.match(ins, /wago\|cap\|sleeve/);
+  const raw = { boards: [{ id: 'A', length: 30, diameter: 9, color: 'wire_blue' }], steps: [
+    { key: 'intro', say: ['Bare copper outside a connector is a short waiting to happen.', 'Switch the power off, then try this.'], do: [] },
+    { label: 'Measure', say: ['Step one, measure eleven millimeters from the end of the wire and mark it.'], do: [{ op: 'measure', board: 'A', from: 28.9, to: 30 }] },
+    { label: 'Mark', say: ['Step two, draw a ring around the jacket at the mark.'], do: [{ op: 'line', board: 'A', at: 28.9 }] },
+    { label: 'Strip', say: ['Step three, score the jacket and slide it off the end.'], do: [{ op: 'strip', board: 'A', end: 'right', length: 1.1 }] },
+    { label: 'Connect', say: ['Step four, push the copper all the way into the connector.'], do: [{ op: 'fitting', board: 'A', end: 'right', type: 'elbow' }] },
+    { key: 'result', say: ['No copper shows outside the connector, so nothing can touch it.', 'The right strip length is what makes the joint tight.'], do: [{ op: 'check', text: 'Safe' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'electrical');
+  assert.deepEqual(r.tip.boards[0], { id: 'A', kind: 'cable', length: 30, width: 2.6, thick: 2.6, diameter: 2.6, wood: 'wire_blue' });
+  const ops = r.tip.steps.flatMap(s => s.do);
+  assert.deepEqual(ops.find(o => o.op === 'strip'), { op: 'strip', board: 'A', end: 'right', length: 1.1 });
+  assert.equal(ops.find(o => o.op === 'fitting').type, 'wago', 'loại cút lạ thành cút bấm');
+  assert.deepEqual(r.issues, []);
+});
+
+test('thể loại sơn: băng dính, quét sơn, bóc băng', () => {
+  const c = P.options({ genre: 'painting' });
+  assert.equal(c.genre, 'painting');
+  assert.match(P.buildOutlineInstruction(c), /băng dính/);
+  const ins = P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(ins, /"op":"paint"/);
+  assert.doesNotMatch(ins, /"op":"cut"/);
+  const st = (k, d) => ({ label: 'L' + k, say: ['Step ' + ['one', 'two', 'three', 'four'][k - 1] + ', press the tape down firmly along the pencil line here.'], do: d });
+  const raw = { boards: [{ id: 'A', length: 46, width: 20, thick: 1.8, wood: 'mdf' }], steps: [
+    { key: 'intro', say: ['Paint always creeps under the tape and ruins the line.', 'Here is the fix that stops it every time.'], do: [] },
+    st(1, [{ op: 'measure', board: 'A', from: 0, to: 10 }]), st(2, [{ op: 'tape', board: 'A', from: [1, 10.8], to: [45, 10.8] }]),
+    st(3, [{ op: 'paint', board: 'A', area: [0, 0, 99, 11.6], color: 'paint_navy' }, { op: 'cut', board: 'A', at: 5 }]), st(4, [{ op: 'peel', board: 'A', tape: 1 }]),
+    { key: 'result', say: ['A razor sharp line between the two colors, with no bleeding at all.', 'Peeling while wet stops the dried paint film from tearing off with the tape.'], do: [{ op: 'check', text: 'Crisp line' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'painting');
+  assert.equal(r.tip.boards[0].wood, 'mdf');
+  const ops = r.tip.steps.flatMap(s => s.do);
+  const paint = ops.find(o => o.op === 'paint');
+  assert.deepEqual(paint.area, [0, 0, 46, 11.6]);
+  assert.equal(paint.color, 'paint_navy');
+  assert.ok(r.issues.some(i => /cut/.test(i)));
+  assert.ok(!ops.some(o => o.op === 'cut'));
+});
+
+test('thể loại bếp và dọn nhà: vết bẩn có sẵn, rắc, xịt, chà, lau', () => {
+  const c = P.options({ genre: 'cleaning' });
+  assert.equal(c.genre, 'cleaning');
+  assert.match(P.buildOutlineInstruction(c), /baking soda/);
+  const ins = P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(ins, /"op":"scrub"/);
+  const st = (k, d) => ({ label: 'L' + k, say: ['Step ' + ['one', 'two', 'three', 'four'][k - 1] + ', work over the greasy spot slowly and evenly here.'], do: d });
+  const raw = { boards: [{ id: 'A', length: 46, width: 30, wood: 'stove_glass', stains: [{ at: [12, 10], size: 6, type: 'grease' }, { at: [40, 25], size: 3, type: 'blood' }] }], steps: [
+    { key: 'intro', say: ['Baked on grease will not wipe off a glass stovetop.', 'Here is a gentle fix that never scratches it.'], do: [] },
+    st(1, [{ op: 'sprinkle', board: 'A', at: [12, 10] }]), st(2, [{ op: 'spray', board: 'A', at: [12, 10] }]),
+    st(3, [{ op: 'scrub', board: 'A', at: [12, 10], r: 4 }, { op: 'cut', board: 'A', at: 5 }]), st(4, [{ op: 'note', board: 'A', text: 'Wait 5 min', at: [12, 10] }]),
+    { key: 'result', say: ['A sparkling stovetop with no grease left at all.', 'The soda lifts the grease while the vinegar loosens it, so nothing scratches.'], do: [{ op: 'check', text: 'Grease gone' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'cleaning');
+  const b = r.tip.boards[0];
+  assert.equal(b.wood, 'stove_glass');
+  assert.equal(b.stains[1].type, 'grease');
+  assert.ok(r.issues.some(i => /cut/.test(i)));
+  assert.ok(r.issues.some(i => /40, 25/.test(i)), 'vết bẩn không ai chà phải báo');
+  assert.ok(!r.issues.some(i => /12, 10/.test(i)));
+});
+
+test('thể loại làm vườn: đào trước rồi mới trồng', () => {
+  const c = P.options({ genre: 'gardening' });
+  assert.equal(c.genre, 'gardening');
+  assert.match(P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] }), /"op":"dig"/);
+  const st = (k, d) => ({ label: 'L' + k, say: ['Step ' + ['one', 'two', 'three', 'four'][k - 1] + ', work slowly around the young plant and keep the roots moist.'], do: d });
+  const raw = { boards: [{ id: 'A', length: 50, width: 28, wood: 'oak' }], steps: [
+    { key: 'intro', say: ['Tomato seedlings planted too shallow flop over in the first wind.', 'Here is how to plant them so they stand up strong.'], do: [] },
+    st(1, [{ op: 'dig', board: 'A', at: [10, 14] }]), st(2, [{ op: 'plant', board: 'A', at: [10, 14], type: 'tomato' }, { op: 'plant', board: 'A', at: [40, 14], type: 'cactus' }]),
+    st(3, [{ op: 'water', board: 'A', at: [10, 14] }]), st(4, [{ op: 'mulch', board: 'A', area: [0, 0, 80, 28] }]),
+    { key: 'result', say: ['Strong upright plants with deep roots all along the stem.', 'Tomatoes grow extra roots from a buried stem, so they drink and stand better.'], do: [{ op: 'check', text: 'Deep roots' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'gardening');
+  assert.equal(r.tip.boards[0].wood, 'soil');
+  const ops = r.tip.steps.flatMap(s => s.do);
+  assert.equal(ops.filter(o => o.op === 'plant')[1].type, 'seedling');
+  assert.deepEqual(ops.find(o => o.op === 'mulch').area, [0, 0, 50, 28]);
+  assert.ok(r.issues.some(i => /40, 14/.test(i)));
+  assert.ok(!r.issues.some(i => /10, 14/.test(i)));
+});
+
+test('thể loại xe máy: siết chỉ trên đĩa, đo khe chỉ trên bugi, không xịt dầu lên đĩa', () => {
+  const c = P.options({ genre: 'motorbike' });
+  assert.equal(c.genre, 'motorbike');
+  assert.match(P.buildTipsInstruction(c, { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] }), /"op":"tighten"/);
+  const st = (k, d) => ({ label: 'L' + k, say: ['Step ' + ['one', 'two', 'three', 'four'][k - 1] + ', snug the next bolt across the disc from the last one you did.'], do: d });
+  const raw = { boards: [{ id: 'A', kind: 'part', part: 'disc', length: 99 }, { id: 'B', kind: 'part', part: 'plug' }], steps: [
+    { key: 'intro', say: ['Bolts tightened in a circle can pull a brake disc out of true.', 'Here is the pattern mechanics use to keep it flat.'], do: [] },
+    st(1, [{ op: 'tighten', board: 'A', bolt: 1 }, { op: 'tighten', board: 'B', bolt: 2 }]), st(2, [{ op: 'tighten', board: 'A', bolt: 9 }]),
+    st(3, [{ op: 'gauge', board: 'B' }, { op: 'gauge', board: 'A' }]), st(4, [{ op: 'spray', board: 'A', with: 'lube' }]),
+    { key: 'result', say: ['An evenly clamped disc that runs true with no wobble.', 'Working across the circle pulls the disc down evenly, so it never warps.'], do: [{ op: 'check', text: 'Even clamp' }] }] };
+  const r = P.normalizeTip(raw, { n: 1, title: 't' }, 'motorbike');
+  assert.equal(r.tip.boards[0].length, 30);
+  assert.equal(r.tip.boards[1].part, 'plug');
+  const ops = r.tip.steps.flatMap(s => s.do);
+  assert.equal(ops.filter(o => o.op === 'tighten').length, 2);
+  assert.equal(ops.filter(o => o.op === 'tighten')[1].bolt, 6);
+  assert.equal(ops.filter(o => o.op === 'gauge').length, 1);
+  assert.ok(r.issues.some(i => /dầu lên đĩa/.test(i)));
+  assert.ok(r.issues.some(i => /tighten/.test(i)) && r.issues.some(i => /gauge/.test(i)));
+});

@@ -12,15 +12,20 @@ import math
 
 import numpy as np
 
-from scene import Camera, Light, mat, ribbon, disc
+from scene import Camera, Light, mat, ribbon, disc, lathe, merge, rot_z, rod, box
 import props
 from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, clamp01
-from film import Piece, Scene, chrome, ground, setup
+from film import Piece, PipePiece, CablePiece, Scene, chrome, ground, setup
 import script
 
-WOODS = ("pine", "oak", "walnut", "maple", "teak", "cherry")
+WOODS = ("pine", "oak", "walnut", "maple", "teak", "cherry", "mdf")
+SURFACES = ("soil", "counter_white", "stove_glass", "stainless", "tile_white", "granite_grey")
+STAINS = {"grease": "stain_grease", "coffee": "stain_coffee", "rust": "stain_rust", "limescale": "stain_lime", "dirt": "stain_dirt"}
+PAINTS = ("paint_white", "paint_navy", "paint_sage", "paint_terracotta", "paint_yellow", "paint_black")
+PIPES = ("pvc", "pvc_grey", "pvc_blue")       # ống nước: «board» kind "pipe", tròn, dài theo u
+WIRES = ("wire_red", "wire_blue", "wire_black", "wire_brown", "wire_green", "wire_grey")   # dây điện: kind "cable"
 GAP = 7.0                                  # between boards laid side by side
-DUR = {"measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
+DUR = {"tighten": 4.2, "gauge": 4.4, "dig": 4.6, "seed": 3.6, "plant": 4.8, "water": 4.6, "mulch": 4.4, "cover": 3.4, "spray": 3.8, "sprinkle": 3.8, "scrub": 6.2, "wipe": 5.6, "fitting": 4.6, "strip": 5.2, "tape": 4.4, "paint": 7.0, "peel": 4.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
        "glue": 3.8, "join": 4.4, "clamp": 3.2, "sand": 4.2, "note": 3.0, "check": 2.8}
 FACTOR = 1.15                              # working steps play a little slower (warp.py)
 
@@ -78,13 +83,22 @@ def centroid(poly):
     return (P[:, 0].min() + P[:, 0].max()) / 2, (P[:, 1].min() + P[:, 1].max()) / 2
 
 
+def make_piece(board, poly, thick, matname, obj, centre, jacket=False):
+    kind = getattr(board, "kind", "board")
+    if kind == "pipe" or jacket:                 # jacket: đoạn vỏ dây vừa tuốt ra (ống rỗng)
+        return PipePiece(poly, 0.0, thick, matname, obj, centre=centre, wall=0.5 if jacket else 0.12)
+    if kind == "cable":
+        return CablePiece(poly, 0.0, thick, matname, obj, centre=centre)
+    return Piece(poly, 0.0, thick, matname, obj, bevel=0.09, centre=centre)
+
+
 class Part:
     """One piece of a board between two events (a cut makes new parts)."""
 
-    def __init__(self, board, poly, t0, track, obj, matname, thick):
+    def __init__(self, board, poly, t0, track, obj, matname, thick, jacket=False):
         self.board, self.poly, self.t0, self.t1 = board, [tuple(map(float, p)) for p in poly], t0, 1e9
         self.c = centroid(self.poly)
-        self.piece = Piece(self.poly, 0.0, thick, matname, obj, bevel=0.09, centre=self.c)
+        self.piece = make_piece(board, self.poly, thick, matname, obj, self.c, jacket=jacket)
         self.track = track
 
     def pose(self, t):
@@ -104,7 +118,23 @@ class Board:
         self.W = max(1.5, _num(spec.get("width"), 8.0))
         self.T = min(8.0, max(0.6, _num(spec.get("thick"), 2.0)))
         w = str(spec.get("wood") or "pine").lower()
-        self.mat = w if w in WOODS else "pine"
+        self.mat = w if (w in WOODS or w in SURFACES) else "pine"
+        k = str(spec.get("kind") or "")
+        self.kind = k if k in ("pipe", "cable", "part") else "board"
+        self.part = None
+        if self.kind == "part":                      # xe máy: chi tiết nằm trên thảm cao su
+            pk = str(spec.get("part") or "chain")
+            self.part = pk if pk in ("chain", "disc", "plug") else "chain"
+            self.T = 0.4
+            self.mat = "shop_mat"
+        if self.kind == "pipe":                      # đường kính ngoài = bề rộng = bề dày
+            d = min(11.0, max(1.2, _num(spec.get("diameter"), _num(spec.get("width"), 3.2))))
+            self.W = self.T = d
+            self.mat = w if w in PIPES else "pvc"
+        elif self.kind == "cable":                   # dây điện: vẽ to hơn thật cho dễ nhìn (1.0–2.6)
+            d = min(2.6, max(1.0, _num(spec.get("diameter"), _num(spec.get("width"), 1.6))))
+            self.W = self.T = d
+            self.mat = w if w in WIRES else "wire_red"
         self.x0, self.y0 = x0, y0
         self.obj = obj
         poly = [(x0, y0), (x0 + self.L, y0), (x0 + self.L, y0 + self.W), (x0, y0 + self.W)]
@@ -157,7 +187,7 @@ def build_n(n):
         b = Board(bs, -L / 2, y, 100 + 20 * k)
         boards[b.id] = b
         order.append(b)
-        y += W + GAP
+        y += b.W + GAP
     span_y = y - GAP
     for b in order:                                   # centre the stack on y = 0
         dy = -span_y / 2
@@ -165,7 +195,7 @@ def build_n(n):
         for q in b.parts:
             q.poly = [(px, py + dy) for px, py in q.poly]
             q.c = centroid(q.poly)
-            q.piece = Piece(q.poly, 0.0, b.T, b.mat, b.obj, bevel=0.09, centre=q.c)
+            q.piece = make_piece(b, q.poly, b.T, b.mat, b.obj, q.c)
             q.track = Track(q.c[0], q.c[1], 0, 0)
     extent = max(max(b.L for b in order), span_y)
     first = order[0]
@@ -173,10 +203,39 @@ def build_n(n):
     def board(name):
         return boards.get(str(name or "")) or first
 
+    # ---- dọn dẹp: vết bẩn có sẵn từ đầu (thấy vấn đề trước), nước xịt, bột, bọt
+    dirt = []                                         # {b, x, y, r, mat, on, off, kind}
+    rng = np.random.default_rng(1000 + n)
+    for k, bs in enumerate(specs[:4]):
+        b = order[k]
+        for stn in (bs.get("stains") or [])[:8]:
+            at = stn.get("at") or [b.L / 2, b.W / 2]
+            cx, cy = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
+            size = min(12.0, max(1.0, _num(stn.get("size"), 4.0)))
+            m_ = STAINS.get(str(stn.get("type") or "grease"), "stain_grease")
+            for _ in range(int(10 + size * 2)):
+                a_, d_ = rng.uniform(0, 2 * math.pi), size * 0.5 * math.sqrt(rng.uniform(0, 1))
+                dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_) * 0.8,
+                             "r": size * rng.uniform(0.12, 0.24), "mat": m_, "on": -1.0, "off": 1e9, "kind": "stain"})
+
+    def sweep(b, pos, g0, g1, hx, hy, kinds=None):
+        """Đồ bẩn nằm dưới miếng bọt biển / khăn lúc nó đi qua thì biến mất."""
+        fit_all()
+        ts = np.arange(g0, g1, 0.04)
+        P = np.array([pos(tt) for tt in ts]) if len(ts) else np.zeros((0, 2))
+        for d in dirt:
+            if d["b"] is not b or d["off"] < g0 or (kinds and d["kind"] not in kinds):
+                continue
+            hit = (np.abs(P[:, 0] - d["x"]) < hx + d["r"] * 0.5) & (np.abs(P[:, 1] - d["y"]) < hy + d["r"] * 0.5) & (ts > d["on"])
+            if hit.any():
+                d["off"] = min(d["off"], float(ts[np.argmax(hit)]))
+
     pen = Pen(sfx)
     saw = Saw(sfx)
     carry = Carry()
     stickers = []          # (t_from, t_until, board, rest point, fn(t) -> mesh in rest frame)
+    tapes = []             # sơn: băng dính đã dán {b, a, c, w, p0, p1} (p0..p1: lúc bóc)
+    pegs = []              # làm vườn: que đánh dấu, nhổ đi khi đào lỗ ở đó
     events = []            # (t0, t1, fn(t, objs, ov)) props and labels, world frame
     joins = []             # (t, board a, board b, seam points (rest frame of a))
     focus = []             # (t0, t1, world point, dist, tilt)
@@ -185,7 +244,47 @@ def build_n(n):
         return b.part_at(p, t).world(p, t, z)
 
     def top(b):
-        return b.T + 0.016
+        return b.T + 0.016 + (props.part_top(b.part) if b.kind == "part" else 0.0)
+
+    def part_geo(b):
+        cx, cy = b.x0 + b.L / 2, b.y0 + b.W / 2
+        if b.part == "disc":
+            return {"c": (cx, cy), "R": min(b.L, b.W) * 0.42}
+        if b.part == "plug":
+            return {"x0": cx - 6.8, "y": cy}
+        return {"x0": b.x0 + 2.0, "x1": b.x0 + b.L - 2.0, "y": cy}
+    marks = {}                                        # bảng: board id -> [(t, bolt index)]
+    def fit_all():
+        """Xe máy: vết bẩn / giọt dầu nằm trên chi tiết, không lơ lửng trên thảm (mỗi thứ chỉnh một lần)."""
+        for d in dirt:
+            if d.get("fit"):
+                continue
+            d["fit"] = True
+            b = d["b"]
+            if b.kind != "part" or d["kind"] == "foam":
+                continue
+            g = part_geo(b)
+            if b.part == "chain":
+                d["x"] = min(max(d["x"], g["x0"]), g["x1"] - 1.0)
+                d["y"] = g["y"] + max(-0.85, min(0.85, (d["y"] - g["y"]) * 0.25))
+                d["r"] = min(d["r"], 0.45)
+            elif b.part == "plug":
+                d["x"] = min(max(d["x"], g["x0"]), g["x0"] + 13.0)
+                d["y"] = g["y"] + max(-0.6, min(0.6, (d["y"] - g["y"]) * 0.3))
+                d["r"] = min(d["r"], 0.4)
+            else:
+                cx_, cy_ = g["c"]
+                dx, dy = d["x"] - cx_, d["y"] - cy_
+                rr = math.hypot(dx, dy)
+                if rr > g["R"] * 0.95:
+                    d["x"], d["y"] = cx_ + dx / rr * g["R"] * 0.9, cy_ + dy / rr * g["R"] * 0.9
+
+    def surface(b):
+        """Ống / dây tròn: độ cao mặt ống tại (x, y) của khung gốc, để nét bút ôm theo ống. Tấm gỗ: None."""
+        if b.kind not in ("pipe", "cable"):
+            return None
+        r, cy = b.T / 2.0, b.y0 + b.W / 2.0
+        return lambda x, y: r + math.sqrt(max(0.0, r * r - (y - cy) ** 2)) + 0.03
 
     # ---- turn each action into timed motion
     for key, _, _ in tip["beats"]:
@@ -206,14 +305,17 @@ def build_n(n):
             t = t1
             b = board(o.get("board"))
             z = top(b)
+            sf = surface(b)
             if kind == "measure":
                 u0, u1 = _num(o.get("from"), 0.0), _num(o.get("to"), b.L / 2)
                 back = str(o.get("edge") or "front") == "back"
                 v = b.W + 0.7 if back else -0.7
+                if sf:                                   # ống: thước dây nằm dọc đỉnh ống
+                    v = b.W / 2
                 p0, p1 = b.p(u0, v), b.p(u1, v)
                 label = str(o.get("label") or "")[:18]
-                tick = b.p(u1, b.W - 0.8 if back else 0.8)
-                pen.dot(t0 + dur * 0.45, t0 + dur * 0.45 + 1.0, tick, z, r=0.36, ink="graphite",
+                tick = b.p(u1, b.W / 2 if sf else (b.W - 0.8 if back else 0.8))
+                pen.dot(t0 + dur * 0.45, t0 + dur * 0.45 + 1.0, tick, sf(*tick) if sf else z, r=0.36, ink="graphite",
                         attach=(b, (tick[0] + (0.5 if u1 < u0 else -0.5), tick[1])))   # stays on the measured piece
 
                 def tape_ev(tt, objs, ov, b=b, p0=p0, p1=p1, t0=t0, t1=t1, label=label, z=z):
@@ -239,12 +341,16 @@ def build_n(n):
                 else:
                     u = _num(o.get("at"), b.L / 2)
                     ang = math.radians(min(150.0, max(30.0, _num(o.get("angle"), 90.0))))
+                    if sf:
+                        ang = math.pi / 2
                     a = b.p(u, 0.0)
                     c = (a[0] + math.cos(ang) / math.sin(ang) * b.W, a[1] + b.W)
+                    if sf:                               # ống: vạch quanh nửa trên của ống
+                        a, c = b.p(u, b.W * 0.1), b.p(u, b.W * 0.9)
                     pts = [a, c]
-                    square = (a, ang)
+                    square = None if sf else (a, ang)
                 mid = tuple((np.array(pts[0]) + np.array(pts[1])) / 2)
-                pen.draw(t0 + 1.4, t1 - 0.6, pts, z, width=0.15, attach=(b, mid))
+                pen.draw(t0 + 1.4, t1 - 0.6, pts, z, width=0.22 if sf else 0.15, attach=(b, mid), surface=sf)
                 if square:
                     def sq_ev(tt, objs, ov, b=b, square=square, t0=t0, t1=t1, z=z):
                         if not (t0 <= tt < t1):
@@ -270,11 +376,13 @@ def build_n(n):
                     u = _num(at, b.L * 0.85)
                     p = b.p(u, b.W / 2)
                 r = min(1.6, b.W * 0.22)
-                pen.cross(t0 + 0.4, t1 - 0.3, p, z, r=r, attach=(b, p))
+                pen.cross(t0 + 0.4, t1 - 0.3, p, z, r=r, attach=(b, p), surface=sf)
                 focus.append((t0, t1, world_of(b, p, t0), 0.38, 40))
             elif kind == "cut":
                 u = _num(o.get("at"), b.L / 2)
                 ang = math.radians(min(150.0, max(30.0, _num(o.get("angle"), 90.0))))
+                if sf:                                   # ống cắt vuông
+                    ang = math.pi / 2
                 a = b.p(u, 0.0)
                 d = (math.cos(ang), math.sin(ang))
                 c = (a[0] + d[0] / d[1] * b.W, a[1] + b.W)
@@ -316,7 +424,14 @@ def build_n(n):
                 p = b.p(at[0], at[1])
                 w = world_of(b, p, t0)
                 if kind == "dot":
-                    pen.dot(t0 + 0.2, t1 - 0.2, p, z, attach=(b, p))
+                    pen.dot(t0 + 0.2, t1 - 0.2, p, sf(*p) if sf else z, attach=(b, p))
+                    if b.mat == "soil":                       # trên đất chấm bút không thấy: cắm thêm que đánh dấu trắng
+                        peg = merge([box(p[0] - 0.25, p[1] - 0.12, p[0] + 0.25, p[1] + 0.12, z - 0.5, z + 3.2, mat=mat("plug_ceramic"), bevel=0.05),
+                                     box(p[0] - 0.7, p[1] - 0.13, p[0] + 0.7, p[1] + 0.13, z + 2.0, z + 3.4, mat=mat("plug_ceramic"), bevel=0.08)])
+                        rec = {"b": b, "x": p[0], "y": p[1], "off": 1e9}
+                        pegs.append(rec)
+                        stickers.append((t1 - 0.3, 1e9, b, p, lambda tt, peg=peg, rec=rec: peg if tt < rec["off"] else None))
+
                 elif kind == "drill":
                     td = t0 + 0.8
 
@@ -367,15 +482,20 @@ def build_n(n):
                     pts = [b.p(b.L * 0.1, b.W - 0.6), b.p(b.L * 0.9, b.W - 0.6)]
                 else:
                     pts = [b.p(b.L - 0.6, 0.6), b.p(b.L - 0.6, b.W - 0.6)]
+                if sf:                                   # ống: vòng keo quanh đầu ống («at»: đầu ống sau khi cắt)
+                    ue = _num(o.get("at"), 0.0 if edge == "left" else b.L) + (0.9 if edge == "left" else -0.9)
+                    pts = [b.p(ue, b.W * 0.1), b.p(ue, b.W * 0.9)]
                 g0, g1 = t0 + 0.6, t1 - 0.6
                 mid = tuple((np.array(pts[0]) + np.array(pts[1])) / 2)
 
-                def bead(tt, pts=pts, g0=g0, g1=g1, z=z):
+                def bead(tt, pts=pts, g0=g0, g1=g1, z=z, sf=sf):
                     u = clamp01((tt - g0) / (g1 - g0))
                     if u <= 0.02:
                         return None
-                    q = [pts[0], tuple(np.array(pts[0]) + (np.array(pts[1]) - np.array(pts[0])) * u)]
-                    return ribbon([(x, yy, z + 0.02) for x, yy in q], 0.5, mat("glue_wet"), z=None, obj=960)
+                    p0, p1 = np.array(pts[0]), np.array(pts[0]) + (np.array(pts[1]) - np.array(pts[0])) * u
+                    q = [tuple(p0 + (p1 - p0) * k / 12.0) for k in range(13)] if sf else [tuple(p0), tuple(p1)]
+                    return ribbon([(x, yy, (sf(x, yy) if sf else z) + 0.02) for x, yy in q], 1.4 if sf else 0.5,
+                                  mat("pvc_primer" if sf else "glue_wet"), z=None, obj=960)
 
                 stickers.append((g0, 1e9, b, mid, bead))
 
@@ -391,6 +511,483 @@ def build_n(n):
                 events.append((g0 - 0.5, g1 + 0.5, gl_ev))
                 sfx.append((g0, "squeeze", g1 - g0))
                 focus.append((t0, t1, world_of(b, mid, t0), 0.45, 40))
+            elif kind == "strip" and b.kind == "cable":
+                end = str(o.get("end") or "right")
+                sgn = -1.0 if end == "left" else 1.0
+                lnum = min(b.L * 0.4, max(0.4, _num(o.get("length"), 1.2)))
+                ue = _num(o.get("at"), 0.0 if end == "left" else b.L)
+                uc = ue - sgn * lnum                      # chỗ dao khía vòng
+                a, c = b.p(uc, 0.0), b.p(uc, b.W)
+                part = b.part_at(b.p(uc - sgn * 0.3, b.W / 2), t0)
+                t_cut = t0 + dur * 0.55
+                kp = b.p(uc, b.W / 2)
+
+                def knife_ev(tt, objs, ov, b=b, kp=kp, t0=t0, t_cut=t_cut, part=part):
+                    if not (t0 + 0.3 <= tt < t_cut + 0.4):
+                        return
+                    w = part.world(kp, tt, b.T + 0.05)
+                    rock = math.sin((tt - t0) * 9.0) * 0.25
+                    objs.append(props.chisel(tuple(w), (0.35 + rock, -0.75, 0.55), width=0.9, arm=(0.6, -0.7, 0.6)))
+
+                events.append((t0 + 0.3, t_cut + 0.4, knife_ev))
+                sfx.append((t0 + 0.5, "scratch", t_cut - t0 - 0.5, 0.6))
+                plus, minus = split(part.poly, a, (0.0, 1.0))
+                if len(plus) >= 3 and len(minus) >= 3:
+                    part.t1 = t_cut
+                    keep, jacket = (minus, plus) if sgn > 0 else (plus, minus)
+                    st0 = part.pose(t_cut)
+                    R = np.array([[math.cos(st0[3]), -math.sin(st0[3])], [math.sin(st0[3]), math.cos(st0[3])]])
+
+                    def track_for(poly, st0=st0, R=R, part=part):
+                        cc = np.array(centroid(poly))
+                        pos = np.array(st0[:2]) + R @ (cc - np.array(part.c))
+                        return Track(pos[0], pos[1], st0[2], st0[3])
+
+                    kt = track_for(keep)
+                    kp_ = Part(b, keep, t_cut, kt, b.nobj, b.mat, b.T)
+                    jt = track_for(jacket)
+                    stj = jt.at(t_cut)
+                    off = R @ np.array([sgn * (lnum + 4.0), -3.0])
+                    jt.to(t_cut + 0.3, t_cut + 1.6, x=stj[0] + off[0], y=stj[1] + off[1], lift=0.8)
+                    jp = Part(b, jacket, t_cut, jt, b.nobj + 1, b.mat, b.T, jacket=True)
+                    b.nobj += 2
+                    b.parts += [kp_, jp]
+                    r = b.T / 2.0
+
+                    def core(tt, uc=uc, ue=ue, r=r):         # lõi đồng lộ ra, nằm trong khung của phần giữ lại
+                        p0 = b.p(uc, b.W / 2)
+                        return rod((p0[0], p0[1], r), (p0[0] + (ue - uc), p0[1], r), r * 0.4, mat("copper"), seg=14, obj=966)
+
+                    stickers.append((t_cut, 1e9, b, b.p(uc - sgn * 0.5, b.W / 2), core))
+                    sfx.append((t_cut + 0.3, "slide", 0.6))
+                focus.append((t0, t1, world_of(b, b.p(uc, b.W / 2), t0), 0.3, 40))
+            elif kind in ("tighten", "gauge") and b.kind == "part":
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                geo = part_geo(b)
+                if kind == "tighten":
+                    if b.part == "disc":
+                        pts = props.bolt_points(geo["c"][0], geo["c"][1], geo["R"])
+                        k = int(_num(o.get("bolt"), 1)) - 1
+                        k = max(0, min(len(pts) - 1, k))
+                        bx, by = pts[k]
+                        marks.setdefault(b.id, []).append((g1, k))
+                        bz = b.T + 1.15
+                    else:
+                        at = o.get("at") or [b.L / 2, b.W / 2]
+                        bx, by = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
+                        bz = z
+
+                    def tg_ev(tt, objs, ov, b=b, bx=bx, by=by, bz=bz, g0=g0, g1=g1):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        lift = 5 * (1 - seg(tt, g0 - 0.5, g0)) + 5 * seg(tt, g1, g1 + 0.5)
+                        q = clamp01((tt - g0) / (g1 - g0)) * 2.0
+                        turn = -0.9 * (q - int(q)) if q < 2 else -0.9
+                        objs.append(props.wrench((bx, by, bz - 0.55 + lift), turn=turn))
+                    events.append((g0 - 0.5, g1 + 0.5, tg_ev))
+                    sfx.append((g0 + 0.3, "creak", g1 - g0 - 0.6))
+                    sfx.append((g1 - 0.1, "snap", 0.3))
+                    focus.append((t0, t1, world_of(b, (bx, by), t0), 0.45, 40))
+                else:
+                    gx, gy, gz = props.plug_gap_point(geo["x0"], geo["y"], b.T) if b.part == "plug" else (b.x0 + b.L / 2, b.y0 + b.W / 2, z)
+
+                    def ga_ev(tt, objs, ov, gx=gx, gy=gy, gz=gz, g0=g0, g1=g1):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        ins = seg(tt, g0, g0 + 1.0) * (1 - seg(tt, g1 - 0.6, g1))
+                        objs.append(props.feeler((gx, gy - 6.0 * (1 - ins), gz)))
+                    events.append((g0 - 0.5, g1 + 0.5, ga_ev))
+                    sfx.append((g0 + 0.9, "tap", 0.3))
+                    focus.append((t0, t1, (gx, gy, gz), 0.35, 34))
+            elif kind in ("dig", "seed", "plant", "water", "cover"):
+                at = o.get("at") or [b.L / 2, b.W / 2]
+                cx, cy = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                if kind == "dig":
+                    rad = min(5.0, max(1.0, _num(o.get("r"), 2.2)))
+                    for pg in pegs:
+                        if pg["b"] is b and math.hypot(pg["x"] - cx, pg["y"] - cy) < rad + 2.0:
+                            pg["off"] = min(pg["off"], g0 + 0.1)
+                    dirt.append({"b": b, "x": cx, "y": cy, "r": rad, "mat": "soil_dark", "on": g0 + (g1 - g0) * 0.35, "off": 1e9, "kind": "hole"})
+                    for _ in range(26):                       # đất đào lên đổ bên cạnh
+                        a_, d_ = rng.uniform(-1.2, 0.4), rad * rng.uniform(1.2, 2.2)
+                        dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_), "r": rng.uniform(0.35, 0.8),
+                                     "mat": "soil", "on": g0 + (g1 - g0) * rng.uniform(0.3, 0.9), "off": 1e9, "kind": "mound", "z": 0.12 + rng.uniform(0, 0.3)})
+
+                    def dg_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        dip = 0.6 + 0.6 * math.sin((tt - g0) * 6.0)
+                        lift = 7 * (1 - seg(tt, g0 - 0.5, g0)) + 7 * seg(tt, g1, g1 + 0.5)
+                        w = world_of(b, (cx, cy), tt, z + 0.6 + dip + lift)
+                        objs.append(props.trowel(tuple(w)))
+                    events.append((g0 - 0.5, g1 + 0.5, dg_ev))
+                    sfx.append((g0 + 0.4, "sand", g1 - g0 - 0.6))
+                elif kind == "seed":
+                    for i in range(int(max(1, min(6, _num(o.get("count"), 3))))):
+                        dirt.append({"b": b, "x": cx + rng.uniform(-0.9, 0.9), "y": cy + rng.uniform(-0.9, 0.9), "r": 0.28,
+                                     "mat": "seed", "on": g0 + 0.6 + i * 0.35, "off": 1e9, "kind": "seed", "z": 0.16})
+
+                    def sd2_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                        w = world_of(b, (cx, cy), tt, z + 4.5 + lift)
+                        objs.append(props.press_hand(tuple(w), rz=2.4))
+                    events.append((g0 - 0.5, g1 + 0.5, sd2_ev))
+                    sfx.append((g0 + 0.6, "tap", 0.3))
+                elif kind == "cover":
+                    for d in dirt:
+                        if d["b"] is b and d["kind"] in ("hole", "seed", "mound") and math.hypot(d["x"] - cx, d["y"] - cy) < 6 and d["on"] < g0:
+                            d["off"] = min(d["off"], g0 + (g1 - g0) * rng.uniform(0.2, 0.8))
+
+                    def cv_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        k = math.sin((tt - g0) * 5.0) * 1.5
+                        lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                        w = world_of(b, (cx + k, cy), tt, z + 0.3 + lift)
+                        objs.append(props.press_hand(tuple(w), rz=2.2))
+                    events.append((g0 - 0.5, g1 + 0.5, cv_ev))
+                    sfx.append((g0, "sand", g1 - g0))
+                elif kind == "plant":
+                    pk = str(o.get("type") or "seedling")
+                    pk = pk if pk in ("seedling", "tomato", "flower", "herb", "bulb") else "seedling"
+                    tp = g0 + (g1 - g0) * 0.55
+                    for d in dirt:                         # cây vào lỗ: lấp đất quanh gốc
+                        if d["b"] is b and d["kind"] in ("hole", "mound") and math.hypot(d["x"] - cx, d["y"] - cy) < 6 and d["on"] < tp:
+                            d["off"] = min(d["off"], tp + 0.2 + rng.uniform(0, 0.9))
+                    sd_ = int(cx * 13 + cy * 7) % 997
+
+                    def pl_mesh(tt, cx=cx, cy=cy, z=z, pk=pk, sd_=sd_):
+                        return props.plant((cx, cy, z - 0.2), pk, seed=sd_)
+                    stickers.append((tp, 1e9, b, (cx, cy), pl_mesh))
+                    dirt.append({"b": b, "x": cx, "y": cy, "r": 0.01, "mat": "soil", "on": 1e9, "off": 1e9, "kind": "plantbase"})
+
+                    def pl_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, tp=tp, z=z, pk=pk, sd_=sd_):
+                        if not (g0 - 0.5 <= tt < tp + 0.6):
+                            return
+                        drop = 10.0 * (1 - seg(tt, g0, tp))
+                        w = world_of(b, (cx, cy), tt, z - 0.2 + drop)
+                        if tt < tp:
+                            objs.append(props.plant(tuple(w), pk, seed=sd_))
+                        hz = {"tomato": 7.0, "flower": 5.0}.get(pk, 2.6)
+                        objs.append(props.hand_on("grab", np.array(w) + (0.6, -0.3, hz + 6 * seg(tt, tp, tp + 0.6)), rot_z(2.3), obj=799))
+                    events.append((g0 - 0.5, tp + 0.6, pl_ev))
+                    sfx.append((tp, "tap", 0.3))
+                else:                                       # water: tưới quanh gốc, đất sẫm lại
+                    rad = min(8.0, max(1.5, _num(o.get("r"), 3.0)))
+                    for _ in range(30):
+                        a_, d_ = rng.uniform(0, 2 * math.pi), rad * math.sqrt(rng.uniform(0, 1))
+                        dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_), "r": rng.uniform(0.6, 1.3),
+                                     "mat": "soil_wet", "on": g0 + 0.4 + (g1 - g0 - 0.6) * (d_ / rad) * rng.uniform(0.4, 1.0), "off": 1e9, "kind": "wetsoil", "z": 0.02})
+
+                    def wt_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z):
+                        if not (g0 - 0.6 <= tt < g1 + 0.6):
+                            return
+                        pour = seg(tt, g0, g0 + 0.4) * (1 - seg(tt, g1 - 0.3, g1))
+                        lift = 5 * (1 - seg(tt, g0 - 0.6, g0)) + 5 * seg(tt, g1, g1 + 0.6)
+                        w = world_of(b, (cx + 2.6, cy - 0.4), tt, z + 6.0 + lift)
+                        objs.append(props.watering_can(tuple(w), pour=pour, drop=6.0 + lift))
+                    events.append((g0 - 0.6, g1 + 0.6, wt_ev))
+                    sfx.append((g0 + 0.3, "squeeze", g1 - g0 - 0.6))
+                focus.append((t0, t1, world_of(b, (cx, cy), t0), 0.5, 36))
+            elif kind == "mulch":
+                ar = o.get("area") or [0, 0, b.L, b.W]
+                u0, v0, u1, v1 = [_num(x) for x in (list(ar) + [0, 0, b.L, b.W])[:4]]
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                k_n = int(min(400, max(40, (u1 - u0) * (v1 - v0) * 0.6)))
+                for _ in range(k_n):
+                    x, y = b.p(rng.uniform(min(u0, u1), max(u0, u1)), rng.uniform(min(v0, v1), max(v0, v1)))
+                    if any(d["kind"] == "plantbase" and math.hypot(d["x"] - x, d["y"] - y) < 1.4 for d in dirt):
+                        continue
+                    dirt.append({"b": b, "x": x, "y": y, "r": rng.uniform(0.25, 0.5), "mat": "mulch", "on": g0 + (g1 - g0) * rng.uniform(0, 1),
+                                 "off": 1e9, "kind": "mulch", "z": 0.06 + rng.uniform(0, 0.12)})
+                mid = b.p((u0 + u1) / 2, (v0 + v1) / 2)
+
+                def ml_ev(tt, objs, ov, b=b, mid=mid, g0=g0, g1=g1, z=z, u0=u0, u1=u1):
+                    if not (g0 - 0.5 <= tt < g1 + 0.5):
+                        return
+                    k = math.sin((tt - g0) * 2.2) * (abs(u1 - u0) * 0.35)
+                    lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                    w = world_of(b, (mid[0] + k, mid[1]), tt, z + 3.5 + lift)
+                    objs.append(props.press_hand(tuple(w), rz=2.3))
+                events.append((g0 - 0.5, g1 + 0.5, ml_ev))
+                sfx.append((g0, "sand", g1 - g0))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.6, 36))
+            elif kind in ("spray", "sprinkle"):
+                at = o.get("at") or [b.L / 2, b.W / 2]
+                cx, cy = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
+                rad = min(10.0, max(1.5, _num(o.get("r"), 4.0)))
+                g0, g1 = t0 + 0.6, t1 - 0.7
+                if kind == "spray":
+                    puffs = [g0 + (g1 - g0) * q for q in (0.1, 0.45, 0.8)]
+                    for pf in puffs:
+                        for _ in range(26):
+                            a_, d_ = rng.uniform(0, 2 * math.pi), rad * math.sqrt(rng.uniform(0, 1))
+                            dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_), "r": rng.uniform(0.12, 0.34),
+                                         "mat": "oil" if str(o.get("with") or "") == "lube" else "water_drop", "on": pf + 0.05 + d_ * 0.01, "off": 1e9, "kind": "wet"})
+                        sfx.append((pf, "zip", 0.35))
+
+                    def sp_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z, puffs=puffs, rad=rad):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                        w = np.array(world_of(b, (cx, cy), tt, z))
+                        noz = w + (6.0, -5.0, 8.0 + lift)
+                        objs.append(props.spray_bottle(tuple(noz)))
+                        for pf in puffs:                      # màn sương xịt bay từ vòi xuống vết bẩn
+                            q = (tt - pf) / 0.45
+                            if 0 <= q < 1:
+                                r_ = np.random.default_rng(int(pf * 100))
+                                ms = []
+                                for _ in range(40):
+                                    a_, d_ = r_.uniform(0, 2 * math.pi), rad * math.sqrt(r_.uniform(0, 1))
+                                    end = w + (d_ * math.cos(a_), d_ * math.sin(a_), 0.1)
+                                    f_ = min(1.0, q * r_.uniform(1.0, 1.8))
+                                    p_ = noz + (end - noz) * f_
+                                    ms.append(box(p_[0] - 0.09, p_[1] - 0.09, p_[0] + 0.09, p_[1] + 0.09, p_[2] - 0.09, p_[2] + 0.09, mat=mat("water_blue"), bevel=0.04))
+                                objs.append(merge(ms))
+                    events.append((g0 - 0.5, g1 + 0.5, sp_ev))
+                else:
+                    for _ in range(160):
+                        a_, d_ = rng.uniform(0, 2 * math.pi), rad * math.sqrt(rng.uniform(0, 1))
+                        dirt.append({"b": b, "x": cx + d_ * math.cos(a_), "y": cy + d_ * math.sin(a_), "r": rng.uniform(0.1, 0.24),
+                                     "mat": "powder", "on": g0 + (g1 - g0) * rng.uniform(0, 0.95), "off": 1e9, "kind": "powder"})
+                    sfx.append((g0, "sand", (g1 - g0) * 0.6))
+
+                    def sh_ev(tt, objs, ov, b=b, cx=cx, cy=cy, g0=g0, g1=g1, z=z, rad=rad):
+                        if not (g0 - 0.5 <= tt < g1 + 0.5):
+                            return
+                        lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                        q = (tt - g0) * 2.4
+                        w = world_of(b, (cx + rad * 0.5 * math.sin(q), cy + rad * 0.4 * math.cos(q)), tt, z)
+                        objs.append(props.shaker(tuple(np.array(w) + (1.5, -1.0, 6.0 + lift))))
+                    events.append((g0 - 0.5, g1 + 0.5, sh_ev))
+                focus.append((t0, t1, world_of(b, (cx, cy), t0), 0.5, 40))
+            elif kind in ("scrub", "wipe"):
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                if kind == "scrub":
+                    at = o.get("at") or [b.L / 2, b.W / 2]
+                    cx, cy = b.p(_num(at[0], b.L / 2), _num(at[1] if len(at) > 1 else b.W / 2, b.W / 2))
+                    rad = min(10.0, max(1.5, _num(o.get("r"), 4.0)))
+
+                    def pos(tt, cx=cx, cy=cy, rad=rad, g0=g0):
+                        q = max(0.0, tt - g0)
+                        return (cx + rad * 0.8 * math.sin(q * 5.2), cy + rad * 0.75 * math.sin(q * 3.1 + 0.7))
+                    hx, hy, prop = (3.0, 0.9, props.wire_brush) if b.kind == "part" else (3.6, 2.2, props.sponge)
+                    for k_ in range(int((g1 - g0) / 0.12)):          # bọt theo đường cọ
+                        tt = g0 + k_ * 0.12
+                        px, py = pos(tt)
+                        dirt.append({"b": b, "x": px + rng.uniform(-2.6, 2.6), "y": py + rng.uniform(-1.8, 1.8), "r": rng.uniform(0.25, 0.6),
+                                     "mat": "foam", "on": tt + 0.1, "off": 1e9, "kind": "foam", "end": g1})
+                    sweep(b, pos, g0, g1, hx, hy, kinds=("stain", "wet", "powder"))
+                    sfx.append((g0, "sand", g1 - g0))
+                    mid = (cx, cy)
+                else:
+                    ar = o.get("area") or [0, 0, b.L, b.W]
+                    u0, v0, u1, v1 = [_num(x) for x in (list(ar) + [0, 0, b.L, b.W])[:4]]
+                    u0, u1 = sorted((max(0.0, u0), min(b.L, u1)))
+                    v0, v1 = sorted((max(0.0, v0), min(b.W, v1)))
+                    rows = max(1, int(math.ceil((v1 - v0) / 6.0)))
+                    rh = (v1 - v0) / rows
+
+                    def pos(tt, g0=g0, g1=g1, rows=rows, u0=u0, u1=u1, v0=v0, rh=rh, b=b):
+                        q = clamp01((tt - g0) / (g1 - g0)) * rows
+                        i = min(rows - 1, int(q))
+                        f = q - i
+                        x = u0 + (u1 - u0) * (f if i % 2 == 0 else 1 - f)
+                        return (b.x0 + x, b.y0 + v0 + rh * (i + 0.5))
+                    hx, hy, prop = 5.0, max(3.6, rh * 0.55), props.cloth
+                    sweep(b, pos, g0, g1, hx, hy)
+                    sfx.append((g0, "slide", g1 - g0))
+                    mid = (b.x0 + (u0 + u1) / 2, b.y0 + (v0 + v1) / 2)
+
+                def sc_ev(tt, objs, ov, b=b, pos=pos, g0=g0, g1=g1, z=z, prop=prop):
+                    if not (g0 - 0.5 <= tt < g1 + 0.5):
+                        return
+                    lift = 7 * (1 - seg(tt, g0 - 0.5, g0)) + 7 * seg(tt, g1, g1 + 0.5)
+                    px, py = pos(min(max(tt, g0), g1))
+                    over = 0.6 if (b.kind == "part" and b.part == "disc") else 0.0      # khăn đi trên đầu bulông, không xuyên qua
+                    w = world_of(b, (px, py), tt, z + 0.02 + lift + over)
+                    objs.append(prop(tuple(w)))
+                events.append((g0 - 0.5, g1 + 0.5, sc_ev))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.55, 38))
+            elif kind == "tape":
+                # băng dính giấy dán thẳng từ «from» tới «to», tay miết theo
+                f_, e_ = o.get("from") or [0, b.W / 2], o.get("to") or [b.L, b.W / 2]
+                a = np.array(b.p(*(list(f_) + [0, 0])[:2]), float)
+                c = np.array(b.p(*(list(e_) + [0, 0])[:2]), float)
+                g0, g1 = t0 + 0.5, t1 - 0.6
+                rec = {"b": b, "a": a, "c": c, "w": 1.6, "p0": 1e9, "p1": 1e9}
+                tapes.append(rec)
+                mid = tuple((a + c) / 2)
+
+                def tape_mesh(tt, a=a, c=c, g0=g0, g1=g1, rec=rec, z=z):
+                    u = clamp01((tt - g0) / (g1 - g0))
+                    s0 = clamp01((tt - rec["p0"]) / max(0.1, rec["p1"] - rec["p0"])) if tt >= rec["p0"] else 0.0
+                    if u <= 0.01 or s0 >= u - 0.01:
+                        return None
+                    pa, pb = a + (c - a) * s0, a + (c - a) * u
+                    return ribbon([(pa[0], pa[1], z + 0.03), (pb[0], pb[1], z + 0.03)], rec["w"], mat("tape_blue"), z=None, obj=961)
+
+                stickers.append((g0, 1e9, b, mid, tape_mesh))
+
+                def tape_hand(tt, objs, ov, b=b, a=a, c=c, g0=g0, g1=g1, z=z):
+                    if not (g0 - 0.3 <= tt < g1 + 0.4):
+                        return
+                    u = clamp01((tt - g0) / (g1 - g0))
+                    w = world_of(b, tuple(a + (c - a) * u), tt, z)
+                    objs.append(props.press_hand(tuple(w)))
+
+                events.append((g0 - 0.3, g1 + 0.4, tape_hand))
+                sfx.append((g0, "zip", g1 - g0))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.5, 40))
+            elif kind == "paint":
+                # cọ quét từng hàng trên vùng «area» [u0, v0, u1, v1]; sơn đè lên băng dính, bóc băng thì chỗ đó sạch
+                ar = o.get("area") or [0, 0, b.L, b.W]
+                u0, v0, u1, v1 = [_num(x) for x in (list(ar) + [0, 0, b.L, b.W])[:4]]
+                u0, u1 = sorted((max(0.0, u0), min(b.L, u1)))
+                v0, v1 = sorted((max(0.0, v0), min(b.W, v1)))
+                color = str(o.get("color") or "paint_white")
+                color = color if color in PAINTS else "paint_white"
+                rows = max(2, int(math.ceil((v1 - v0) / 1.5)))
+                rh = (v1 - v0) / rows
+                pieces = []                               # (x0, x1, y, tape rec or None)
+                for i in range(rows):
+                    y = b.y0 + v0 + rh * (i + 0.5)
+                    xa, xb = b.x0 + u0, b.x0 + u1
+                    cuts = [(xa, xb, None)]
+                    for rec in tapes:
+                        if rec["b"] is not b:
+                            continue
+                        lo, hi = np.minimum(rec["a"], rec["c"]) - rec["w"] / 2, np.maximum(rec["a"], rec["c"]) + rec["w"] / 2
+                        if not (lo[1] <= y <= hi[1]):
+                            continue
+                        nxt = []
+                        for x0_, x1_, r_ in cuts:
+                            if r_ is not None or x1_ <= lo[0] or x0_ >= hi[0]:
+                                nxt.append((x0_, x1_, r_))
+                                continue
+                            if x0_ < lo[0]:
+                                nxt.append((x0_, lo[0], None))
+                            nxt.append((max(x0_, lo[0]), min(x1_, hi[0]), rec))
+                            if x1_ > hi[0]:
+                                nxt.append((hi[0], x1_, None))
+                        cuts = nxt
+                    pieces.append((i, cuts, y))
+                g0, g1 = t0 + 0.6, t1 - 0.6
+                span = (u1 - u0) * rows
+                mid = (b.x0 + (u0 + u1) / 2, b.y0 + (v0 + v1) / 2)
+
+                def where(tt, g0=g0, g1=g1, rows=rows, u0=u0, u1=u1, v0=v0, rh=rh):
+                    q = clamp01((tt - g0) / (g1 - g0)) * rows
+                    i = min(rows - 1, int(q))
+                    f = q - i
+                    x = u0 + (u1 - u0) * (f if i % 2 == 0 else 1 - f)   # đi rồi về như quét cọ thật
+                    return i, f, b.x0 + x, b.y0 + v0 + rh * (i + 0.5)
+
+                def paint_mesh(tt, pieces=pieces, rh=rh, z=z, color=color, where=where, rows=rows, g1=g1):
+                    i, f, xc, _ = where(tt)
+                    done = rows if tt >= g1 else i
+                    ms = []
+                    for k, cuts, y in pieces:
+                        if k > done:
+                            break
+                        for x0_, x1_, rec in cuts:
+                            if rec is not None and tt >= rec["p1"]:
+                                continue                  # bóc băng xong: chỗ dưới băng sạch
+                            if k == done:                 # hàng đang quét: phần cọ đã qua
+                                if k % 2 == 0:
+                                    x1_ = min(x1_, xc)
+                                else:
+                                    x0_ = max(x0_, xc)
+                                if x1_ - x0_ < 0.05:
+                                    continue
+                            ext = rh * 1.04 * 0.5 * 0.55       # ribbon kéo dài hai đầu: bù lại để sơn không tràn ra ngoài tấm
+                            if x1_ - x0_ <= 2 * ext + 0.02:
+                                continue
+                            m = ribbon([(x0_ + ext, y, z + 0.045), (x1_ - ext, y, z + 0.045)], rh * 1.04, mat(color), z=None, obj=962)
+                            if m is not None:
+                                ms.append(m)
+                    return merge(ms) if ms else None
+
+                stickers.append((g0, 1e9, b, mid, paint_mesh))
+
+                def brush_ev(tt, objs, ov, b=b, g0=g0, g1=g1, z=z, color=color, where=where):
+                    if not (g0 - 0.5 <= tt < g1 + 0.5):
+                        return
+                    i, f, xc, yc = where(min(max(tt, g0), g1))
+                    lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
+                    w = world_of(b, (xc, yc), tt, z + 0.25 + lift)
+                    sway = 0.35 if i % 2 == 0 else -0.35
+                    objs.append(props.brush(tuple(w), (0.35 + sway * 0.3, -0.75, 0.55), paint=color, arm=(0.6, -0.7, 0.6)))
+
+                events.append((g0 - 0.5, g1 + 0.5, brush_ev))
+                sfx.append((g0, "squeeze", (g1 - g0) * 0.5))
+                sfx.append((g0 + (g1 - g0) * 0.5, "squeeze", (g1 - g0) * 0.5))
+                focus.append((t0, t1, world_of(b, mid, t0), 0.6, 38))
+            elif kind == "peel":
+                k = int(_num(o.get("tape"), len(tapes))) - 1
+                if not tapes:
+                    continue
+                rec = tapes[max(0, min(len(tapes) - 1, k))]
+                rec["p0"], rec["p1"] = t0 + 0.5, t1 - 0.6
+
+                def peel_hand(tt, objs, ov, rec=rec):
+                    if not (rec["p0"] - 0.3 <= tt < rec["p1"] + 0.5):
+                        return
+                    u = clamp01((tt - rec["p0"]) / (rec["p1"] - rec["p0"]))
+                    pt = rec["a"] + (rec["c"] - rec["a"]) * u
+                    w = world_of(rec["b"], tuple(pt), tt, top(rec["b"]) + 1.6 + 2.0 * u)
+                    objs.append(props.press_hand(tuple(w), rz=2.6))
+
+                events.append((rec["p0"] - 0.3, rec["p1"] + 0.5, peel_hand))
+                sfx.append((rec["p0"], "zip", rec["p1"] - rec["p0"]))
+                focus.append((t0, t1, world_of(rec["b"], tuple((rec["a"] + rec["c"]) / 2), t0), 0.5, 40))
+            elif kind == "fitting":
+                # ống nước: cút nối / co / tê lồng vào đầu ống rồi đi theo ống
+                end = str(o.get("end") or "right")
+                shape = str(o.get("type") or "coupling").lower()
+                r = b.T / 2.0
+                R_ = r * 1.2
+                ue = _num(o.get("at"), 0.0 if end == "left" else b.L)
+                sgn = -1.0 if end == "left" else 1.0
+                p_end = b.p(ue, b.W / 2)
+                f0, f1 = t0 + 0.5, t1 - 0.8
+                colr = "pvc_grey" if str(o.get("color") or "") != "white" else "pvc"
+                depth = r * 1.4                           # đoạn ống lồng vào trong cút
+
+                def fit_mesh(tt, p_end=p_end, sgn=sgn, r=r, R_=R_, f0=f0, f1=f1, shape=shape, depth=depth, colr=colr):
+                    u = seg(tt, f0, f1)
+                    slide = (1.0 - u) * 6.0 * sgn         # trượt từ ngoài vào
+                    x0 = p_end[0] - sgn * depth + slide
+                    cz = r
+                    prof = [(0, R_ * 0.8), (0, R_), (depth * 2.0, R_), (depth * 2.0, R_ * 0.8)]
+                    m = [lathe(prof, (x0, p_end[1], cz), (sgn, 0.0, 0.0), [mat(colr)] * 3, seg=36, obj=965)]
+                    if shape in ("wago", "cap", "sleeve"):   # cút nối dây điện
+                        xe = p_end[0] + slide
+                        if shape == "wago":               # cút bấm: hộp trong, cần gạt cam
+                            box_ = props.box(xe - sgn * r * 3.0, p_end[1] - r * 2.2, xe + sgn * r * 2.6, p_end[1] + r * 2.2, 0.0, r * 3.0,
+                                             mat=mat("connector_clear"), bevel=0.25)
+                            lever = props.box(xe - sgn * r * 2.6, p_end[1] - r * 1.6, xe - sgn * r * 0.6, p_end[1] + r * 1.6, r * 3.0, r * 3.6,
+                                              mat=mat("connector_orange"), bevel=0.15)
+                            return merge([box_, lever])
+                        if shape == "cap":                # chụp xoắn hình nón
+                            return lathe([(0, r * 1.9), (r * 2.6, r * 1.7), (r * 4.2, r * 0.9), (r * 4.4, 0.001)],
+                                         (xe - sgn * r * 1.2, p_end[1], r), (sgn, 0.0, 0.0), [mat("connector_orange")] * 3, seg=24, obj=965)
+                        return lathe([(0, r * 1.15), (r * 5.0, r * 1.15)], (xe - sgn * r * 4.0, p_end[1], r), (sgn, 0.0, 0.0),
+                                     [mat("wire_black")], seg=24, obj=965)   # ống co nhiệt
+                    if shape in ("elbow", "tee"):         # nhánh quay sang sau (+y)
+                        m.append(lathe([(0, R_ * 0.8), (0, R_), (depth * 1.6, R_), (depth * 1.6, R_ * 0.8)],
+                                       (x0 + sgn * (depth + R_ * 0.9), p_end[1] + R_ * 0.2, cz), (0.0, 1.0, 0.0),
+                                       [mat(colr)] * 3, seg=36, obj=965))
+                    return merge(m)
+
+                stickers.append((f0 - 0.01, 1e9, b, tuple(b.main(f0).c), fit_mesh))   # đi theo phần ống / dây chính
+                sfx.append((f1 - 0.1, "tap", 1.0))
+                sfx.append((f0, "slide", 0.7))
+                focus.append((t0, t1, world_of(b, p_end, t0), 0.42, 38))
             elif kind == "join":
                 other = boards.get(str(o.get("to") or ""))
                 if other is None or other is b:
@@ -537,6 +1134,53 @@ def build_n(n):
     if res is not None:
         cam.to(res.t0, res.t0 + 1.6, Camera(target=(0, 0, 0.5), dist=dist_wide * 0.95, tilt=30, azim=-14, fov=24))
         cam.to(res.t1 - 2.5, res.t1, Camera(target=(0, 0, 0.5), dist=dist_wide * 0.9, tilt=32, azim=12, fov=24))
+
+    fit_all()
+    dirt[:] = [d for d in dirt if not (d["kind"] == "foam" and d["b"].kind == "part")]
+    for d in dirt:                                    # bọt không ai lau thì tan dần sau khi chà xong
+        if d["kind"] == "foam" and d["off"] > 1e8:
+            d["off"] = d["end"] + 1.2 + rng.uniform(0, 1.0)
+    for b in order:                                   # xe máy: chi tiết trên thảm
+        if b.kind == "part":
+            geo = part_geo(b)
+            if b.part == "chain":
+                pm = props.chain_mesh(geo["x0"], geo["x1"], geo["y"], b.T)
+                stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), lambda tt, pm=pm: pm))
+            elif b.part == "plug":
+                pm = props.plug_mesh(geo["x0"], geo["y"], b.T)
+                stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), lambda tt, pm=pm: pm))
+            else:
+                cache = {}
+                mk = marks.get(b.id, [])
+
+                def disc_fn(tt, geo=geo, b=b, mk=mk, cache=cache):
+                    key = tuple(sorted(k for t_, k in mk if tt >= t_))
+                    if key not in cache:
+                        cache[key] = props.disc_mesh(geo["c"][0], geo["c"][1], geo["R"], b.T, marked=key)
+                    return cache[key]
+                stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), disc_fn))
+    for b in order:                                   # luống đất: khung gỗ quanh
+        if b.mat == "soil":
+            fr = merge([box(b.x0 - 1.6, b.y0 - 1.6, b.x0 + b.L + 1.6, b.y0, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15),
+                        box(b.x0 - 1.6, b.y0 + b.W, b.x0 + b.L + 1.6, b.y0 + b.W + 1.6, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15),
+                        box(b.x0 - 1.6, b.y0, b.x0, b.y0 + b.W, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15),
+                        box(b.x0 + b.L, b.y0, b.x0 + b.L + 1.6, b.y0 + b.W, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15)])
+            stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), lambda tt, fr=fr: fr))
+    for b in order:
+        mine = [d for d in dirt if d["b"] is b]
+        if not mine:
+            continue
+        zz = top(b)
+
+        def dirt_mesh(tt, mine=mine, zz=zz):
+            ms = []
+            for d in mine:
+                if d["on"] <= tt < d["off"]:
+                    lift = d.get("z") or {"stain": 0.035, "wet": 0.07, "powder": 0.08, "foam": 0.1, "hole": 0.04}.get(d["kind"], 0.05)
+                    r = d["r"] * (min(1.0, (tt - d["on"]) / 0.15) if d["kind"] != "stain" else 1.0)
+                    ms.append(disc((d["x"], d["y"], zz + lift), max(0.04, r), mat(d["mat"]), n=10, obj=963))
+            return merge(ms) if ms else None
+        stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), dirt_mesh))
 
     def xform(attach, m):
         b, p = attach

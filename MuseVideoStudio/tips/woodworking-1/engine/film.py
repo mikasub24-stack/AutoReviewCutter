@@ -6,8 +6,8 @@ from PIL import Image
 
 import numpy as np
 
-from scene import (Camera, Light, Mesh, merge, material, mat, prism, box, ribbon, rot_x, rot_y, rot_z, srgb,
-                   WOOD, PLASTER, PAINT, METAL, MATTE, texture)
+from scene import (lathe, Camera, Light, Mesh, merge, material, mat, prism, box, ribbon, rot_x, rot_y, rot_z, srgb,
+                   WOOD, PLASTER, PAINT, METAL, MATTE, CLEAR, texture)
 import props
 from common import seg, pulse, clamp01
 
@@ -63,6 +63,75 @@ def setup():
     wood("maple", (226, 192, 142), (184, 140, 92), seed=5.0, spacing=0.7, fiber=0.45, pore=0.10, detail_k=1.2)
     wood("pine", (232, 196, 138), (168, 100, 46), seed=6.0, spacing=0.8, fiber=0.6, pore=0.08)
     wood("teak", (170, 110, 60), (100, 60, 30), seed=7.0, detail_k=1.7)
+    # ống nước: nhựa PVC trắng ngà, lòng ống tối hơn, cút nối xám
+    material("pvc", PAINT, srgb(232, 232, 226), rough=0.38, f0=0.045)
+    material("pvc_in", PAINT, srgb(150, 152, 150), rough=0.7, f0=0.02)
+    material("pvc_grey", PAINT, srgb(150, 158, 166), rough=0.42, f0=0.045)
+    material("pvc_blue", PAINT, srgb(70, 120, 190), rough=0.36, f0=0.045)
+    material("pvc_primer", PAINT, srgb(128, 52, 168), rough=0.25, f0=0.06)     # lớp lót tím trước khi bôi keo
+    # dây điện: vỏ nhựa các màu, lõi đồng, cút nối
+    material("copper", METAL, srgb(214, 128, 80), rough=0.22)
+    material("wire_red", PAINT, srgb(196, 36, 32), rough=0.32, f0=0.05)
+    material("wire_blue", PAINT, srgb(36, 84, 176), rough=0.32, f0=0.05)
+    material("wire_black", PAINT, srgb(30, 30, 32), rough=0.36, f0=0.05)
+    material("wire_brown", PAINT, srgb(110, 66, 38), rough=0.34, f0=0.05)
+    material("wire_green", PAINT, srgb(70, 150, 60), rough=0.32, f0=0.05)
+    material("wire_grey", PAINT, srgb(170, 172, 176), rough=0.36, f0=0.05)
+    material("connector_orange", PAINT, srgb(238, 122, 30), rough=0.3, f0=0.05)
+    material("connector_clear", PAINT, srgb(226, 230, 232), rough=0.2, f0=0.06)
+    # xe máy: thảm cao su, xích, đĩa phanh, bugi, dầu
+    material("shop_mat", PLASTER, srgb(46, 48, 52), fiber=0.02, pore=0.6, rough=0.85, f0=0.02)
+    material("chain_steel", METAL, (0.52, 0.53, 0.55), rough=0.3)
+    material("chain_dark", METAL, (0.30, 0.30, 0.31), rough=0.4)
+    material("disc_steel", METAL, (0.72, 0.73, 0.75), rough=0.18)
+    material("bolt_black", METAL, (0.22, 0.22, 0.23), rough=0.35)
+    material("plug_ceramic", PAINT, srgb(240, 238, 230), rough=0.15, f0=0.06)
+    material("oil", PAINT, srgb(140, 96, 30), rough=0.05, f0=0.1)
+    material("torque_mark", PAINT, srgb(250, 210, 40), rough=0.4, f0=0.04)
+    # làm vườn: đất, lá, hoa, quả, vỏ bào phủ gốc
+    material("soil", PLASTER, srgb(92, 66, 44), fiber=0.02, pore=0.95, rough=0.95, f0=0.0)
+    material("soil_dark", PLASTER, srgb(48, 34, 24), fiber=0.02, pore=0.95, rough=0.95, f0=0.0)
+    material("soil_wet", PLASTER, srgb(58, 40, 28), fiber=0.02, pore=0.9, rough=0.6, f0=0.03)
+    material("leaf", PAINT, srgb(70, 140, 56), rough=0.45, f0=0.04)
+    material("leaf_dark", PAINT, srgb(42, 104, 44), rough=0.45, f0=0.04)
+    material("stem", PAINT, srgb(96, 150, 70), rough=0.5, f0=0.03)
+    material("tomato_red", PAINT, srgb(214, 46, 32), rough=0.2, f0=0.06)
+    material("petal_pink", PAINT, srgb(236, 120, 160), rough=0.4, f0=0.04)
+    material("petal_yellow", PAINT, srgb(246, 200, 50), rough=0.4, f0=0.04)
+    material("seed", PAINT, srgb(214, 190, 140), rough=0.5, f0=0.03)
+    material("mulch", PLASTER, srgb(122, 82, 46), fiber=0.3, pore=0.5, rough=0.9, f0=0.0)
+    material("can_green", PAINT, srgb(46, 120, 90), rough=0.3, f0=0.06)
+    material("water_stream", CLEAR, srgb(170, 200, 230), alpha=0.35)
+    material("water_blue", PAINT, srgb(120, 170, 220), rough=0.05, f0=0.1)
+    # dọn dẹp: mặt bếp, vết bẩn, bọt, nước, bột
+    material("counter_white", PAINT, srgb(236, 234, 228), rough=0.25, f0=0.05)
+    material("stove_glass", PAINT, srgb(22, 22, 24), rough=0.07, f0=0.08)
+    material("stainless", METAL, (0.66, 0.67, 0.69), rough=0.22)
+    material("tile_white", PAINT, srgb(240, 240, 236), rough=0.12, f0=0.06)
+    material("granite_grey", PLASTER, srgb(120, 118, 114), fiber=0.02, pore=0.55, rough=0.35, f0=0.05)
+    material("stain_grease", PAINT, srgb(92, 60, 24), rough=0.14, f0=0.07)
+    material("stain_coffee", PAINT, srgb(92, 54, 30), rough=0.3, f0=0.05)
+    material("stain_rust", PLASTER, srgb(168, 82, 36), fiber=0.02, pore=0.6, rough=0.8, f0=0.0)
+    material("stain_lime", PLASTER, srgb(214, 214, 204), fiber=0.02, pore=0.7, rough=0.9, f0=0.0)
+    material("stain_dirt", PLASTER, srgb(98, 84, 66), fiber=0.02, pore=0.6, rough=0.85, f0=0.0)
+    material("water_drop", PAINT, srgb(200, 214, 226), rough=0.03, f0=0.12)
+    material("foam", PLASTER, srgb(250, 250, 248), fiber=0.02, pore=0.7, rough=0.9, f0=0.0)
+    material("powder", PLASTER, srgb(246, 244, 238), fiber=0.02, pore=0.8, rough=0.95, f0=0.0)
+    material("sponge_yellow", PLASTER, srgb(240, 200, 60), fiber=0.05, pore=0.9, rough=0.9, f0=0.0)
+    material("sponge_green", PLASTER, srgb(40, 120, 70), fiber=0.3, pore=0.6, rough=0.95, f0=0.0)
+    material("cloth_blue", PLASTER, srgb(60, 130, 200), fiber=0.2, pore=0.8, rough=0.95, f0=0.0)
+    material("bottle_clear", PAINT, srgb(214, 232, 240), rough=0.08, f0=0.08)
+    material("bottle_head", PAINT, srgb(230, 70, 60), rough=0.35, f0=0.05)
+    material("box_orange", PAINT, srgb(236, 120, 40), rough=0.5, f0=0.03)
+    # sơn: băng dính giấy xanh, các màu sơn, tấm MDF
+    material("tape_blue", PLASTER, srgb(64, 132, 214), fiber=0.04, pore=0.4, rough=0.85, f0=0.0)
+    material("paint_white", PAINT, srgb(244, 242, 236), rough=0.3, f0=0.05)
+    material("paint_navy", PAINT, srgb(36, 52, 92), rough=0.3, f0=0.05)
+    material("paint_sage", PAINT, srgb(132, 158, 124), rough=0.3, f0=0.05)
+    material("paint_terracotta", PAINT, srgb(196, 104, 70), rough=0.3, f0=0.05)
+    material("paint_yellow", PAINT, srgb(240, 196, 60), rough=0.3, f0=0.05)
+    material("paint_black", PAINT, srgb(28, 28, 30), rough=0.3, f0=0.05)
+    material("mdf", PLASTER, srgb(196, 160, 118), fiber=0.08, pore=0.45, rough=0.8, f0=0.02)
 
 
 def ground(matname="wall", z=0.0):
@@ -101,6 +170,49 @@ class Piece:
         z = self.z1 if z is None else z
         pts = np.concatenate([self.poly, np.full((len(self.poly), 1), z)], axis=1)
         return pts @ R.T + t
+
+
+class PipePiece(Piece):
+    """A length of round pipe lying along x. The footprint (poly) is the rectangle under it, so cuts and marks
+    work like on a board; the mesh is a tube with a wall, its inside visible at the cut ends."""
+
+    def __init__(self, poly, z0, z1, matname, obj, bevel=0.0, centre=None, wall=0.12):
+        self.poly = np.array(poly, float)
+        self.z0, self.z1 = z0, z1
+        x0, x1 = float(self.poly[:, 0].min()), float(self.poly[:, 0].max())
+        y0, y1 = float(self.poly[:, 1].min()), float(self.poly[:, 1].max())
+        r = (z1 - z0) / 2.0
+        ri = max(0.05, r * (1.0 - wall))
+        L = max(0.05, x1 - x0)
+        prof = [(0, ri), (0, r), (L, r), (L, ri), (0, ri)]
+        mats = [mat(matname), mat(matname), mat(matname), mat("pvc_in")]
+        self.mesh = lathe(prof, (x0, (y0 + y1) / 2.0, z0 + r), (1.0, 0.0, 0.0), mats, seg=36, obj=obj)
+        if centre is None:
+            centre = (x0 + x1) / 2, (y0 + y1) / 2
+        self.c = np.array([centre[0], centre[1], (z0 + z1) / 2.0])
+        self.obj = obj
+        self.extra = []
+
+
+class CablePiece(Piece):
+    """A length of insulated wire lying along x: solid, the copper core shows at a cut end."""
+
+    def __init__(self, poly, z0, z1, matname, obj, bevel=0.0, centre=None, core=0.42):
+        self.poly = np.array(poly, float)
+        self.z0, self.z1 = z0, z1
+        x0, x1 = float(self.poly[:, 0].min()), float(self.poly[:, 0].max())
+        y0, y1 = float(self.poly[:, 1].min()), float(self.poly[:, 1].max())
+        r = (z1 - z0) / 2.0
+        rc = r * core
+        L = max(0.05, x1 - x0)
+        prof = [(0, 0.001), (0, rc), (0, r), (L, r), (L, rc), (L, 0.001)]
+        mats = [mat("copper"), mat(matname), mat(matname), mat(matname), mat("copper")]
+        self.mesh = lathe(prof, (x0, (y0 + y1) / 2.0, z0 + r), (1.0, 0.0, 0.0), mats, seg=28, obj=obj)
+        if centre is None:
+            centre = (x0 + x1) / 2, (y0 + y1) / 2
+        self.c = np.array([centre[0], centre[1], (z0 + z1) / 2.0])
+        self.obj = obj
+        self.extra = []
 
 
 def chrome(S, t, n, title, tools):
