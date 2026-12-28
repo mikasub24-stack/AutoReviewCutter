@@ -970,6 +970,49 @@ def feeler(gap, depth=1.0, obj=791, hand=True):
     return m
 
 
+def pliers(jaw, back=(0.25, -0.75, 0.6), open_=0.0, kind="stripper", obj=792, hand=True, arm=(0.6, -0.7, 0.6)):
+    """Kìm điện: mỏ kìm ôm dây tại `jaw`, cán đi ngược theo `back` (lên, về phía người xem).
+    kind: stripper (kìm tuốt dây, mỏ có lỗ tuốt) hoặc cutter (kìm cắt). open_ 0 = khép, 1 = mở."""
+    d = np.array(back, float)
+    d /= np.linalg.norm(d)
+    side = np.cross((0, 0, 1.0), d)
+    side /= np.linalg.norm(side)
+    up = np.cross(d, side)
+    R = np.stack([d, side, up], axis=1)               # x: về phía cán, y: dọc dây, z: mặt mở mỏ
+    a = 0.06 + 0.3 * open_
+    piv = np.array((2.6, 0, 0))
+    grip = "grip_red" if kind == "stripper" else "grip_blue"
+    parts = []
+    for sgn in (1, -1):                              # hai má kìm xoay quanh chốt
+        Rj = rot_y(-sgn * a)
+        jaw_poly = [(-0.2, -0.55), (2.8, -0.75), (2.8, 0.75), (-0.2, 0.55)]
+        j = prism(jaw_poly, -0.28, 0.28, mat=mat("steel_dark"), bevel=0.08)
+        j = j.xform(rot_x(math.pi / 2), (0, 0, 0))     # tấm mỏ đứng trong mặt x-z
+        j = j.xform(np.eye(3), (0, 0, sgn * 0.32))
+        j = j.xform(Rj, tuple(piv - Rj @ piv))
+        parts.append(j)
+        Rh = rot_y(sgn * (a * 0.9 + 0.08))
+        h0 = piv + (0.4, 0, sgn * 0.25)
+        h1 = piv + (11.0, 0, sgn * 0.9)
+        parts.append(rod(tuple(Rh @ (h0 - piv) + piv), tuple(Rh @ (h1 - piv) + piv), 0.38, mat("steel_dark"), seg=10))
+        g0, g1 = piv + (3.5, 0, sgn * 0.45), piv + (11.2, 0, sgn * 0.95)
+        parts.append(lathe([(0, 0.55), (0.6, 0.62), (7.2, 0.6), (7.7, 0.4), (7.75, 0.01)], tuple(Rh @ (g0 - piv) + piv),
+                           tuple(Rh @ (g1 - g0)), [mat(grip)] * 4, seg=14))
+    parts.append(rod((piv[0], -0.5, 0), (piv[0], 0.5, 0), 0.42, mat("steel"), seg=12))   # chốt
+    if kind == "stripper":                            # vạch lỗ tuốt trên má
+        for k in range(4):
+            x = 0.5 + k * 0.5
+            parts.append(box(x - 0.06, -0.62, x + 0.06, 0.62, 0.28, 0.34, mat=mat("steel"), bevel=0.01))
+    m = merge(parts).xform(R, tuple(np.array(jaw, float)))
+    m.O[:] = obj
+    if hand:
+        anchor = np.array(jaw, float) + d * 10.5
+        aa = np.array(arm, float)
+        fwd = -(aa - d * (aa @ d))
+        m = merge([m, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])
+    return m
+
+
 def press_hand(pos, rz=2.2, obj=798):
     """Flat hand pressing on the work (smoothing tape)."""
     return hand_on("flat", np.array(pos, float) + (1.0, -0.5, 0.4), rot_z(rz), obj=obj)

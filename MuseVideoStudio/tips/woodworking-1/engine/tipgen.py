@@ -25,7 +25,7 @@ PAINTS = ("paint_white", "paint_navy", "paint_sage", "paint_terracotta", "paint_
 PIPES = ("pvc", "pvc_grey", "pvc_blue")       # ống nước: «board» kind "pipe", tròn, dài theo u
 WIRES = ("wire_red", "wire_blue", "wire_black", "wire_brown", "wire_green", "wire_grey")   # dây điện: kind "cable"
 GAP = 7.0                                  # between boards laid side by side
-DUR = {"tighten": 4.2, "gauge": 4.4, "dig": 4.6, "seed": 3.6, "plant": 4.8, "water": 4.6, "mulch": 4.4, "cover": 3.4, "spray": 3.8, "sprinkle": 3.8, "scrub": 6.2, "wipe": 5.6, "fitting": 4.6, "strip": 5.2, "tape": 4.4, "paint": 7.0, "peel": 4.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
+DUR = {"tighten": 4.2, "gauge": 4.4, "dig": 4.6, "seed": 3.6, "plant": 4.8, "water": 4.6, "mulch": 4.4, "cover": 3.4, "spray": 3.8, "sprinkle": 3.8, "scrub": 6.2, "wipe": 5.6, "fitting": 4.6, "strip": 6.2, "tape": 4.4, "paint": 7.0, "peel": 4.2, "measure": 5.0, "line": 4.2, "x": 2.6, "cut": 6.4, "dot": 1.8, "drill": 3.8, "screw": 3.8, "nail": 3.6,
        "glue": 3.8, "join": 4.4, "clamp": 3.2, "sand": 4.2, "note": 3.0, "check": 2.8}
 FACTOR = 1.15                              # working steps play a little slower (warp.py)
 
@@ -390,7 +390,21 @@ def build_n(n):
                 wa, wc = part.world(a, t0)[:2], part.world(c, t0)[:2]
                 dd = (wc - wa) / (np.linalg.norm(wc - wa) + 1e-9)
                 t_saw = t1 - 1.5
-                saw.cut(t0 + 0.2, t_saw, tuple(wa - dd * 0.4), tuple(wc + dd * 0.4), b.T, -0.1, until=t_saw + 0.25)
+                if b.kind == "cable":                         # dây điện: cắt bằng kìm cắt, không cưa
+                    jp_ = ((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)
+                    r_ = b.T / 2.0
+
+                    def ct_ev(tt, objs, ov, b=b, jp_=jp_, t0=t0, t_saw=t_saw, r_=r_, part=part):
+                        if not (t0 + 0.2 <= tt < t_saw + 0.9):
+                            return
+                        w = part.world(jp_, min(tt, t_saw - 0.01), r_)
+                        lift = 7 * (1 - seg(tt, t0 + 0.2, t0 + 0.9)) + 7 * seg(tt, t_saw + 0.3, t_saw + 0.9)
+                        op = 1.0 - seg(tt, t_saw - 0.9, t_saw)
+                        objs.append(props.pliers((w[0], w[1], w[2] + lift), back=(0.7, -0.35, 0.62), open_=op, kind="cutter", arm=(0.9, -0.2, 0.4)))
+                    events.append((t0 + 0.2, t_saw + 0.9, ct_ev))
+                    sfx.append((t_saw - 0.05, "snap", 0.6))
+                else:
+                    saw.cut(t0 + 0.2, t_saw, tuple(wa - dd * 0.4), tuple(wc + dd * 0.4), b.T, -0.1, until=t_saw + 0.25)
                 plus, minus = split(part.poly, a, d)          # plus: the side toward +x (d points to the back)
                 waste_left = str(o.get("waste") or "right") == "left"
                 if len(plus) >= 3 and len(minus) >= 3:
@@ -522,15 +536,20 @@ def build_n(n):
                 t_cut = t0 + dur * 0.55
                 kp = b.p(uc, b.W / 2)
 
-                def knife_ev(tt, objs, ov, b=b, kp=kp, t0=t0, t_cut=t_cut, part=part):
-                    if not (t0 + 0.3 <= tt < t_cut + 0.4):
-                        return
-                    w = part.world(kp, tt, b.T + 0.05)
-                    rock = math.sin((tt - t0) * 9.0) * 0.25
-                    objs.append(props.chisel(tuple(w), (0.35 + rock, -0.75, 0.55), width=0.9, arm=(0.6, -0.7, 0.6)))
+                t_pull = t_cut + 1.4                      # kìm kẹp ở vạch, bóp, rồi kéo vỏ tuột ra đầu dây
 
-                events.append((t0 + 0.3, t_cut + 0.4, knife_ev))
-                sfx.append((t0 + 0.5, "scratch", t_cut - t0 - 0.5, 0.6))
+                def knife_ev(tt, objs, ov, b=b, kp=kp, t0=t0, t_cut=t_cut, part=part, sgn=sgn, lnum=lnum, t_pull=t_pull):
+                    if not (t0 + 0.3 <= tt < t_pull + 0.7):
+                        return
+                    w = np.array(part.world(kp, min(tt, t_cut - 0.01), b.T / 2.0))
+                    lift = 7 * (1 - seg(tt, t0 + 0.3, t0 + 1.0)) + 7 * seg(tt, t_pull + 0.1, t_pull + 0.7)
+                    op = 1.0 - seg(tt, t0 + 1.0, t_cut - 0.3) + seg(tt, t_pull, t_pull + 0.3)
+                    slide = seg(tt, t_cut + 0.1, t_pull) * (lnum + 3.0) * sgn
+                    objs.append(props.pliers((w[0] + slide, w[1], w[2] + lift), back=(0.7, -0.35, 0.62), open_=min(1.0, op), kind="stripper", arm=(0.9, -0.2, 0.4)))
+
+                events.append((t0 + 0.3, t_pull + 0.7, knife_ev))
+                sfx.append((t_cut - 0.4, "snap", 0.4))
+                sfx.append((t_cut + 0.2, "slide", 1.0))
                 plus, minus = split(part.poly, a, (0.0, 1.0))
                 if len(plus) >= 3 and len(minus) >= 3:
                     part.t1 = t_cut
@@ -547,8 +566,10 @@ def build_n(n):
                     kp_ = Part(b, keep, t_cut, kt, b.nobj, b.mat, b.T)
                     jt = track_for(jacket)
                     stj = jt.at(t_cut)
-                    off = R @ np.array([sgn * (lnum + 4.0), -3.0])
-                    jt.to(t_cut + 0.3, t_cut + 1.6, x=stj[0] + off[0], y=stj[1] + off[1], lift=0.8)
+                    off = R @ np.array([sgn * (lnum + 3.0), 0.0])
+                    jt.to(t_cut + 0.1, t_cut + 1.4, x=stj[0] + off[0], y=stj[1] + off[1])
+                    off2 = R @ np.array([sgn * (lnum + 6.0), -4.0])
+                    jt.to(t_cut + 1.6, t_cut + 2.3, x=stj[0] + off2[0], y=stj[1] + off2[1], lift=1.5)
                     jp = Part(b, jacket, t_cut, jt, b.nobj + 1, b.mat, b.T, jacket=True)
                     b.nobj += 2
                     b.parts += [kp_, jp]
@@ -985,9 +1006,21 @@ def build_n(n):
                     return merge(m)
 
                 stickers.append((f0 - 0.01, 1e9, b, tuple(b.main(f0).c), fit_mesh))   # đi theo phần ống / dây chính
+                if shape in ("wago", "cap", "sleeve"):    # tay cầm cút đẩy vào đầu dây (chụp xoắn thì vặn)
+
+                    def fh_ev(tt, objs, ov, b=b, p_end=p_end, sgn=sgn, r=r, f0=f0, f1=f1, shape=shape):
+                        if not (f0 - 0.4 <= tt < f1 + 0.6):
+                            return
+                        u = seg(tt, f0, f1)
+                        slide = (1.0 - u) * 6.0 * sgn
+                        lift = 6 * (1 - seg(tt, f0 - 0.4, f0)) + 6 * seg(tt, f1 + 0.1, f1 + 0.6)
+                        w = np.array(b.main(tt).world((p_end[0] + slide + sgn * r * 1.5, p_end[1]), tt, r * 3.2 + lift))
+                        yaw = 2.3 + (math.sin(tt * 7.0) * 0.5 if shape == "cap" and u > 0.6 else 0.0)
+                        objs.append(props.hand_on("grab", w + (0.4, -0.3, 0.6), rot_z(yaw), obj=799))
+                    events.append((f0 - 0.4, f1 + 0.6, fh_ev))
                 sfx.append((f1 - 0.1, "tap", 1.0))
                 sfx.append((f0, "slide", 0.7))
-                focus.append((t0, t1, world_of(b, p_end, t0), 0.42, 38))
+                focus.append((t0, t1, b.main(t0).world(p_end, t0), 0.42, 38))
             elif kind == "join":
                 other = boards.get(str(o.get("to") or ""))
                 if other is None or other is b:
