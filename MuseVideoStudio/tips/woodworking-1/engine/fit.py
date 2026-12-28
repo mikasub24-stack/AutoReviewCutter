@@ -207,6 +207,11 @@ def build(tip):
         e = S_[i][1:3]                                          # cạnh P_{i+1}, Q_{i+1} của miếng i
         top, bot = (e[0], e[1]) if e[0][1] > e[1][1] else (e[1], e[0])
         cuts.append((bot, top))
+    turns = []                                                 # góc giữa đường cắt và mép thanh, theo từng chỗ rẽ
+    for i in range(n - 1):
+        cr = D[i][0] * D[i + 1][1] - D[i][1] * D[i + 1][0]
+        tr_ = math.degrees(math.atan2(abs(cr), D[i] @ D[i + 1]))
+        turns.append(90.0 - tr_ / 2)
     xs = [c[0][0] for c in cuts] + [c[1][0] for c in cuts]
     mid = (min(xs) + max(xs)) / 2
     ext_y = max([abs(p[1]) for f in F[1:-1] for p in f] + [b, 10.0]) if n > 2 else max(b, 20.0)
@@ -377,6 +382,16 @@ def build(tip):
             if al:
                 ln = np.linalg.norm(p1 - p0)
                 ov.append(("dim", (float(p0[0]), float(p0[1]), 0.6), (float(p1[0]), float(p1[1]), 0.6), "%d cm" % round(ln), al, -46))
+        al = pulse(t, tl + 0.2, b_cu.t0, 0.3)
+        if al:
+            for j, (bt, tp) in enumerate(cuts_w):
+                if t >= line_t[j][0]:
+                    ov.append(("pill", (float(bt[0]), YB - h - 3.0, T), "%d°" % round(turns[j]), "accent", al))
+        if shape in ("angle", "corner_in", "corner_out"):
+            al = pulse(t, me0 + 0.5, b_ma.t0 + 0.2, 0.3)
+            if al:
+                inside = 180.0 - (180.0 - 2 * turns[0])
+                ov.append(("pill", (float(P[1][0]) - 6, float(P[1][1]) - 6, 0.6), "%d°" % round(180 - 2 * (90 - turns[0])), "dark", al))
         al = pulse(t, tm + 0.4, b_cu.t0, 0.3)
         if al and len(cuts_w) >= 2:
             for j in range(len(cuts_w) - 1):
