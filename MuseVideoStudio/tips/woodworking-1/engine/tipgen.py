@@ -12,7 +12,7 @@ import math
 
 import numpy as np
 
-from scene import Camera, Light, mat, ribbon, disc, lathe, merge, rot_z, rod, box
+from scene import Camera, Light, Mesh, mat, ribbon, disc, lathe, merge, rot_z, rod, box
 import props
 from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, clamp01
 from film import Piece, PipePiece, CablePiece, Scene, chrome, ground, setup
@@ -190,8 +190,9 @@ def build_n(n):
         b = Board(bs, -L / 2, y, 100 + 20 * k)
         boards[b.id] = b
         order.append(b)
-        y += b.W + GAP
-    span_y = y - GAP
+        gap = 15.0 if b.kind == "pipe" else GAP          # ống: lưỡi cưa dài, để xa kẻo xuyên ống bên
+        y += b.W + gap
+    span_y = y - gap
     for b in order:                                   # centre the stack on y = 0
         dy = -span_y / 2
         b.y0 += dy
@@ -321,12 +322,23 @@ def build_n(n):
                 pen.dot(t0 + dur * 0.45, t0 + dur * 0.45 + 1.0, tick, sf(*tick) if sf else z, r=0.36, ink="graphite",
                         attach=(b, (tick[0] + (0.5 if u1 < u0 else -0.5), tick[1])))   # stays on the measured piece
 
-                def tape_ev(tt, objs, ov, b=b, p0=p0, p1=p1, t0=t0, t1=t1, label=label, z=z):
+                short = None
+                if abs(u1 - u0) < 8.0 <= b.L:            # đoạn đo ngắn: hộp thước dây che mất, nên đặt một đoạn thước không hộp
+                    e = u0 if min(u0, b.L - u0) < min(u1, b.L - u1) else u1
+                    short = tuple(b.p(x, v) for x in sorted((e, e + (8.0 if e < b.L / 2 else -8.0))))
+
+                zt = b.T + 0.37 if b.mat == "soil" else z
+
+                def tape_ev(tt, objs, ov, b=b, p0=p0, p1=p1, t0=t0, t1=t1, label=label, z=zt, short=short):
                     out = seg(tt, t0, t0 + 1.2) * (1 - seg(tt, t1 - 0.8, t1))
                     if out <= 0:
                         return
                     w0, w1 = world_of(b, p0, tt), world_of(b, p1, tt)
-                    objs.append(props.tape(tuple(w0[:2]), tuple(w1[:2]), z=z + 0.02, reach=out))
+                    if short:
+                        r0, r1 = world_of(b, short[0], tt), world_of(b, short[1], tt)
+                        objs.append(props.tape(tuple(r0[:2]), tuple(r1[:2]), z=z + 0.02, reach=out, case=False))
+                    else:
+                        objs.append(props.tape(tuple(w0[:2]), tuple(w1[:2]), z=z + 0.02, reach=out))
                     a = pulse(tt, t0 + 1.0, t1 - 0.4, 0.3)
                     if a and label:
                         ov.append(("dim", tuple(w0[:2]) + (z,), tuple(w1[:2]) + (z,), label, a, 46))
@@ -516,14 +528,15 @@ def build_n(n):
 
                 stickers.append((g0, 1e9, b, mid, bead))
 
-                def gl_ev(tt, objs, ov, b=b, pts=pts, g0=g0, g1=g1, z=z):
+                def gl_ev(tt, objs, ov, b=b, pts=pts, g0=g0, g1=g1, z=z, sf=sf):
                     if not (g0 - 0.5 <= tt < g1 + 0.5):
                         return
                     u = clamp01((tt - g0) / (g1 - g0))
                     p = np.array(pts[0]) + (np.array(pts[1]) - np.array(pts[0])) * u
                     w = world_of(b, tuple(p), tt)
                     lift = 9 * (1 - seg(tt, g0 - 0.5, g0)) + 9 * seg(tt, g1, g1 + 0.5)
-                    objs.append(props.glue_bottle((w[0], w[1], 7.0 + z + 0.15 + lift), tilt_dir=(0.5, -0.45, 0.74)))
+                    h = sf(p[0], p[1]) if sf else z
+                    objs.append(props.glue_bottle((w[0], w[1], h + 0.1 + lift), tilt_dir=props.view((0.78, -0.02, 0.62))))
 
                 events.append((g0 - 0.5, g1 + 0.5, gl_ev))
                 sfx.append((g0, "squeeze", g1 - g0))
@@ -921,8 +934,16 @@ def build_n(n):
                         if k > done:
                             break
                         for x0_, x1_, rec in cuts:
-                            if rec is not None and tt >= rec["p1"]:
-                                continue                  # bóc băng xong: chỗ dưới băng sạch
+                            if rec is not None and tt >= rec["p0"]:
+                                if tt >= rec["p1"]:
+                                    continue              # bóc băng xong: chỗ dưới băng sạch
+                                q = rec["a"][0] + (rec["c"][0] - rec["a"][0]) * (tt - rec["p0"]) / (rec["p1"] - rec["p0"])
+                                if rec["c"][0] >= rec["a"][0]:
+                                    x0_ = max(x0_, q)     # bóc tới đâu lộ mép sạch tới đó
+                                else:
+                                    x1_ = min(x1_, q)
+                                if x1_ - x0_ < 0.05:
+                                    continue
                             if k == done:                 # hàng đang quét: phần cọ đã qua
                                 if k % 2 == 0:
                                     x1_ = min(x1_, xc)
@@ -947,7 +968,7 @@ def build_n(n):
                     lift = 6 * (1 - seg(tt, g0 - 0.5, g0)) + 6 * seg(tt, g1, g1 + 0.5)
                     w = world_of(b, (xc, yc), tt, z + 0.25 + lift)
                     sway = 0.35 if i % 2 == 0 else -0.35
-                    objs.append(props.brush(tuple(w), (0.35 + sway * 0.3, -0.75, 0.55), paint=color, arm=(0.6, -0.7, 0.6)))
+                    objs.append(props.brush(tuple(w), props.view((0.55 + sway * 0.25, -0.1, 0.83)), paint=color, arm=props.view((0.3, -0.9, 0.2))))
 
                 events.append((g0 - 0.5, g1 + 0.5, brush_ev))
                 sfx.append((g0, "squeeze", (g1 - g0) * 0.5))
@@ -965,8 +986,22 @@ def build_n(n):
                         return
                     u = clamp01((tt - rec["p0"]) / (rec["p1"] - rec["p0"]))
                     pt = rec["a"] + (rec["c"] - rec["a"]) * u
-                    w = world_of(rec["b"], tuple(pt), tt, top(rec["b"]) + 1.6 + 2.0 * u)
-                    objs.append(props.press_hand(tuple(w), rz=2.6))
+                    z0 = top(rec["b"])
+                    w = np.array(world_of(rec["b"], tuple(pt), tt, z0))
+                    along = rec["c"] - rec["a"]
+                    along = along / (np.linalg.norm(along) + 1e-9)
+                    free = min(7.0, 1.5 + float(np.linalg.norm(pt - rec["a"])))
+                    lift = 6 * (1 - seg(tt, rec["p0"] - 0.3, rec["p0"])) + 6 * seg(tt, rec["p1"], rec["p1"] + 0.5)
+                    end = w + np.array((-along[0] * free * 0.6, -along[1] * free * 0.6, free * 0.7 + lift)) + np.array(props.view((0.0, -free * 0.2, 0.0)))
+                    if tt >= rec["p0"] and u < 1.0:           # dải băng đã bóc: từ chỗ đang bóc lên tới tay
+                        side = np.array((-along[1], along[0], 0.0)) * rec["w"] * 0.5
+                        a0, a1, b0, b1 = w - side, w + side, end - side, end + side
+                        a0[2] += 0.05
+                        a1[2] += 0.05
+                        strip = Mesh(np.array([[a0, a1, b1], [a0, b1, b0]]), mat=mat("tape_blue"))
+                        strip.O[:] = 961
+                        objs.append(strip)
+                    objs.append(props.hand_on("grab", end + np.array(props.view((0.0, -0.4, 0.2))), rot_z(1.7 + (math.pi / 2 if props.VERT else 0.0)), obj=799))
 
                 events.append((rec["p0"] - 0.3, rec["p1"] + 0.5, peel_hand))
                 sfx.append((rec["p0"], "zip", rec["p1"] - rec["p0"]))
@@ -1225,10 +1260,10 @@ def build_n(n):
                 stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), disc_fn))
     for b in order:                                   # luống đất: khung gỗ quanh
         if b.mat == "soil":
-            fr = merge([box(b.x0 - 1.6, b.y0 - 1.6, b.x0 + b.L + 1.6, b.y0, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15),
-                        box(b.x0 - 1.6, b.y0 + b.W, b.x0 + b.L + 1.6, b.y0 + b.W + 1.6, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15),
-                        box(b.x0 - 1.6, b.y0, b.x0, b.y0 + b.W, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15),
-                        box(b.x0 + b.L, b.y0, b.x0 + b.L + 1.6, b.y0 + b.W, 0, b.T + 0.35, mat=mat("pine"), bevel=0.15)])
+            def plank(cx, cy, length, turn, b=b):
+                return box(-length / 2, -0.8, length / 2, 0.8, 0, b.T + 0.35, mat=mat("bed_wood"), bevel=0.15).xform(rot_z(turn), (cx, cy, 0.0))
+            fr = merge([plank(b.x0 + b.L / 2, b.y0 - 0.8, b.L + 3.2, 0.0), plank(b.x0 + b.L / 2, b.y0 + b.W + 0.8, b.L + 3.2, 0.0),
+                        plank(b.x0 - 0.8, b.y0 + b.W / 2, b.W, math.pi / 2), plank(b.x0 + b.L + 0.8, b.y0 + b.W / 2, b.W, math.pi / 2)])
             stickers.append((-1.0, 1e9, b, (b.x0 + b.L / 2, b.y0 + b.W / 2), lambda tt, fr=fr: fr))
     for b in order:
         mine = [d for d in dirt if d["b"] is b]

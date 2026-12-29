@@ -515,6 +515,11 @@ def nail(pos, height=3.2, obj=770):
     return m
 
 
+def view(v):
+    """Hướng tính theo màn hình ngang (x sang phải, y ra xa) đổi sang khung dọc, nơi máy quay xoay 90 độ."""
+    return (-v[1], v[0], v[2]) if VERT else tuple(v)
+
+
 def glue_bottle(nozzle, tilt_dir=(0.45, -0.45, 0.77), obj=780, hand=True, arm=(0.8, 0.2, 0.8), turn=True):
     if VERT and turn:            # cảnh mẹo mộc đã tính sẵn hướng tay theo tường thì không xoay nữa
         arm = (-arm[1], arm[0], arm[2])
@@ -850,16 +855,16 @@ def trowel(tip, obj=772, hand=True):
     return m
 
 
-def watering_can(spout, pour=1.0, obj=774, hand=True, yaw=0.55, drop=9.0):
+def watering_can(spout, pour=1.0, obj=774, hand=True, yaw=-0.6, drop=9.0):
     """Watering can whose rose sits at `spout`, tipped forward by pour 0..1, stream falling to the soil."""
     s = np.array(spout, float)
-    body = lathe([(0, 0.01), (0, 3.0), (6.4, 3.0), (6.6, 2.2), (6.7, 0.01)], (0, 0, 0), (0, 0, 1), [mat("can_green")] * 4, seg=24)
-    sp = rod((-2.6, 0, 1.2), (-11.0, 0, 7.5), 0.42, mat("can_green"))
-    rose = lathe([(0, 0.45), (1.0, 1.0), (1.1, 0.01)], (-11.0, 0, 7.5), (-0.79, 0, 0.61), [mat("can_green")] * 2, seg=16)
+    body = lathe([(0, 0.01), (0, 3.6), (6.4, 3.6), (6.6, 2.7), (6.7, 0.01)], (0, 0, 0), (0, 0, 1), [mat("can_green")] * 4, seg=28)
+    sp = rod((-3.2, 0, 1.6), (-7.4, 0, 5.8), 0.6, mat("can_green"))
+    rose = lathe([(0, 0.6), (1.1, 1.3), (1.2, 0.01)], (-7.4, 0, 5.8), (-0.72, 0, 0.69), [mat("can_green")] * 2, seg=18)
     hd = merge([rod((-1.6, 0, 6.5), (-0.6, 0, 9.2), 0.38, mat("can_green")), rod((-0.6, 0, 9.2), (2.4, 0, 9.2), 0.38, mat("can_green")),
                 rod((2.4, 0, 9.2), (3.0, 0, 5.5), 0.38, mat("can_green"))])
-    R = rot_z(yaw) @ rot_y(-0.55 * pour)
-    tip_local = np.array((-11.9, 0, 8.2))
+    R = rot_z(yaw + (math.pi / 2 if VERT else 0.0)) @ rot_y(-0.55 * pour)
+    tip_local = np.array((-8.3, 0, 6.7))
     off = s - R @ tip_local
     parts = [merge([body, sp, rose, hd]).xform(R, tuple(off))]
     if pour > 0.05:
@@ -872,7 +877,7 @@ def watering_can(spout, pour=1.0, obj=774, hand=True, yaw=0.55, drop=9.0):
     if hand:
         d = R @ np.array((1.0, 0, 0))
         anchor = R @ np.array((0.9, 0, 9.2)) + off
-        a = np.array((0.7, -0.6, 0.5))
+        a = np.array(view((0.5, 0.8, 0.5)))  # cẳng tay đi về phía sau bên phải, không che bình
         fwd = -(a - d * (a @ d))
         out = merge([out, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])
     return out
