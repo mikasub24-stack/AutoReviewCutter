@@ -226,7 +226,7 @@ def setup_tool_materials():
     material("tape_case", PAINT, srgb(238, 180, 20), rough=0.3, f0=0.05)
     material("rubber", PAINT, srgb(36, 36, 38), rough=0.7, f0=0.02)
     material("glue_white", PAINT, srgb(238, 236, 228), rough=0.3, f0=0.05)
-    material("glue_wet", PAINT, srgb(250, 244, 222), rough=0.12, f0=0.07)
+    material("glue_wet", PAINT, srgb(232, 196, 108), rough=0.3, f0=0.04)
     material("glue_cap", PAINT, srgb(232, 110, 28), rough=0.3, f0=0.05)
     material("jig_body", PAINT, srgb(20, 112, 104), rough=0.28, f0=0.05)
     material("sandpaper", PLASTER, srgb(132, 98, 66), fiber=0.35, pore=0.5, rough=0.9, f0=0.0)
@@ -515,18 +515,18 @@ def nail(pos, height=3.2, obj=770):
     return m
 
 
-def glue_bottle(nozzle, tilt_dir=(0.45, -0.45, 0.77), obj=780, hand=True, arm=(0.8, 0.2, 0.8)):
-    if VERT:
+def glue_bottle(nozzle, tilt_dir=(0.45, -0.45, 0.77), obj=780, hand=True, arm=(0.8, 0.2, 0.8), turn=True):
+    if VERT and turn:            # cảnh mẹo mộc đã tính sẵn hướng tay theo tường thì không xoay nữa
         arm = (-arm[1], arm[0], arm[2])
     d = np.array(tilt_dir, float)
     d /= np.linalg.norm(d)
     parts = [lathe([(0, 0.01), (0.02, 0.14), (1.6, 0.45), (2.2, 0.55), (2.25, 1.0), (3.1, 1.05), (3.2, 2.0),
-                    (4.4, 2.3), (11.5, 2.3), (12.3, 1.8), (12.4, 0.01)], nozzle, d,
-                   [mat("glue_cap")] * 5 + [mat("glue_white")] * 5, seg=28)]
+                    (4.4, 2.3), (5.4, 2.32), (10.2, 2.32), (11.5, 2.3), (12.3, 1.8), (12.4, 0.01)], nozzle, d,
+                   [mat("glue_cap")] * 5 + [mat("glue_white")] * 3 + [mat("glue_cap")] + [mat("glue_white")] * 3, seg=28)]
     m = merge(parts)
     m.O[:] = obj
     if hand:
-        anchor = np.array(nozzle) + d * 8.2
+        anchor = np.array(nozzle) + d * 9.4
         a = np.array(arm, float)                     # forearm leaves toward the upper right, above the work
         fwd = -(a - d * (a @ d))
         Rh = frame_from(fwd, -d)                     # thumb toward the nozzle

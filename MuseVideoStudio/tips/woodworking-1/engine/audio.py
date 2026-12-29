@@ -459,7 +459,7 @@ def hook_sounds(hook):
         step = (t1 - t0) / len(clips)
         for i, (n, beat, off) in enumerate(clips):
             sc = hook.scene(n)
-            a = sc.S[beat].t0 + off
+            a = H.clip_start(sc, beat, off)
             for item in sc.sfx:
                 at, kind = item[0], item[1]
                 args = list(item[2:])

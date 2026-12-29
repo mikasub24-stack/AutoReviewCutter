@@ -31,6 +31,26 @@ if script.GEN is not None:                       # tricks Muse wrote: clips of t
              "h3": [(_n, "result", 1.2)]}
     TEXT.update({k: v for k, v in (script.GEN.get("hookText") or {}).items() if v})
 
+    def _moment(word):                           # chữ nào thì quay đúng lúc đang làm việc đó
+        w = str(word).upper()
+        for keys, name in ((("SQUARE",), "square"), (("PEN", "MARK", "LINE"), "mark"), (("SAW", "CUT"), "cut"),
+                           (("TAPE", "MEASURE", "RULE"), "measure"), (("GLUE",), "fix")):
+            if any(k in w for k in keys):
+                return "@" + name
+        return "@fit"
+
+    if all(t_["spec"].get("fit") for t_ in script.TIPS):
+        _words = (list(TEXT["words"]) + ["", "", ""])[:3]
+        _wants = [_moment(_words[0]), _moment(_words[1]), _moment(_words[2]), "@cut"]
+        CLIPS["h2"] = [(1 + (k + 1) % _n, want, 0.0) for k, want in enumerate(_wants)]
+
+
+def clip_start(sc, beat, off):
+    """Giờ (trong cảnh) mà một đoạn cắt của phần mở đầu bắt đầu; «@tên» là mốc cảnh mẹo mộc ghi sẵn."""
+    if beat.startswith("@"):
+        return sc.moments[beat[1:]] - 0.4 + off
+    return sc.S[beat].t0 + off
+
 
 class Hook:
     def __init__(self):
@@ -64,7 +84,7 @@ class Hook:
         n, beat, off = clips[i]
         sc = self.scene(n)
         local = t - t0 - i * step
-        ts = sc.S[beat].t0 + off + local
+        ts = clip_start(sc, beat, off) + local
         objs, cam, _ = sc.frame(ts)
         u = local / step
         push = 1.0 - 0.07 * u if key != "h3" else 1.04 - 0.08 * u

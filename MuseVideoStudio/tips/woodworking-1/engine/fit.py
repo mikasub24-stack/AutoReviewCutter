@@ -12,10 +12,10 @@ import math
 
 import numpy as np
 
-from scene import Camera, Light, merge, mat, prism, box, ribbon
+from scene import Camera, Light, mat, material, prism, box, ribbon, srgb, PLASTER, MATTE
 import props
-from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp, ease_out, clamp01
-from film import Piece, Scene, chrome, ground, setup
+from common import Schedule, CamTrack, Path, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, ease_out
+from film import Piece, Scene, chrome, setup, wood
 
 SHAPES = ("niche", "box", "corner_in", "corner_out", "angle", "step", "gap")
 FAR = 150.0          # thanh dài chạy ra ngoài khung hình hai đầu
@@ -155,9 +155,143 @@ def gap_geometry(a, b, angle, w):
     return d, n, c0, gap, blocks
 
 
+# ---------------------------------------------------------------- mặt vật liệu của cảnh mẹo mộc
+# Thớ thưa, vân lượn, tâm gỗ nằm ngay dưới ván: ra vân hình vòm như ván xẻ thật (không ra sọc đều như tấm nhựa gân).
+TONES = {"cherry": ((180, 108, 70), (146, 82, 51)), "pine": ((218, 172, 110), (188, 138, 82)),
+         "oak": ((194, 146, 90), (162, 116, 70)), "walnut": ((112, 74, 52), (82, 53, 37)),
+         "maple": ((224, 190, 140), (202, 162, 112)), "teak": ((164, 108, 62), (130, 84, 48))}
+PALE_TRIM = ("pine", "maple", "oak")                # các loại gỗ sáng màu
+WALLS = ("wall", "wall_warm", "wall_cool")
+WALLS_PAINT = ("wall_sage",)                        # nẹp rất sáng (thông, thích) thì tường sơn màu cho nổi
+_mats_ready = False
+
+
+def fit_materials():
+    global _mats_ready
+    if _mats_ready:
+        return
+    _mats_ready = True
+    for k, (name, (a, b)) in enumerate(sorted(TONES.items())):
+        wood("fit_" + name, a, b, seed=2.0 + k, spacing=0.42, warp=2.1, fiber=0.38, pore=0.08, detail_k=0.55)
+    for k in range(3):
+        d = (-6, 0, 5)[k]
+        # sàn gạch đá, KHÔNG phải gỗ: nhìn là tách được ngay thanh gỗ đang làm khỏi nền
+        material("tile_dark%d" % k, PLASTER, srgb(72 + d, 79 + d, 88 + d), fiber=0.02, pore=0.2, rough=0.8, f0=0.02)
+        material("tile_light%d" % k, PLASTER, srgb(186 + d, 189 + d, 192 + d), fiber=0.02, pore=0.2, rough=0.8, f0=0.02)
+        # sàn cũ của mẹo lấp khe: ván sơn xám, tấm mới là gỗ mộc vàng
+        wood("floor_old%d" % k, (108 + d, 111 + d, 118 + d), (88 + d, 91 + d, 98 + d), seed=15.0 + k,
+             spacing=0.6, warp=2.1, fiber=0.22, pore=0.05, detail_k=0.3, rough=0.6)
+    material("tile_dark_grout", MATTE, srgb(136, 141, 148), rough=0.95, f0=0.0)
+    material("tile_light_grout", MATTE, srgb(128, 130, 134), rough=0.95, f0=0.0)
+    material("fit_sub", PLASTER, srgb(198, 190, 172), fiber=0.05, pore=0.5, rough=0.95, f0=0.0)
+    material("wall_sage", PLASTER, srgb(158, 176, 156), fiber=0.05, pore=0.045, rough=0.95, f0=0.0)
+    material("bench_mat", PLASTER, srgb(46, 88, 76), fiber=0.02, pore=0.12, rough=0.92, f0=0.0)
+    material("bench_line", MATTE, srgb(104, 150, 136), rough=0.92, f0=0.0)
+
+
+def tile_floor(tone):
+    """Sàn gạch đá 45 cm, mạch vữa rõ: khác hẳn chất và màu gỗ nên thanh nẹp nổi bật."""
+    size, gap = 45.0, 0.45
+    out = [box(-380, -215, 380, 275, -3.0, -0.25, mat=mat(tone + "_grout"), bevel=0, obj=1, bottom=False, flags=1 | 32)]
+    for j in range(11):
+        y = -225.0 + j * size
+        for i in range(17):
+            x = -400.0 + i * size
+            out.append(box(x + gap / 2, y + gap / 2, x + size - gap / 2, y + size - gap / 2, -2.0, 0.0,
+                           mat=mat("%s%d" % (tone, (i * 2 + j) % 3)), bevel=0.12, obj=1, bottom=False, flags=1 | 32))
+    return out
+
+
+def cutting_mat(cx, cy):
+    """Bàn cắt: tấm lót xanh có ô 10 cm, để thấy rõ từng đường cưa và khoảng hở giữa các miếng."""
+    out = [box(cx - 260, cy - 190, cx + 260, cy + 190, -2.0, 0.0, mat=mat("bench_mat"), bevel=0, obj=1, bottom=False,
+               flags=1 | 32)]
+    for x in range(-200, 201, 10):
+        out.append(ribbon([(cx + x, cy - 150), (cx + x, cy + 150)], 0.16, mat("bench_line"), z=0.01, obj=2))
+    for y in range(-90, 91, 10):
+        out.append(ribbon([(cx - 210, cy + y), (cx + 210, cy + y)], 0.16, mat("bench_line"), z=0.012, obj=2))
+    return out
+
+
+class Glue:
+    """Lọ keo đi dọc từng mối, để lại đường keo; tay ép tới đâu keo gọn tới đó."""
+
+    def __init__(self, sfx, carry, beat, joints, z, room=None):
+        self.z = z
+        self.room = room                                  # hướng phòng cố định (khi mối không chạy từ tường ra)
+        n = max(1, len(joints))
+        step = min(1.7, max(0.8, (beat.t1 - beat.t0 - 2.8) / n))
+        self.path = Path(away=(20.0, -18.0, 12.0), hop=3.0, enter=0.5)
+        self.beads = []
+        for k, (p, q) in enumerate(joints):               # p: mép tường, q: mép phòng
+            g0 = beat.t0 + 0.7 + k * step
+            g1 = g0 + step * 0.7
+            p, q = np.array(p, float), np.array(q, float)
+            a, b = lerp(p, q, 0.06), lerp(p, q, 0.94)            # bôi từ tường ra: đường keo nằm sau tay, không bị che
+            self.path.add(g0, g1, lambda u, a=a, b=b: (*lerp(a, b, ease(u)), z + 0.25))
+            self.beads.append([g0, g1, a, b, 1e9])
+            sfx.append((g0, "squeeze", g1 - g0))
+        press0 = (self.beads[-1][1] + 0.6) if self.beads else beat.t0 + 1.0
+        mids = [(float((a[0] + b[0]) / 2), float((a[1] + b[1]) / 2), z + 0.1) for _, _, a, b, _ in self.beads]
+        if mids:
+            carry.press(press0, press0 + 0.55 * len(mids), mids)
+        for k, bead in enumerate(self.beads):
+            bead[4] = press0 + 0.55 * (k + 0.6)
+            sfx.append((bead[4], "tap", 0.8))
+        self.first = self.beads[0] if self.beads else None
+
+    def meshes(self, t):
+        out = []
+        for g0, g1, a, b, gone in self.beads:
+            u = seg(t, g0, g1, lambda x: max(0.0, min(1.0, x)))
+            width = 0.45 * (1.0 - seg(t, gone, gone + 0.3))
+            if u <= 0.02 or width <= 0.04:
+                continue
+            e = lerp(a, b, ease(u))
+            out.append(ribbon([(float(a[0]), float(a[1])), (float(e[0]), float(e[1]))], width, mat("glue_wet"),
+                              z=self.z + 0.05, obj=960))
+        pos, _ = self.path.state(t)
+        if pos is not None:
+            tilt, arm = self.pose(t)
+            out.append(props.glue_bottle(tuple(pos), tilt_dir=tilt, arm=arm, turn=False))
+        return out
+
+    def pose(self, t):
+        """Lọ keo và cẳng tay luôn ngả về phía phòng (không chọc vào tường); đổi dáng mượt khi sang mối kế."""
+        def of(k):
+            _, _, a, b, _ = self.beads[k]
+            u = np.array(b, float) - np.array(a, float) if self.room is None else np.array(self.room, float)
+            u /= np.linalg.norm(u) + 1e-9
+            side = np.array((-u[1], u[0]))
+            if side @ np.array((0.35, -0.94)) < 0:           # cẳng tay đi về phía người xem, tránh tường
+                side = -side
+            arm = u * 0.75 + side * 0.65
+            return np.array((u[0] * 0.55 + 0.12, u[1] * 0.55, 0.75)), np.array((arm[0], arm[1], 0.55))
+        k = 0
+        while k + 1 < len(self.beads) and t > self.beads[k][1]:
+            k += 1
+        tilt, arm = of(k)
+        if k:
+            w = seg(t, self.beads[k - 1][1], self.beads[k][0])
+            t0_, a0 = of(k - 1)
+            tilt, arm = lerp(t0_, tilt, w), lerp(a0, arm, w)
+        return tuple(tilt), tuple(arm)
+
+    def label(self, t):
+        if not self.first:
+            return None
+        g0, g1, a, b, _ = self.first
+        al = pulse(t, g0 - 0.1, g1 + 0.9, 0.25)
+        if not al:
+            return None
+        mid = np.mean([(x[2] + x[3]) / 2 for x in self.beads], axis=0)          # nhãn giữa chỗ làm, không chạm mép khung
+        return ("pill", (float(mid[0]), float(mid[1]) + 1.0, self.z), "wood glue", "accent", al)
+
+
 # ---------------------------------------------------------------- dựng mẹo
 def build(tip):
     setup()
+    fit_materials()
     spec = tip["spec"]
     fs = spec.get("fit") or {}
     shape = str(fs.get("shape") or "niche")
@@ -168,9 +302,9 @@ def build(tip):
     a = _clamp(_num(fs.get("a"), 30.0), 8.0, 60.0)
     b = _clamp(_num(fs.get("b"), 12.0), 3.0, 30.0)
     angle = _num(fs.get("angle"), 120.0 if shape == "angle" else 45.0)
-    wood = str(fs.get("wood") or "cherry")
-    if wood not in ("cherry", "pine", "oak", "walnut", "maple", "teak"):
-        wood = "cherry"
+    species = str(fs.get("wood") or "cherry")
+    if species not in TONES:
+        species = "cherry"
     steps = spec["steps"]
     keys = [k for k, _, _ in tip["beats"]]
     phase = {}
@@ -182,26 +316,31 @@ def build(tip):
     for need, alt in (("measure", 1), ("mark", 2), ("cut", 3), ("fit", 4)):
         if need not in phase and len(keys) > alt:
             phase[need] = keys[alt]
-    minimum = {"intro": 9.0, phase["measure"]: 8.0, phase["mark"]: 12.0, phase["cut"]: 9.0, phase["fit"]: 12.0,
+    minimum = {"intro": 9.0, phase["measure"]: 8.0, phase["mark"]: 12.0, phase["cut"]: 11.0, phase["fit"]: 12.0,
                "result": 9.0}
     if "fix" in phase:
-        minimum[phase["fix"]] = 7.0
+        minimum[phase["fix"]] = 8.0
     S = Schedule(tip, minimum=minimum)
     sfx = []
     b_in, b_me, b_ma, b_cu, b_fi = S["intro"], S[phase["measure"]], S[phase["mark"]], S[phase["cut"]], S[phase["fit"]]
     b_fx = S[phase["fix"]] if "fix" in phase else None
     b_re = S["result"]
+    paint = WALLS_PAINT if species in ("pine", "maple") else WALLS
+    wall_name = paint[(tip["n"] - 1) % len(paint)]
 
     if shape == "gap":
-        if wood == "cherry":
-            wood = "maple"
-        return _build_gap(tip, S, sfx, a, b, angle, w, T, wood, b_in, b_me, b_ma, b_cu, b_fi, b_fx, b_re)
+        if species not in PALE_TRIM:
+            species = "maple"
+        return _build_gap(tip, S, sfx, a, angle, w, T, species, wall_name, b_in, b_me, b_ma, b_cu, b_fi, b_fx, b_re)
 
+    matname = "fit_" + species
+    tone = "tile_light" if species == "walnut" else "tile_dark"
     P, blocks = path_of(shape, a, b, angle)
     F, D, P, Q = trim_pieces(P, w)
     S_, G = unfold(F, D, P, Q, h)
     n = len(F)
-    # thanh gỗ nằm trên sàn phía trước, giữa các đường cắt ở x ~ 0
+    N = [np.array((d[1], -d[0])) for d in D]                   # phía phòng của từng đoạn tường
+    # thanh gỗ trên bàn cắt, giữa các đường cắt ở x ~ 0
     cuts = []                                                  # (điểm mép phòng, điểm mép tường) trên thanh
     for i in range(n - 1):
         e = S_[i][1:3]                                          # cạnh P_{i+1}, Q_{i+1} của miếng i
@@ -215,76 +354,62 @@ def build(tip):
     xs = [c[0][0] for c in cuts] + [c[1][0] for c in cuts]
     mid = (min(xs) + max(xs)) / 2
     ext_y = max([abs(p[1]) for f in F[1:-1] for p in f] + [b, 10.0]) if n > 2 else max(b, 20.0)
-    YB = -ext_y - 26.0                                          # thanh nằm trên sàn phía trước
+    YB = -ext_y - 26.0
     off = np.array((-mid, YB))
     Sw = [s + off for s in S_]
     Gw = [(A, t - A @ off) for A, t in G]                       # thanh đã dời -> chỗ đặt
     cuts_w = [(bt + off, tp + off) for bt, tp in cuts]
     cen = [tuple(s.mean(axis=0)) for s in Sw]
-    pieces = [Piece(s, 0.0, T, wood, 20 + i, centre=c) for i, (s, c) in enumerate(zip(Sw, cen))]
+    local = np.array((0.0, YB))                                  # vân gỗ tính quanh trục thanh, không theo tọa độ sàn
+    pieces = [Piece(s - local, 0.0, T, matname, 20 + i, bevel=0.0, centre=tuple(np.array(c) - local))
+              for i, (s, c) in enumerate(zip(Sw, cen))]
     sx0, sx1 = min(s[:, 0].min() for s in Sw), max(s[:, 0].max() for s in Sw)
-    stock = Piece([(sx0, YB - h), (sx1, YB - h), (sx1, YB + h), (sx0, YB + h)], 0.0, T, wood, 19, centre=(0.0, YB))
+    stock = Piece([(sx0, -h), (sx1, -h), (sx1, h), (sx0, h)], 0.0, T, matname, 19, centre=((sx0 + sx1) / 2, 0.0))
     home = [pose_of(A, t, c) for (A, t), c in zip(Gw, cen)]
 
-    # ---- giới thiệu: thanh thẳng trượt dọc tường, vướng ở chỗ rẽ đầu tiên
+    # ---- giới thiệu: thanh thẳng trượt dọc tường, vướng ở chỗ rẽ đầu tiên, rồi được nhấc ra
     ti = b_in.at(0)
     slide_end = ti + 3.0
     lift_t0, lift_t1 = b_in.t1 - 2.2, b_in.t1 - 0.4
     d0 = D[0]
     seg0_end = P[1]
-    # thanh đặt dọc đoạn đầu: tâm thanh ở P1 - d0 * (dài/2) dịch về phía phòng h
     stock_len = sx1 - sx0
     ang0 = math.atan2(d0[1], d0[0])
-    nroom = np.array((d0[1], -d0[0]))
+    nroom = N[0]
 
     def stock_on_wall(u):
         c = seg0_end - d0 * (stock_len / 2 + 0.05) + nroom * h - d0 * (1 - u) * 160
         return (float(c[0]), float(c[1]), 0.0, ang0, 0.0)
 
-    # ---- tách và đặt từng miếng
-    t_split = b_cu.t1 - 0.3
-    tracks = [Track(c[0], c[1], 0, 0) for c in cen]
-    spread = np.linspace(-1.5, 1.5, n)
-    for i, tr in enumerate(tracks):
-        tr.to(t_split, t_split + 0.5, x=cen[i][0] + spread[i] * 1.2)
-    order = list(range(1, n - 1)) + [0, n - 1]                  # miếng giữa trước, hai đầu dài sau
-    f0 = b_fi.t0 + 0.6
-    room = max(0.9, (b_fi.t1 - 1.6 - f0) / max(1, len(order)))
-    carry = Carry(yaw=2.35)
-    move_t = []
-    for k, i in enumerate(order):
-        m0 = f0 + k * room
-        m1 = m0 + room * 0.85
-        x, y, rz, rx = home[i]
-        near = np.array((x, y)) - np.array(cen[i]) * 0.0
-        tracks[i].to(m0, m1, x=x, y=y, rz=rz, rx=rx, lift=6.0 if rx else 3.0)
-        if 0 < i < n - 1:
-            carry.hold(m0, m1, tracks[i], dz=T)
-        move_t.append((i, m0, m1))
-        sfx.append((m0, "whoosh", 0.6))
-        sfx.append((m1, "tap", 0.8))
-    t_close = b_fi.t1 - 1.0
-    sfx.append((t_close, "snap", 1.0))
+    # ---- đo, kẻ, cưa: mốc thời gian
+    ncut = max(1, len(cuts_w))
+    sp = max(0.9, (b_cu.t1 - 2.2 - (b_cu.t0 + 0.6)) / ncut)
+    cut_t = [b_cu.t0 + 0.6 + j * sp for j in range(len(cuts_w))]
+    done = [c + sp - 0.3 for c in cut_t]
+    t_split = done[-1] if done else b_cu.t1 - 0.5
+    GAP = 2.8                                                    # khe hở mở ra ngay sau mỗi nhát cưa
 
-    # ---- đo, kẻ, cưa
+    def bench_x(i, t):
+        shift = -GAP * sum(seg(t, done[j], done[j] + 0.35) for j in range(i, len(done)))
+        return cen[i][0] + shift + GAP * len(done) / 2 * seg(t, t_split + 0.45, t_split + 1.15)
+
     pen = Pen(sfx)
     inner = [(P[i], P[i + 1]) for i in range(1, n - 1)]          # các đoạn tường của chỗ vướng
     me0 = b_me.at(0) + 0.6
     mstep = max(1.2, (b_me.t1 - 0.6 - me0) / max(1, len(inner)))
     if inner:
         for k, (p0, p1) in enumerate(inner):
-            pen.point(me0 + k * mstep, me0 + k * mstep + mstep * 0.8, [tuple(p0 + nroom * 0.0), tuple(p1)], WALL_H * 0.0 + 0.6,
-                      hover=0.3)
+            pen.point(me0 + k * mstep, me0 + k * mstep + mstep * 0.8, [tuple(p0), tuple(p1)], 0.6, hover=0.3)
     else:
-        pen.point(me0, me0 + 2.0, [tuple(P[1] + (np.array(P[1]) - P[0]) * 0.0), tuple(P[1] + D[1] * 20)], 0.6, hover=0.3)
+        pen.point(me0, me0 + 2.0, [tuple(P[1]), tuple(P[1] + D[1] * 20)], 0.6, hover=0.3)
     z_top = T + 0.015
     tm = b_ma.at(0) + 0.8
     dstep = max(0.35, min(0.5, (b_ma.t1 - tm) * 0.3 / max(1, 2 * len(cuts_w))))
     k = 0
-    for bt, tp in cuts_w:
+    for j, (bt, tp) in enumerate(cuts_w):
         for p in (bt, tp):
             pen.dot(tm + k * dstep, tm + k * dstep + dstep * 0.95, (float(p[0]), float(p[1])), z_top, r=0.32,
-                    ink="graphite", until=t_split)
+                    ink="graphite", until=done[j])
             k += 1
     tl = tm + k * dstep + 0.3
     lstep = max(1.1, (b_ma.t1 - 0.3 - tl) / max(1, len(cuts_w)))
@@ -292,36 +417,75 @@ def build(tip):
     for j, (bt, tp) in enumerate(cuts_w):
         l0 = tl + j * lstep + 0.4
         line_t.append((l0, l0 + min(0.8, lstep - 0.5)))
-        pen.draw(l0, l0 + min(0.8, lstep - 0.5), [tuple(bt), tuple(tp)], z_top, until=t_split)
+        pen.draw(l0, l0 + min(0.8, lstep - 0.5), [tuple(bt), tuple(tp)], z_top, until=done[j])
     saw = Saw(sfx)
-    sp = (b_cu.t1 - 0.5 - (b_cu.t0 + 0.6)) / max(1, len(cuts_w))
     for j, (bt, tp) in enumerate(cuts_w):
-        c0 = b_cu.t0 + 0.6 + j * sp
         dd = (tp - bt) / np.linalg.norm(tp - bt)
-        saw.cut(c0, c0 + sp - 0.3, tuple(bt - dd * 0.3), tuple(tp + dd * 0.3), T, -0.1, until=t_split, width=0.25)
+        saw.cut(cut_t[j], done[j], tuple(bt - dd * 0.3), tuple(tp + dd * 0.3), T, -0.1, until=done[j], width=0.25)
 
-    # ---- dán / ghim
-    if b_fx is not None:
-        joints = [tuple((P[i] + Q[i]) / 2) for i in range(1, n)]
-        carry.press(b_fx.t0 + 0.6, b_fx.t0 + 0.6 + 0.7 * len(joints), [(x, y, T + 0.1) for x, y in joints])
-        for k2 in range(len(joints)):
-            sfx.append((b_fx.t0 + 0.9 + 0.7 * k2, "tap", 0.8))
+    # ---- đưa từng miếng vào chỗ: vào từ ngoài khung, tay đặt, xoay / lật cho khít
+    order = list(range(1, n - 1)) + [0, n - 1]                  # miếng giữa trước, hai đầu dài sau
+    f0 = b_fi.t0 + 0.3
+    room = max(1.0, (b_fi.t1 - 1.4 - f0) / max(1, len(order)))
+    carry = Carry(yaw=2.35)
+    tracks, move_t = {}, []
+    for k, i in enumerate(order):
+        m0 = f0 + k * room
+        ma, m1 = m0 + room * 0.42, m0 + room * 0.9
+        x, y, rz, rx = home[i]
+        end = i in (0, n - 1)
+        if end:                                                  # miếng dài: trượt vào từ phía phòng, đã đúng hướng
+            far, near, rz0 = np.array((x, y)) + N[i] * 75, np.array((x, y)) + N[i] * 11, rz
+        else:                                                    # miếng ngắn: đưa vào rồi mới xoay
+            far, near, rz0 = np.array((x, y - 62.0)), np.array((x, y - 15.0)), 0.0
+        tr = Track(float(far[0]), float(far[1]), 4.0, rz0, 0.0)
+        tr.to(m0, ma, x=float(near[0]), y=float(near[1]))
+        tr.to(ma + 0.05, m1, x=x, y=y, z=0.0, rz=rz, rx=rx, lift=6.0 if rx else 2.0)
+        tracks[i] = tr
+        if end:
+            at = P[1] - D[0] * 13 + N[0] * h if i == 0 else P[n - 1] + D[n - 1] * 13 + N[n - 1] * h
+            carry.hold(m0, m1, tr, dz=T, offset=(float(at[0] - x), float(at[1] - y)))
+        else:
+            carry.hold(m0, m1, tr, dz=T)
+        move_t.append((i, m0, ma, m1))
+        sfx.append((m0, "whoosh", 0.6))
+        sfx.append((m1, "tap", 0.8))
+    starts = {i: m0 for i, m0, _, _ in move_t}
+    t_close = b_fi.t1 - 1.0
+    sfx.append((t_close, "snap", 1.0))
 
-    # ---- máy quay: nhìn từ trên xuống như clip mẫu
+    # ---- dán
+    glue = Glue(sfx, carry, b_fx, [(P[i], Q[i]) for i in range(1, n)], T) if b_fx is not None else None
+
+    # ---- máy quay
     span = max(a, b, 30.0)
-    wide = Camera(target=(0, YB / 2 + 2, 0), dist=95 + span * 1.4, tilt=8, fov=24)
-    cam = CamTrack(Camera(target=(-20, -6, 0), dist=80 + span, tilt=10, azim=-6, fov=24))
-    cam.to(ti + 3.4, ti + 4.6, Camera(target=(float(P[1][0]), float(P[1][1]) - 4, 0), dist=70 + span * 0.8, tilt=10, fov=24))
-    cam.to(lift_t0, lift_t1, wide)
-    cam.to(b_ma.t0 - 0.2, b_ma.t0 + 1.0, Camera(target=(0, YB, 0), dist=70 + span * 0.9, tilt=8, fov=24))
-    cam.to(b_cu.t0 - 0.2, b_cu.t0 + 0.8, Camera(target=(0, YB, 0), dist=72 + span * 0.9, tilt=12, azim=-4, fov=24))
-    cam.to(b_fi.t0 - 0.2, b_fi.t0 + 1.0, wide)
+    around = np.mean(np.array([P[i] for i in range(1, n)] + [Q[i] for i in range(1, n)]), axis=0)
+    reach = max(a if shape in ("niche", "box") else 34.0, 30.0)
+    view = 66 + reach * 0.9
+    corner = Camera(target=(float(around[0]), float(around[1]) - 5, 0), dist=view, tilt=14, fov=24)
+    bench_wide = Camera(target=(0, YB, 0), dist=66 + span * 0.9, tilt=10, fov=24)
+    cam = CamTrack(Camera(target=(float(around[0]) - 12, float(around[1]) - 6, 0), dist=view + 14, tilt=12, azim=-7, fov=24))
+    cam.to(ti + 3.0, ti + 4.4, Camera(target=(float(P[1][0]), float(P[1][1]) - 4, 0), dist=view * 0.78, tilt=16, fov=24))
+    cam.to(lift_t0, lift_t1, corner)
+    cam.cut(b_ma.t0, bench_wide)
+    for j, (bt, tp) in enumerate(cuts_w):                       # sát từng nhát cưa, nghiêng máy để thấy lưỡi cưa
+        x = float((bt[0] + tp[0]) / 2)
+        cam.to(cut_t[j] - 0.35, cut_t[j] + 0.2,
+               Camera(target=(x + 3.0, YB - 1.0, 1.5), dist=64, tilt=38, azim=-14 if j % 2 == 0 else 10, fov=24))
+    cam.to(t_split + 0.25, t_split + 1.0, Camera(target=(0, YB, 0), dist=68 + span * 0.9, tilt=24, fov=24))
+    cam.cut(b_fi.t0, corner)
     tgt = np.mean(np.array([p for f in F[1:-1] for p in f]), axis=0) if n > 2 else np.array(P[1])
-    cam.to(t_close - 1.2, t_close, Camera(target=(float(tgt[0]), float(tgt[1]), 0), dist=70 + span * 0.9, tilt=10, fov=24))
-    cam.to(b_re.t0 + 0.5, b_re.t0 + 2.5, Camera(target=(float(tgt[0]), float(tgt[1]), 0), dist=75 + span, tilt=26, azim=-16, fov=26))
-    cam.to(b_re.at(1) - 0.2, b_re.t1 - 0.5, Camera(target=(float(tgt[0]), float(tgt[1]), 0), dist=80 + span, tilt=24, azim=14, fov=26))
+    cam.to(t_close - 1.2, t_close, Camera(target=(float(tgt[0]), float(tgt[1]) - 3, 0), dist=view * 0.92, tilt=14, fov=24))
+    if b_fx is not None:
+        cam.to(b_fx.t0, b_fx.t0 + 0.8,
+               Camera(target=(float(around[0]), float(around[1]) - 2, 0), dist=view * 0.86, tilt=24, azim=-8, fov=24))
+    cam.to(b_re.t0 + 0.3, b_re.t0 + 2.3, Camera(target=(float(tgt[0]), float(tgt[1]), 0), dist=view, tilt=28, azim=-18, fov=26))
+    cam.to(b_re.at(1) - 0.2, b_re.t1 - 0.5,
+           Camera(target=(float(tgt[0]), float(tgt[1]), 0), dist=view * 1.04, tilt=26, azim=16, fov=26))
 
-    walls = [prism(blk, 0.0, WALL_H, mat=mat("wall"), bevel=0.3, obj=5 + k3) for k3, blk in enumerate(blocks)]
+    walls = [prism(blk, 0.0, WALL_H, mat=mat(wall_name), bevel=0.3, obj=5 + k3) for k3, blk in enumerate(blocks)]
+    floor = tile_floor(tone)
+    bench = cutting_mat(0.0, YB)
     tools = tip["tools"]
 
     def set_sq(t, objs):
@@ -350,35 +514,42 @@ def build(tip):
                 objs.append(ribbon([tuple(p0), tuple(p1)], 1.6, mat("steel"), z=T + 0.06, obj=801))
 
     def frame(t):
-        objs = [ground("floor_oak")] + walls
-        if t < t_split:
+        on_bench = b_ma.t0 <= t < b_fi.t0
+        objs = list(bench) if on_bench else floor + walls
+        if on_bench:
+            for i, p in enumerate(pieces):
+                objs.append(p.at((bench_x(i, t), cen[i][1], 0.0, 0.0, 0.0)))
+            objs += saw.kerfs(t)
+            if t < t_split + 0.5:
+                objs.append(saw.mesh(t))
+        elif t < b_ma.t0:
             if t < lift_t0:
-                st = stock_on_wall(seg(t, ti + 0.3, slide_end, ease_out))
-            else:
+                objs.append(stock.at(stock_on_wall(seg(t, ti + 0.3, slide_end, ease_out))))
+            elif t < lift_t1:
                 u = seg(t, lift_t0, lift_t1)
                 s0 = stock_on_wall(1.0)
-                st = (lerp(s0[0], 0.0, u), lerp(s0[1], YB, u), math.sin(math.pi * u) * 10, lerp(s0[3], 0.0, u), 0.0)
-            objs.append(stock.at(st))
+                objs.append(stock.at((s0[0] - 20 * u, s0[1] - 110 * u * u, 9 * u, s0[3], 0.0)))
         else:
             for i, p in enumerate(pieces):
-                objs.append(p.at(tracks[i].at(t)))
+                if t >= starts[i]:
+                    objs.append(p.at(tracks[i].at(t)))
         objs += pen.marks(t)
-        objs += saw.kerfs(t)
-        objs.append(saw.mesh(t))
         objs.append(pen.hand(t))
         objs.append(carry.mesh(t))
+        if glue is not None and b_fx.t0 <= t < b_re.t0 + 0.2:
+            objs += glue.meshes(t)
         set_sq(t, objs)
-        if b_me.at(0) + 0.3 <= t < b_me.t1:
+        if b_me.at(0) + 0.3 <= t < min(b_me.t1, b_ma.t0):
             for k4, (p0, p1) in enumerate(inner[:3]):
                 r_ = seg(t, me0 + k4 * mstep, me0 + k4 * mstep + 0.8)
                 if r_ > 0:
-                    objs.append(props.tape(tuple(p0 + nroom * 0.0 + (0, 0)), tuple(p1), z=0.6, reach=r_, case=False))
-        ov = chrome(S, t, 1, tip["title"], tools)
+                    objs.append(props.tape(tuple(p0), tuple(p1), z=0.6, reach=r_, case=False))
+        ov = chrome(S, t, tip["n"], tip["title"], tools)
         al = pulse(t, slide_end - 0.2, lift_t0, 0.25)
         if al:
             ov.append(("badge", (float(P[1][0]) - 2, float(P[1][1]) - h - 2, 1.0), "cross", al))
         for k4, (p0, p1) in enumerate(inner):
-            al = pulse(t, me0 + k4 * mstep + 0.6, b_ma.t0 + 0.2, 0.3)
+            al = pulse(t, me0 + k4 * mstep + 0.6, b_ma.t0, 0.25)
             if al:
                 ln = np.linalg.norm(p1 - p0)
                 ov.append(("dim", (float(p0[0]), float(p0[1]), 0.6), (float(p1[0]), float(p1[1]), 0.6), "%d cm" % round(ln), al, -46))
@@ -388,9 +559,8 @@ def build(tip):
                 if t >= line_t[j][0]:
                     ov.append(("pill", (float(bt[0]), YB - h - 3.0, T), "%d°" % round(turns[j]), "accent", al))
         if shape in ("angle", "corner_in", "corner_out"):
-            al = pulse(t, me0 + 0.5, b_ma.t0 + 0.2, 0.3)
+            al = pulse(t, me0 + 0.5, b_ma.t0, 0.25)
             if al:
-                inside = 180.0 - (180.0 - 2 * turns[0])
                 ov.append(("pill", (float(P[1][0]) - 6, float(P[1][1]) - 6, 0.6), "%d°" % round(180 - 2 * (90 - turns[0])), "dark", al))
         al = pulse(t, tm + 0.4, b_cu.t0, 0.3)
         if al and len(cuts_w) >= 2:
@@ -398,15 +568,18 @@ def build(tip):
                 x0_, x1_ = cuts_w[j][1], cuts_w[j + 1][1]
                 ln = abs(x1_[0] - x0_[0])
                 ov.append(("dim", (float(x0_[0]), YB + h + 1.4, T), (float(x1_[0]), YB + h + 1.4, T), "%d" % round(ln), al, 40))
-        al = pulse(t, t_split + 0.3, move_t[0][1] + 0.4 if move_t else t_split + 2, 0.3)
+        al = pulse(t, t_split + 0.9, b_fi.t0, 0.25)
         if al:
             for i in range(1, n - 1):
+                ov.append(("num", (bench_x(i, t), cen[i][1], T + 0.3), str(i), al))
+        for i, m0, ma, m1 in move_t:
+            if home[i][3] and ma <= t < m1 + 0.2:
                 st = tracks[i].at(t)
-                ov.append(("num", (st[0], st[1], T + 0.3), str(i), al))
-        for i, m0, m1 in move_t:
-            if home[i][3] and m0 <= t < m1 + 0.3:
-                st = tracks[i].at(t)
-                ov.append(("pill", (st[0], st[1] + h + 3, T + 4), "flip it over", "dark", pulse(t, m0, m1 + 0.3, 0.2)))
+                ov.append(("pill", (st[0], st[1] + h + 3, T + 4), "flip it over", "dark", pulse(t, ma, m1 + 0.2, 0.2)))
+        if glue is not None:
+            lab = glue.label(t)
+            if lab:
+                ov.append(lab)
         al = pulse(t, b_re.t0 + 0.4, b_re.at(1), 0.3)
         if al:
             ov.append(("badge", (float(tgt[0]) - 14, float(tgt[1]) + 6, 0), "check", al))
@@ -417,18 +590,27 @@ def build(tip):
                 ov.append(("ring", (float(q[0]), float(q[1]), T), 50, al))
         return [o for o in objs if o is not None], cam.at(t), ov
 
-    return Scene(S, frame, sfx, Light(center=(0, YB / 2, 0), radius=70 + span))
+    sc = Scene(S, frame, sfx, Light(center=(0, YB / 2, 0), radius=70 + span))
+    first = move_t[0]
+    m_ = line_t[len(line_t) // 2][0] if line_t else tm            # đường kẻ giữa thanh: nằm giữa khung
+    sc.moments = {"measure": me0 + 0.9, "mark": m_ + 0.45, "square": m_ + 0.1,
+                  "cut": (cut_t[0] + sp * 0.45) if cut_t else b_cu.t0 + 1.0, "fit": first[2] + 0.2,
+                  "fix": (glue.first[0] + 0.3) if glue is not None and glue.first else b_re.t0, "result": b_re.t0 + 2.2}
+    return sc
 
 
 class Plank:
-    """Miếng ván có vân chạy dọc chiều ván (xoay theo góc lát), đặt bằng tọa độ thế giới."""
+    """Miếng ván có vân chạy dọc chiều ván (xoay theo góc lát), đặt bằng tọa độ thế giới.
+    Các miếng cắt ra từ cùng một tấm dùng chung `origin` nên vân liền nhau trước khi tách."""
 
-    def __init__(self, poly, th, T, wood, obj):
+    def __init__(self, poly, th, T, matname, obj, origin=None, bevel=0.09, grain=0.0):
         self.th = th
         Ri = np.array([[math.cos(-th), -math.sin(-th)], [math.sin(-th), math.cos(-th)]])
         self.c = np.array(poly, float).mean(axis=0)
-        loc = np.array([Ri @ (p - self.c) for p in poly])
-        self.piece = Piece(loc, 0.0, T, wood, obj, centre=(0.0, 0.0))
+        o = self.c if origin is None else np.array(origin, float)
+        loc = np.array([Ri @ (p - o) for p in poly]) + (grain, 0.0)
+        mid = Ri @ (self.c - o) + (grain, 0.0)
+        self.piece = Piece(loc, 0.0, T, matname, obj, bevel=bevel, centre=(float(mid[0]), float(mid[1])))
 
     def pose(self, x=None, y=None, z=0.0):
         return (float(self.c[0] if x is None else x), float(self.c[1] if y is None else y), z, self.th, 0.0)
@@ -437,33 +619,17 @@ class Plank:
         return self.piece.at(st)
 
 
-def _build_gap(tip, S, sfx, a, b, angle, w, T, wood, b_in, b_me, b_ma, b_cu, b_fi, b_fx, b_re):
+def _build_gap(tip, S, sfx, a, angle, w, T, species, wall_name, b_in, b_me, b_ma, b_cu, b_fi, b_fx, b_re):
     """Clip mẫu 2: ván sàn lát chéo, khe ở góc tường; đặt ván lên, kẻ theo mép tường, cắt, thả vào khe."""
-    d, nrm, c0, gap, blocks = gap_geometry(a, b, angle, w)
+    a = _clamp(a, 6.0, max(8.0, min(16.0, w * 1.4)))            # khe phải hẹp hơn tấm ván (rộng 2w) thì mới lấp được
+    d, nrm, c0, gap, blocks = gap_geometry(a, 12.0, angle, w)
     th = math.atan2(d[1], d[0])
-    # các hàng ván đã lát: các dải song song dưới hàng cuối
+    gc = gap.mean(axis=0)
     rows = []
     for k in range(1, 9):
         o = c0 - nrm * w * 2 * k
-        band = np.array([o - d * 300, o + d * 300, o + d * 300 + nrm * w * 2, o - d * 300 + nrm * w * 2])
-        rows.append(band)
+        rows.append(np.array([o - d * 300, o + d * 300, o + d * 300 + nrm * w * 2, o - d * 300 + nrm * w * 2]))
 
-    def clip_room(poly):
-        out = poly
-        for kk in (0, 1):
-            res = []
-            for i in range(len(out)):
-                p, q = out[i], out[(i + 1) % len(out)]
-                if p[kk] <= 0:
-                    res.append(p)
-                if (p[kk] < 0) != (q[kk] < 0) and abs(q[kk] - p[kk]) > 1e-9:
-                    u = p[kk] / (p[kk] - q[kk])
-                    res.append(p + (q - p) * u)
-            out = np.array(res) if res else np.zeros((0, 2))
-            if len(out) < 3:
-                return None
-        # giới hạn trong khung nhìn
-        return out
     def half(poly, nx, ny, c):                          # giữ phần nx*x + ny*y <= c
         res = []
         for i in range(len(poly)):
@@ -474,104 +640,146 @@ def _build_gap(tip, S, sfx, a, b, angle, w, T, wood, b_in, b_me, b_ma, b_cu, b_f
             if (fp < 0) != (fq < 0) and abs(fq - fp) > 1e-9:
                 res.append(p + (q - p) * (fp / (fp - fq)))
         return np.array(res) if len(res) >= 3 else None
+
     floor_pieces = []
     for k, r in enumerate(rows):
-        pr = clip_room(r)
-        for nx, ny in ((-1, 0), (0, -1)):
+        pr = r
+        for nx, ny, c in ((1, 0, 0.0), (0, 1, 0.0), (-1, 0, 130.0), (0, -1, 110.0)):
             if pr is not None:
-                pr = half(pr, nx, ny, 110.0)
-        if pr is not None and len(pr) >= 3:
-            floor_pieces.append(Plank(pr, th, T, wood, 40 + k))
-    # ván mới: dải hàng cuối, đặt chồng lên (z = T) dọc hàng, cắt theo hai mép tường
-    L = 0.0
-    gc = gap.mean(axis=0)
+                pr = half(pr, nx, ny, c)
+        if pr is not None:
+            floor_pieces.append(Plank(pr, th, T, "floor_old%d" % (k % 3), 40 + k, grain=k * 17.0))
     s_vals = [(p - c0) @ d for p in gap]
-    s0, s1 = min(s_vals) - 14.0, max(s_vals) + 14.0
+    s0, s1 = min(s_vals) - 9.0, max(s_vals) + 9.0
     plank = np.array([c0 + d * s0, c0 + d * s1, c0 + d * s1 + nrm * w * 2, c0 + d * s0 + nrm * w * 2])
-    # đường cắt: mép tường x = 0 và y = 0 cắt ngang dải
-    lines = []
+    lines = []                                                  # đường cắt: mép tường x = 0 và y = 0 cắt ngang dải
     for kk in (0, 1):
         pts = []
         for i in range(4):
             p, q = plank[i], plank[(i + 1) % 4]
             if (p[kk] < 0) != (q[kk] < 0):
-                u = p[kk] / (p[kk] - q[kk])
-                pts.append(p + (q - p) * u)
+                pts.append(p + (q - p) * (p[kk] / (p[kk] - q[kk])))
         if len(pts) == 2:
             lines.append(pts)
-    # các miếng của ván sau khi cắt: khe (giữ) và phần thừa
+
     def side_clip(poly, kk, keep_neg):
-        res = []
-        for i in range(len(poly)):
-            p, q = poly[i], poly[(i + 1) % len(poly)]
-            fp, fq = (p[kk], q[kk]) if keep_neg else (-p[kk], -q[kk])
-            if fp <= 0:
-                res.append(p)
-            if (fp < 0) != (fq < 0) and abs(fq - fp) > 1e-9:
-                u = fp / (fp - fq)
-                res.append(p + (q - p) * u)
-        return np.array(res) if len(res) >= 3 else None
+        n_ = (1, 0) if kk == 0 else (0, 1)
+        return half(poly, n_[0], n_[1], 0.0) if keep_neg else half(poly, -n_[0], -n_[1], 0.0)
+
+    matname = "fit_" + species                                   # tấm ván mới: gỗ mộc vàng, sàn cũ xám
+    pc = plank.mean(axis=0)
     keep = side_clip(side_clip(plank, 0, True), 1, True)
     wastes = [x for x in (side_clip(plank, 0, False), side_clip(side_clip(plank, 0, True), 1, False)) if x is not None]
-    keep_piece = Plank(keep, th, T, wood, 30)
-    waste_pieces = [Plank(x, th, T, wood, 31 + i) for i, x in enumerate(wastes)]
-    plank_piece = Plank(plank, th, T, wood, 29)
-    pc = plank.mean(axis=0)
-    t_on0, t_on1 = b_me.t0 + 0.4, b_me.t0 + 2.0
-    t_split = b_cu.t1 - 0.3
-    kt = Track(float(keep.mean(axis=0)[0]), float(keep.mean(axis=0)[1]), T, 0)
-    wt = [Track(float(x.mean(axis=0)[0]), float(x.mean(axis=0)[1]), T, 0) for x in wastes]
-    for i, tr in enumerate(wt):
-        aw = np.array(tr.at(t_split)[:2]) - gc
-        aw = aw / (np.linalg.norm(aw) + 1e-9)
-        tr.to(t_split + 0.2, t_split + 1.4, x=tr.at(t_split)[0] + aw[0] * 70, y=tr.at(t_split)[1] + aw[1] * 70, lift=2.0)
-    f0 = b_fi.t0 + 0.6
-    kt.to(f0, f0 + 1.0, lift=5.0, z=T + 4.0)
-    kt.to(f0 + 1.2, f0 + 2.4, z=0.0)
+    keep_piece = Plank(keep, th, T, matname, 30, origin=pc, bevel=0.0)
+    waste_pieces = [Plank(x, th, T, matname, 31 + i, origin=pc, bevel=0.0) for i, x in enumerate(wastes)]
+    plank_piece = Plank(plank, th, T, matname, 29, origin=pc)
+
+    # tấm ván nguyên đặt áp xuống hàng ván cũ, không chọc vào tường (dài tới sát hai mép tường)
+    low = -nrm * w * 2.0
+    edge = [c0 + low, c0 + low + nrm * w * 2.0]
+    smax = min(min((-0.6 - p[0]) / d[0] for p in edge), min((-0.6 - p[1]) / d[1] for p in edge) if d[1] > 0 else 1e9)
+    smin = max((-0.6 - p[1]) / d[1] for p in edge) if d[1] < 0 else s0 - 30
+    smin = max(smin, smax - 70.0)
+    loose = np.array([c0 + low + d * smin, c0 + low + d * smax, c0 + low + d * smax + nrm * w * 2,
+                      c0 + low + d * smin + nrm * w * 2])
+    loose_piece = Plank(loose, th, T, matname, 28, origin=pc)
+    lc = loose.mean(axis=0)
+    t_on0, t_on1 = b_me.t0 + 2.6, b_me.t0 + 4.4
+    ncut = max(1, len(lines))
+    sp = max(0.9, (b_cu.t1 - 2.2 - (b_cu.t0 + 0.6)) / ncut)
+    cut_t = [b_cu.t0 + 0.6 + j * sp for j in range(len(lines))]
+    done = [c + sp - 0.3 for c in cut_t]
+    t_split = done[-1] if done else b_cu.t1 - 0.5
+    kc = keep.mean(axis=0)
+    kt = Track(float(kc[0]), float(kc[1]), T, 0)
+    wt = []
+    for i, x in enumerate(waste_pieces):
+        aw = np.array((1.0, 0.0)) if i == 0 else np.array((0.0, 1.0))        # đẩy khỏi đường cưa
+        tr = Track(float(x.c[0]), float(x.c[1]), T, 0)
+        t_done = done[min(i, len(done) - 1)] if done else t_split
+        step = x.c + aw * 3.2
+        tr.to(t_done, t_done + 0.35, x=float(step[0]), y=float(step[1]))
+        wt.append(tr)
+    f0 = b_fi.t0 + 0.5
+    ft = Track(float(kc[0] - 34), float(kc[1] - 30), 6.0, 0)      # miếng đã cắt đưa từ ngoài khung vào
+    ft.to(f0, f0 + 1.6, x=float(kc[0] - 7), y=float(kc[1] - 7), z=5.0)
+    ft.to(f0 + 2.0, f0 + 3.0, x=float(kc[0]), y=float(kc[1]), z=0.0)
     carry = Carry(yaw=2.35)
-    carry.hold(f0, f0 + 2.4, kt, dz=T)
-    sfx += [(t_split + 0.2, "slide", 0.8), (f0, "whoosh", 0.6), (f0 + 2.4, "tap", 1.0), (f0 + 2.6, "snap", 0.8)]
+    carry.hold(f0, f0 + 3.0, ft, dz=T)
+    sfx += [(f0, "whoosh", 0.6), (f0 + 3.0, "tap", 1.0), (f0 + 3.2, "snap", 0.8)]
     pen = Pen(sfx)
-    z_top = 2 * T + 0.015
+    pm = b_me.at(0) + 0.5                                         # chỉ dọc hai mép khe để thấy chỗ cần đo
+    right = gap[np.argmax(gap[:, 0] + gap[:, 1])]
+    for k_, far_ in enumerate(sorted((p for p in gap if np.linalg.norm(p - right) > 1.0), key=lambda p: p[1], reverse=True)[:2]):
+        pen.point(pm + k_ * 1.1, pm + k_ * 1.1 + 0.9, [tuple(right), tuple(far_)], T + 0.3, hover=0.3)
+    z_top = T + 0.015
     tm = b_ma.at(0) + 0.6
     lstep = max(1.4, (b_ma.t1 - 0.5 - tm) / max(1, len(lines)))
     line_t = []
     for j, (p, q) in enumerate(lines):
         l0 = tm + j * lstep + 0.4
         line_t.append((l0, l0 + 0.9))
-        pen.dot(l0 - 0.35, l0, (float(p[0]), float(p[1])), z_top, r=0.32, ink="graphite", until=t_split)
-        pen.draw(l0, l0 + 0.9, [tuple(p), tuple(q)], z_top, until=t_split)
+        pen.dot(l0 - 0.35, l0, (float(p[0]), float(p[1])), z_top, r=0.32, ink="graphite", until=done[j])
+        pen.draw(l0, l0 + 0.9, [tuple(p), tuple(q)], z_top, until=done[j])
     saw = Saw(sfx)
-    sp = (b_cu.t1 - 0.5 - (b_cu.t0 + 0.6)) / max(1, len(lines))
     for j, (p, q) in enumerate(lines):
-        c_ = b_cu.t0 + 0.6 + j * sp
         dd = (q - p) / np.linalg.norm(q - p)
-        saw.cut(c_, c_ + sp - 0.3, tuple(p - dd * 0.3), tuple(q + dd * 0.3), 2 * T, T - 0.1, until=t_split, width=0.25)
+        saw.cut(cut_t[j], done[j], tuple(p - dd * 0.3), tuple(q + dd * 0.3), T, -0.1, until=done[j], width=0.25)
+    glue = None
+    if b_fx is not None:                                        # keo dọc hai mối giáp ván cũ
+        along = [(gap[i], gap[(i + 1) % len(gap)]) for i in range(len(gap))]
+        joints = [e for e in along if not (abs(e[0][0]) < 1e-6 and abs(e[1][0]) < 1e-6)
+                  and not (abs(e[0][1]) < 1e-6 and abs(e[1][1]) < 1e-6)]
+        glue = Glue(sfx, carry, b_fx, joints, T, room=(-0.45, -0.9))
+
+    ext = max(float(gap[:, 0].max() - gap[:, 0].min()), 26.0)
+    view = 58 + ext * 1.1
+    mid = (float(gc[0]) - 2, float(gc[1]) - 5, 0)
     ti = b_in.at(0)
-    cam = CamTrack(Camera(target=(float(gc[0]) - 10, float(gc[1]) - 10, 0), dist=84, tilt=8, fov=24))
-    cam.to(ti + 2.0, ti + 3.5, Camera(target=(float(gc[0]) - 3, float(gc[1]) - 5, 0), dist=58, tilt=8, fov=24))
-    cam.to(b_ma.t0, b_ma.t0 + 1.0, Camera(target=(float(gc[0]) - 2, float(gc[1]) - 4, 0), dist=52, tilt=10, fov=24))
-    cam.to(b_re.t0 + 0.4, b_re.t0 + 2.4, Camera(target=(float(gc[0]) - 6, float(gc[1]) - 6, 0), dist=70, tilt=22, azim=-14, fov=26))
-    walls = [prism(blk, 0.0, WALL_H, mat=mat("wall"), bevel=0.3, obj=5 + k3) for k3, blk in enumerate(blocks)]
+    cam = CamTrack(Camera(target=(mid[0] - 8, mid[1] - 6, 0), dist=view * 1.25, tilt=16, azim=-8, fov=24))
+    cam.to(ti + 2.0, ti + 3.6, Camera(target=mid, dist=view, tilt=12, fov=24))
+    cam.cut(b_ma.t0, Camera(target=mid, dist=view * 0.94, tilt=10, fov=24))
+    for j, (p, q) in enumerate(lines):
+        c = (p + q) / 2
+        cam.to(cut_t[j] - 0.35, cut_t[j] + 0.2,
+               Camera(target=(float(c[0]), float(c[1]), 2.0), dist=view * 0.72, tilt=36, azim=-14 if j % 2 == 0 else 12, fov=24))
+    cam.to(t_split + 0.3, t_split + 1.2, Camera(target=mid, dist=view, tilt=18, fov=24))
+    cam.cut(b_fi.t0, Camera(target=mid, dist=view, tilt=18, azim=-6, fov=24))
+    cam.to(b_re.t0 + 0.4, b_re.t0 + 2.4, Camera(target=mid, dist=view * 1.1, tilt=28, azim=-18, fov=26))
+    cam.to(b_re.at(1) - 0.2, b_re.t1 - 0.5, Camera(target=mid, dist=view * 1.15, tilt=26, azim=14, fov=26))
+    walls = [prism(blk, 0.0, WALL_H, mat=mat(wall_name), bevel=0.3, obj=5 + k3) for k3, blk in enumerate(blocks)]
+    under = [box(-260, -200, 0.5, 0.5, -2.0, -0.05, mat=mat("fit_sub"), bevel=0, obj=1, bottom=False, flags=1 | 32)]
     tools = tip["tools"]
 
+    bench = cutting_mat(float(gc[0]), float(gc[1]))
+
     def frame(t):
-        objs = [ground("floor_dark")] + walls + [fp.at(fp.pose()) for fp in floor_pieces]
-        if t_on0 - 0.01 <= t < t_split:
-            u = seg(t, t_on0, t_on1, ease_out)
-            st = (float(pc[0] - d[0] * 60 * (1 - u)), float(pc[1] - d[1] * 60 * (1 - u)), T + 3 * math.sin(math.pi * u) * (1 - u), 0, 0)
-            objs.append(plank_piece.at((st[0], st[1], st[2], th, 0.0)))
-        elif t >= t_split:
-            s_ = kt.at(t)
+        on_bench = b_ma.t0 <= t < b_fi.t0
+        objs = list(bench) if on_bench else under + walls + [fp.at(fp.pose()) for fp in floor_pieces]
+        if on_bench:
+            if t < b_cu.t0:
+                objs.append(plank_piece.at((float(pc[0]), float(pc[1]), 0.0, th, 0.0)))
+            else:
+                objs.append(keep_piece.at((float(kc[0]), float(kc[1]), 0.0, th, 0.0)))
+                for i, x in enumerate(waste_pieces):
+                    s_ = wt[i].at(t)
+                    objs.append(x.at((s_[0], s_[1], 0.0, th, 0.0)))
+            objs += saw.kerfs(t)
+            if t < t_split + 0.5:
+                objs.append(saw.mesh(t))
+        elif t < b_ma.t0:
+            if t >= t_on0:
+                u = seg(t, t_on0, t_on1, ease_out)
+                objs.append(loose_piece.at((float(lc[0] - d[0] * 90 * (1 - u)), float(lc[1] - d[1] * 90 * (1 - u)),
+                                            T * u + 2 * (1 - u), th, 0.0)))
+        elif t >= f0:
+            s_ = ft.at(t)
             objs.append(keep_piece.at((s_[0], s_[1], s_[2], th, 0.0)))
-            for i, x in enumerate(waste_pieces):
-                s_ = wt[i].at(t)
-                objs.append(x.at((s_[0], s_[1], s_[2], th, 0.0)))
         objs += pen.marks(t)
-        objs += saw.kerfs(t)
-        objs.append(saw.mesh(t))
         objs.append(pen.hand(t))
         objs.append(carry.mesh(t))
+        if glue is not None and b_fx.t0 <= t < b_re.t0 + 0.2:
+            objs += glue.meshes(t)
         for j, (p, q) in enumerate(lines):
             l0, l1 = line_t[j]
             if l0 - 0.4 <= t < l1 + 0.2:
@@ -579,11 +787,21 @@ def _build_gap(tip, S, sfx, a, b, angle, w, T, wood, b_in, b_me, b_ma, b_cu, b_f
                 nn = np.array((-dd[1], dd[0]))
                 if (gc - p) @ nn > 0:
                     nn = -nn
-                objs.append(ribbon([tuple(p - dd * 8 + nn * 0.9), tuple(q + dd * 8 + nn * 0.9)], 1.6, mat("steel"), z=z_top + 0.05, obj=801))
-        ov = chrome(S, t, 1, tip["title"], tools)
+                objs.append(ribbon([tuple(p - dd * 8 + nn * 0.9), tuple(q + dd * 8 + nn * 0.9)], 1.6, mat("steel"),
+                                   z=z_top + 0.05, obj=801))
+        ov = chrome(S, t, tip["n"], tip["title"], tools)
         al = pulse(t, ti + 2.6, t_on0, 0.3)
         if al:
             ov.append(("badge", (float(gc[0]), float(gc[1]), T), "cross", al))
+        al = pulse(t, b_ma.at(0) + 0.5, b_cu.t0, 0.3)
+        if al:
+            for p_, q_ in lines:
+                m_ = (p_ + q_) / 2
+                ov.append(("pill", (float(m_[0]), float(m_[1]), T + 0.1), "wall line", "dark", al))
+        if glue is not None:
+            lab = glue.label(t)
+            if lab:
+                ov.append(lab)
         al = pulse(t, b_re.t0 + 0.4, b_re.at(1), 0.3)
         if al:
             ov.append(("badge", (float(gc[0]) - 10, float(gc[1]) - 10, 0), "check", al))
@@ -592,4 +810,8 @@ def _build_gap(tip, S, sfx, a, b, angle, w, T, wood, b_in, b_me, b_ma, b_cu, b_f
             ov.append(("ring", (float(gc[0]), float(gc[1]), T), 60, al))
         return [o for o in objs if o is not None], cam.at(t), ov
 
-    return Scene(S, frame, sfx, Light(center=(-20, -20, 0), radius=80))
+    sc = Scene(S, frame, sfx, Light(center=(-20, -20, 0), radius=90))
+    sc.moments = {"measure": t_on1, "mark": (line_t[0][0] + 0.5) if line_t else tm, "square": (line_t[0][0] + 0.2) if line_t else tm,
+                  "cut": (cut_t[0] + sp * 0.45) if cut_t else b_cu.t0 + 1.0, "fit": f0 + 1.3,
+                  "fix": (glue.first[0] + 0.3) if glue is not None and glue.first else b_re.t0, "result": b_re.t0 + 2.2}
+    return sc
