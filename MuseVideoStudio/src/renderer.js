@@ -496,7 +496,7 @@ function renderProxy(px){
   if(custom&&document.activeElement!==$('proxyCustom')&&px.mode==='custom')$('proxyCustom').value=px.custom||'';
   $('proxyFind').hidden=px.mode==='off'||px.status==='finding';
   const st=$('proxyStatus');st.hidden=px.mode==='off';st.className='sessionStatus'+(px.status==='ready'?' ok':px.status==='error'?' bad':'');
-  if(px.status==='ready'&&px.current)st.textContent=`Đang qua proxy ${px.current.countryName||px.current.country} · IP ${px.current.ip} · ${(px.current.ms/1000).toFixed(1)} s.`+(px.externalStale?' Cửa sổ Chrome / Edge đang mở vẫn dùng mạng cũ: đóng rồi mở lại Muse.':'');
+  if(px.status==='ready'&&px.current)st.textContent=`Đang qua proxy ${px.current.countryName||px.current.country} · IP ${px.current.ip} · ${(px.current.ms/1000).toFixed(1)} s.`+(px.externalStale?' Cửa sổ Chrome / Edge (Muse, Flow) đang dùng mạng cũ: app tự mở lại khi không có việc đang chạy.':'');
   else if(px.status==='finding')st.textContent=(px.message||'Đang tìm proxy…')+(px.progress?.total?` Đã thử ${px.progress.tried}/${px.progress.total}.`:'');
   else st.textContent=px.message||'';
 }$('accountPicker').onchange=()=>render(state);
