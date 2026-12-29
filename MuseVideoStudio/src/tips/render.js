@@ -206,7 +206,8 @@ function pieceView(piece, seed) {
         } else if (d.k === 'hole') {
           const r = d.d / 2 * px * Math.min(1, 0.45 + k);
           const g = ctx.createRadialGradient(X(d.u), Y(d.v), 0, X(d.u), Y(d.v), r * 1.35);
-          g.addColorStop(0, 'rgba(16,8,3,.98)'); g.addColorStop(0.68, 'rgba(40,22,10,.95)'); g.addColorStop(0.82, 'rgba(120,78,44,.8)'); g.addColorStop(1, 'rgba(120,78,44,0)');
+          if (piece.wood === 'tile') { g.addColorStop(0, 'rgba(24,22,22,.98)'); g.addColorStop(0.7, 'rgba(46,40,38,.98)'); g.addColorStop(0.73, 'rgba(168,86,52,1)'); g.addColorStop(0.83, 'rgba(168,86,52,.95)'); g.addColorStop(0.86, 'rgba(168,86,52,0)'); g.addColorStop(1, 'rgba(168,86,52,0)'); }
+          else { g.addColorStop(0, 'rgba(16,8,3,.98)'); g.addColorStop(0.68, 'rgba(40,22,10,.95)'); g.addColorStop(0.82, 'rgba(120,78,44,.8)'); g.addColorStop(1, 'rgba(120,78,44,0)'); }
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(X(d.u), Y(d.v), r * 1.35, 0, 7); ctx.fill();
         } else if (d.k === 'glue') {
           const path = zigzag(d.area, 40);
@@ -440,13 +441,13 @@ function setProps(set) {
     if (!setCache.has(key)) {
       const S = set.tile || 300, gap = 3, Zw = set.wallZ, rowZ = set.rowZ, X0 = -900, Z0 = Zw, w = 1800, h = 1300, px = 1;
       const c = document.createElement('canvas'); c.width = w * px; c.height = h * px; const x = c.getContext('2d');
-      x.fillStyle = '#9a968e'; x.fillRect(0, 0, w, h);
+      x.fillStyle = '#a7a298'; x.fillRect(0, 0, w, h);
       for (let i = 0; i < 30000; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '60,58,54' : '200,196,188'},${Math.random() * 0.25})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
       const tile = (tx, tz) => {
-        const g2 = x.createLinearGradient(tx, tz, tx + S, tz + S); g2.addColorStop(0, '#c9c3b8'); g2.addColorStop(1, '#bbb4a8');
-        x.fillStyle = '#8f897f'; x.fillRect(tx - gap / 2, tz - gap / 2, S + gap, S + gap);
+        const g2 = x.createLinearGradient(tx, tz, tx + S, tz + S); g2.addColorStop(0, '#6d7781'); g2.addColorStop(1, '#5f6973');
+        x.fillStyle = '#cfcac0'; x.fillRect(tx - gap / 2, tz - gap / 2, S + gap, S + gap);
         x.fillStyle = g2; x.fillRect(tx, tz, S, S);
-        x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(tx + 6, tz + 6, S * 0.5, 3); for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '90,86,80' : '235,232,226'},${Math.random() * 0.25})`; x.fillRect(tx + Math.random() * S, tz + Math.random() * S, 2, 2); }
+        x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(tx + 6, tz + 6, S * 0.5, 3); for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '40,46,54' : '190,198,206'},${Math.random() * 0.25})`; x.fillRect(tx + Math.random() * S, tz + Math.random() * S, 2, 2); }
       };
       for (let col = -4; col <= 4; col++) {
         const tx = col * (S + gap) - S / 2 - X0;
@@ -522,7 +523,7 @@ function setProps(set) {
 function buildStage(seg) {
   const tip = script.tips[seg.tip], list = states[seg.tip];
   const group = new THREE.Group(); scene.add(group);
-  const opening = seg.kind === 'intro' || seg.kind === 'outro', flat = tip.set && tip.set.kind !== 'bench';
+  const opening = (seg.kind === 'intro' || seg.kind === 'outro') && tip.genre !== 'tile', flat = tip.set && tip.set.kind !== 'bench';
   group.add(setProps(opening ? null : tip.set));
   const index = seg.kind === 'step' ? seg.step : seg.kind === 'card' || seg.kind === 'intro' ? 0 : list.length - 1;
   const state = list[index], views = new Map();
@@ -539,7 +540,7 @@ function buildStage(seg) {
   if (seg.kind === 'step' && seg.op !== 'check') for (const piece of state.pieces) for (const d of piece.decals) if (d.k === 'clamp') group.add(clampAt(state, piece, d.u, d.v));
   const st = { group, views, state, updates: [], dispose() { for (const v of views.values()) v.dispose(); scene.remove(group); } };
 
-  if (seg.kind === 'intro' || seg.kind === 'outro') {
+  if (opening) {
     const layout = Tools.spread();
     if (vertical()) layout.rotation.y = Math.PI / 2;
     const front = opening && flat ? 0.06 : Math.max(...state.pieces.map(p => p.W)) / 2000;
@@ -650,7 +651,7 @@ function setupStep(st, seg, tip, list) {
         rule.position.copy(home).addScaledVector(perp, 0.3 * slide + 0.34 * gone); rule.position.y = piece.y / 1000 + piece.t / 1000 + 0.0004; rule.visible = present(t);
         const tipPos = far.clone().lerp(near, s); tipPos.y = piece.y / 1000 + piece.t / 1000 + (s <= 0 || s >= 1 ? 0.014 : 0.0002);
         tipPos.add(away(t, ax.armR)).addScaledVector(UP, 0.12 * gone);
-        const pd = dirOf([d, -0.45], [ax.r, 0.3], [UP, 0.85]);
+        const pd = dirOf([d, 0.4], [ax.r, 0.55], [UP, 0.75]);
         tool.position.copy(tipPos); tool.quaternion.setFromUnitVectors(UP, pd); tool.visible = present(t) && k < 0.9;
         if (k < 0.9) hands.pencil('right', tipPos, pd, ax.armR);
         const holdAt = far.clone().lerp(near, 0.35).addScaledVector(perp, 0.03); holdAt.y = rule.position.y + 0.004;
@@ -846,7 +847,7 @@ function setupStep(st, seg, tip, list) {
       const n = parts.length;
       update((t, ax) => {
         const q = busy(t) * n;
-        let hand = null;
+        let hand = null, both = null;
         parts.forEach((p, i) => {
           const k = ease(sat((q - i) / 0.9)), arc = Math.sin(k * Math.PI);
           let da = p.to.angle - p.from.angle;
@@ -856,10 +857,20 @@ function setupStep(st, seg, tip, list) {
           p.view.pose(pose);
           if (q >= i - 0.15 && q < i + 1.05) {
             const c = P.centroid(p.from.blocks[0].poly);
-            hand = W3(pose, c[0], c[1], p.from.t + (q < i || q > i + 0.9 ? 14 : 0));
+            const lift = p.from.t + (q < i || q > i + 0.9 ? 14 : 0);
+            hand = W3(pose, c[0], c[1], lift);
+            both = null;
+            if (p.from.wood === 'tile') {
+              let wr = 0, wf = 0;
+              for (const v of p.from.blocks[0].poly) { const d = W3(pose, v[0], v[1], lift).sub(hand); wr = Math.max(wr, Math.abs(d.dot(ax.r))); wf = Math.max(wf, Math.abs(d.dot(ax.f))); }
+              if (wr > 0.1) both = [-1, 1].map(s => hand.clone().addScaledVector(ax.r, s * (wr - 0.012)).addScaledVector(ax.f, wf * 0.3));
+            }
           }
         });
-        if (hand) hands.pinch('right', hand.add(away(t, ax.armR)), dirOf([ax.r, -0.55], [ax.f, -0.45], [UP, -0.6]));
+        if (both) {
+          hands.pinch('left', both[0].add(away(t, ax.armL)), dirOf([ax.r, 0.7], [ax.f, -0.62], [UP, -0.35]), dirOf([ax.r, -0.35], [UP, 0.9]));
+          hands.pinch('right', both[1].add(away(t, ax.armR)), dirOf([ax.r, -0.7], [ax.f, -0.62], [UP, -0.35]), dirOf([ax.r, 0.35], [UP, 0.9]));
+        } else if (hand) hands.pinch('right', hand.add(away(t, ax.armR)), dirOf([ax.r, -0.55], [ax.f, -0.45], [UP, -0.6]));
       });
       break;
     }
@@ -906,7 +917,7 @@ function setupStep(st, seg, tip, list) {
       const tool = hold(Tools.drill(isScrew ? 0.0024 : Math.min(0.011, step.d / 2000), isScrew));
       const screw = isScrew ? hold(Tools.screw()) : null;
       const draw = isScrew ? null : addDecal({ k: 'hole', u, v, d: step.d });
-      const chips = particles(isScrew ? 1 : 240, piece.wood === 'walnut' ? 0x7a5236 : 0xe6c592, 0.0032); hold(chips.mesh);
+      const chips = particles(isScrew ? 1 : 240, piece.wood === 'walnut' ? 0x7a5236 : piece.wood === 'tile' ? 0xd9b694 : 0xe6c592, 0.0032); hold(chips.mesh);
       update((t, ax) => {
         const k = busy(t), sink = ease((k - 0.22) / 0.5), lift = ease((k - 0.82) / 0.18);
         let y;

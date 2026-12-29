@@ -22,8 +22,8 @@ function sleeve(mesh) {   // tay áo xắn che chỗ cắt ở cẳng tay
   const dir = V(mid.x, mid.y, mid.z).normalize();   // từ cổ tay ra khuỷu
   const cloth = new THREE.MeshStandardMaterial({ color: 0x33475c, roughness: 0.92 });
   const g = new THREE.Group();
-  const tube = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.2, radius * 1.02, 0.16, 40, 1, false), cloth);
-  tube.position.copy(mid).addScaledVector(dir, 0.075); tube.quaternion.setFromUnitVectors(V(0, 1, 0), dir);
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.55, radius * 1.02, 0.8, 40, 1, true), cloth);
+  tube.position.copy(mid).addScaledVector(dir, 0.395); tube.quaternion.setFromUnitVectors(V(0, 1, 0), dir);
   const cuff = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.01, 0.0075, 14, 48), cloth);
   cuff.position.copy(mid).addScaledVector(dir, -0.006); cuff.quaternion.setFromUnitVectors(V(0, 0, 1), dir);
   tube.castShadow = cuff.castShadow = true;

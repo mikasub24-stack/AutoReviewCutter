@@ -99,10 +99,10 @@ export function createWoods(aniso = 8) {
     if (cache.has(name)) return cache.get(name);
     if (name === 'tile') {   // gạch men: mặt men bóng có đốm nhẹ, cạnh cắt màu xương gốm
       const c = canvas(1024, 1024), x = c.getContext('2d'), rand = rng(4242);
-      x.fillStyle = '#ecebe7'; x.fillRect(0, 0, 1024, 1024);
-      for (let i = 0; i < 40; i++) { x.strokeStyle = `rgba(150,150,155,${0.04 + rand() * 0.06})`; x.lineWidth = 6 + rand() * 30; x.beginPath(); let px = rand() * 1024, py = rand() * 1024; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (rand() - 0.5) * 260; py += (rand() - 0.5) * 260; x.lineTo(px, py); } x.stroke(); }
-      for (let i = 0; i < 16000; i++) { x.fillStyle = `rgba(${rand() < 0.5 ? '120,120,128' : '255,255,255'},${rand() * 0.18})`; x.fillRect(rand() * 1024, rand() * 1024, 2, 2); }
-      const made = { face: new THREE.MeshStandardMaterial({ map: texture(c, true, aniso), roughness: 0.16, metalness: 0.02 }), end: new THREE.MeshStandardMaterial({ color: 0xcbb28e, roughness: 0.92 }) };
+      x.fillStyle = '#e6cda2'; x.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 90; i++) { const px = rand() * 1024, py = rand() * 1024, r = 40 + rand() * 120, g = x.createRadialGradient(px, py, 0, px, py, r), c2 = i % 2 ? '176,134,84' : '255,244,224'; g.addColorStop(0, `rgba(${c2},${0.07 + rand() * 0.08})`); g.addColorStop(1, `rgba(${c2},0)`); x.fillStyle = g; x.fillRect(px - r, py - r, 2 * r, 2 * r); }
+      for (let i = 0; i < 26000; i++) { x.fillStyle = `rgba(${rand() < 0.6 ? '122,92,60' : '255,248,232'},${rand() * 0.34})`; const d = 2 + rand() * 2.5; x.fillRect(rand() * 1024, rand() * 1024, d, d); }
+      const made = { face: new THREE.MeshStandardMaterial({ map: texture(c, true, aniso), roughness: 0.2, metalness: 0.02 }), end: new THREE.MeshStandardMaterial({ color: 0xa4522f, roughness: 0.92 }) };
       cache.set(name, made); return made;
     }
     if (name === 'screed') {   // nền vữa xám (sàn chưa lát)
@@ -166,7 +166,7 @@ export function blockGeometry(piece, block, blocks, inside, seed) {
   let poly = block.poly;
   let signed = 0; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; signed += a[0] * b[1] - b[0] * a[1]; }
   if (signed < 0) poly = poly.slice().reverse();                // ngược chiều kim đồng hồ trong (u, v)
-  const n = poly.length, edges = [];
+  const n = poly.length, edges = [], vat = piece.wood === 'tile' ? 3.2 : BEVEL;
   for (let i = 0; i < n; i++) {
     const a = poly[i], b = poly[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const out = [(b[1] - a[1]) / len, -(b[0] - a[0]) / len];
@@ -174,7 +174,7 @@ export function blockGeometry(piece, block, blocks, inside, seed) {
     let neighbour = null;
     for (const other of blocks) if (other !== block && inside(other.poly, probe)) neighbour = neighbour == null ? other.top : Math.max(neighbour, other.top);
     const floor = neighbour == null ? 0 : Math.min(neighbour, block.top);
-    edges.push({ a, b, out, len, floor, bevel: neighbour == null || neighbour < block.top - 0.5 ? Math.min(BEVEL, block.top * 0.2) : 0 });
+    edges.push({ a, b, out, len, floor, bevel: neighbour == null || neighbour < block.top - 0.5 ? Math.min(vat, block.top * 0.32) : 0 });
   }
   // thu mặt trên vào theo độ vát của từng cạnh
   const topPoly = poly.map((p, i) => {
