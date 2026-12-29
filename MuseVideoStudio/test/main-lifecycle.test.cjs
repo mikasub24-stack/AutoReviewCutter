@@ -29,7 +29,7 @@ const safeStorage = {
   }
 };
 
-async function boot(userData, { manualFile, initialCookies = {}, ownsLock = true, cookieReadGate, externalLauncher, browserResolver, networkProbe, licenseGate, longTerm, lifetime, wildWriterFactory, pairWriterFactory, pairHudFactory, voiceServiceFactory, domTimeoutMs=20000, logoutResponse=1,closeResponse=1,closeGate,fakePlatform,resourcesPath } = {}) {
+async function boot(userData, { manualFile, initialCookies = {}, ownsLock = true, cookieReadGate, externalLauncher, browserResolver, networkProbe, licenseGate, longTerm, lifetime, wildWriterFactory, pairWriterFactory, pairHudFactory, voiceServiceFactory, domTimeoutMs=20000, logoutResponse=1,closeResponse=1,closeGate,fakePlatform,resourcesPath,proxyKit } = {}) {
   const handlers = new Map(), sessions = new Map(), windows = [], errors = [], notices = [], trashed = [], saveDialogs = [];
   const lifecycle = [],updates=[],menus=[],fakeProcess=fakePlatform?{platform:fakePlatform,env:{PATH:'/usr/bin:/bin'},resourcesPath}:undefined;
   let loaded, quit;
@@ -55,7 +55,7 @@ async function boot(userData, { manualFile, initialCookies = {}, ownsLock = true
       values.push({ ...details, domain: details.domain || new URL(details.url).hostname, hostOnly: !details.domain, session: true });
     };
     const session = { partition, cookies, values,
-      flushStorageData: () => { lifecycle.push(`storage-flushed:${partition}`); },clearStorageData:async()=>{values.splice(0);lifecycle.push(`cleared:${partition}`);},clearCache:async()=>{}
+      flushStorageData: () => { lifecycle.push(`storage-flushed:${partition}`); },setProxy:async c=>{lifecycle.push(`proxy:${partition}:${c.proxyRules||c.mode}`);},closeAllConnections:async()=>{},clearStorageData:async()=>{values.splice(0);lifecycle.push(`cleared:${partition}`);},clearCache:async()=>{}
     };
     sessions.set(partition, session); return session;
   }
@@ -111,6 +111,7 @@ async function boot(userData, { manualFile, initialCookies = {}, ownsLock = true
       if(name === 'node:os') return {...os, platform: () => fakePlatform || 'linux'};   // main.cjs vm sandbox: same behaviour on every host (no app menu / default ffmpeg) unless a platform is faked
       if(name === './electron-network-check.cjs') return {checkElectronNetwork:networkProbe || (async()=>({ip:'203.0.113.9',countryCode:'US',countryName:'United States',observedAt:new Date().toISOString()}))};
       if(name === './external-browser.cjs' && externalLauncher) return {launchExternalBrowser:externalLauncher};
+      if(name === './proxy.cjs' && proxyKit) return proxyKit;
       if(name === './browser-discovery.cjs' && browserResolver) return {resolveBrowser:browserResolver};
       return localRequire(name);
     },
@@ -1685,4 +1686,55 @@ test('Muse story: manual #5 releases the error pause, #2 video unavailable, fall
   for(const j of jobs)assert.deepEqual(await fs.readFile(j.output),fixtureMp4());
   await app.stop();
  }finally{if(app&&!app.lifecycle.includes('quit'))await app.stop();await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test('proxy for Muse tabs: one choice for every account, blocks instead of going direct, reaches Chrome/Edge', async () => {
+  const realKit = localRequire('./proxy.cjs');
+  let found = [];
+  const kit = { ...realKit, findProxies: async () => found.slice(), probeProxy: async p => ({ ok: true, country: 'US', ip: '203.0.113.5', ms: 40, museStatus: 200 }) };
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'muse-proxy-'));
+  let app = await boot(dir, { proxyKit: kit });
+  try {
+    let snap = await app.invoke('proxySet', { mode: 'US' });
+    assert.equal(snap.settings.proxyMode, 'US');
+    await new Promise(r => setTimeout(r, 20));
+    snap = await app.invoke('state');
+    assert.equal(snap.proxy.status, 'error');
+    assert.match(snap.proxy.message, /không đi thẳng/);
+    await assert.rejects(app.invoke('browser', 0), /không đi thẳng/);
+    assert.equal(app.windows.length, 1, 'no Muse window opened without a working proxy');
+
+    found = [{ scheme: 'http', host: '192.0.2.10', port: 8080, username: '', password: '', country: 'US', ip: '203.0.113.5', ms: 40 }];
+    await app.invoke('proxyFind'); await new Promise(r => setTimeout(r, 20));
+    snap = await app.invoke('state');
+    assert.equal(snap.proxy.status, 'ready'); assert.equal(snap.proxy.current.countryName, 'Mỹ');
+    await app.invoke('browser', 0); await app.invoke('browser', 1);
+    for (const part of ['persist:muse-account-1', 'persist:muse-account-2']) {
+      const set = app.lifecycle.indexOf(`proxy:${part}:http://192.0.2.10:8080`), load = app.lifecycle.indexOf(`page-loaded:${part}`);
+      assert.ok(set >= 0 && set < load, `${part} uses the proxy before Muse loads`);
+    }
+    // Đổi nước khi đang tìm: tab bị chặn (không đi thẳng) cho tới khi có proxy mới.
+    found = [];
+    await app.invoke('proxySet', { mode: 'DE' }); await new Promise(r => setTimeout(r, 20));
+    assert.ok(app.lifecycle.includes(`proxy:persist:muse-account-1:${realKit.BLACKHOLE}`));
+    assert.ok(!app.lifecycle.slice(app.lifecycle.lastIndexOf('proxy:persist:muse-account-1:http://192.0.2.10:8080')).includes('proxy:persist:muse-account-1:direct'));
+    await app.invoke('proxySet', { mode: 'off' });
+    assert.ok(app.lifecycle.includes('proxy:persist:muse-account-1:direct'));
+    assert.ok(app.lifecycle.includes('proxy:persist:muse-account-2:direct'));
+    await assert.rejects(app.invoke('proxySet', { mode: 'ZZ' }), /quốc gia/);
+    await assert.rejects(app.invoke('proxySet', { mode: 'custom', custom: 'nope' }), /host:port/);
+  } finally { await app.stop(); }
+
+  // Chrome / Edge ngoài: proxy riêng có mật khẩu đi vào lúc mở trình duyệt.
+  const launched = [];
+  app = await boot(dir, { proxyKit: kit, browserResolver: () => '/test/chrome', externalLauncher: async options => { let closed = false; launched.push(options.proxy); return { external: true, proxyServer: options.proxy?.server || '', isDestroyed: () => closed, isSessionEnabled: () => true, url: () => 'https://muse.ai/', show: async () => {}, openMuse: async () => {}, evaluate: async () => null, close: async () => { closed = true; } }; } });
+  try {
+    const cur = await app.invoke('state');
+    await app.invoke('settings', { ...cur.settings, finishAction: 'keep', browserChoice: 'chrome' });
+    await app.invoke('proxySet', { mode: 'custom', custom: 'proxy.example:3128:me:pw' });
+    await new Promise(r => setTimeout(r, 20));
+    await app.invoke('browser', 0);
+    assert.deepEqual(launched, [{ server: 'http://proxy.example:3128', username: 'me', password: 'pw' }]);
+    assert.equal((await app.invoke('state')).proxy.externalStale, false);
+  } finally { await app.stop(); }
 });

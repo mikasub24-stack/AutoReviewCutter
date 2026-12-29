@@ -420,7 +420,7 @@ function render(next){
   const loginSlots=Math.max(10,Number(state.settings.accountCount)||0);
   $('accountPicker').replaceChildren(...Array.from({length:loginSlots},(_,i)=>{const o=el('option','',`Tài khoản ${i+1}`);o.value=i;return o;}));
   $('accountPicker').value=Math.min(indexBefore,loginSlots-1);const index=Number($('accountPicker').value);
-  const browserName=({builtin:'Trình duyệt tích hợp',chrome:'Google Chrome',edge:'Microsoft Edge',custom:'Chromium tùy chọn'})[state.settings.browserChoice||'builtin'];$('browserInfo').textContent=browserName;
+  const browserName=({builtin:'Trình duyệt tích hợp',chrome:'Google Chrome',edge:'Microsoft Edge',custom:'Chromium tùy chọn'})[state.settings.browserChoice||'builtin'];$('browserInfo').textContent=browserName;renderProxy(state.proxy);
   const account=state.accounts?.find(a=>a.index===index);$('sessionStatus').textContent=account?.warning||(index>=state.settings.accountCount?`Tài khoản này chỉ chạy khi chọn «Chạy song song» từ ${index+1} trình duyệt.`:account?.rememberSession?'Cookie phiên lưu mã hóa riêng trên máy.':'Mỗi tài khoản giữ một phiên đăng nhập riêng.');
   $('logoutAccount').textContent=`Đăng xuất TK ${index+1} · ${browserName}`;$('logoutAccount').disabled=state.active||state.starting||state.stopping||state.merging||state.packaging||state.resettingAccounts?.length>0;
   const license=state.license;
@@ -479,7 +479,27 @@ $('imageFolder').onclick=async()=>{const epoch=editorEpoch,files=await call('ima
 $('clearRefs').onclick=()=>{referenceFiles=[];remapDrafts();};
 $('applyRefs').onclick=async()=>{remapDrafts();const result=mapped(jobsOf(state.jobs).filter(j=>j.status==='pending'&&!j.lockedInput));mappingInfo(result);render(await call('applyReferences',{assignments:result.items.map(j=>({id:j.id,references:j.references}))}));};
 $('referencePaste').onpaste=e=>pasteImages(e);$('referencePaste').ondragover=e=>e.preventDefault();$('referencePaste').ondrop=e=>pasteImages(e);
-$('browser').onclick=()=>call('browser',Number($('accountPicker').value));$('accountPicker').onchange=()=>render(state);
+$('browser').onclick=()=>call('browser',Number($('accountPicker').value));
+// Proxy tab Muse: chọn nước (proxy miễn phí tự tìm) hoặc dán proxy riêng.
+$('proxyMode').onchange=()=>{const m=$('proxyMode').value;if(m==='custom'){$('proxyCustom').hidden=false;$('proxySave').hidden=false;$('proxyCustom').focus();return;}call('proxySet',{mode:m});};
+$('proxySave').onclick=()=>call('proxySet',{mode:'custom',custom:$('proxyCustom').value});
+$('proxyCustom').onkeydown=e=>{if(e.key==='Enter')$('proxySave').click();};
+$('proxyFind').onclick=()=>call('proxyFind');
+function renderProxy(px){
+  if(!px)return;const sel=$('proxyMode');
+  if(!sel.options.length||sel.dataset.n!==String(Object.keys(px.countries||{}).length)){
+    const opts=[['off','Tắt (đi thẳng)'],...Object.entries(px.countries||{}).map(([c,n])=>[c,`${n} · miễn phí`]),['custom','Proxy riêng (dán vào)']];
+    sel.replaceChildren(...opts.map(([v,t])=>{const o=el('option','',t);o.value=v;return o;}));sel.dataset.n=String(Object.keys(px.countries||{}).length);
+  }
+  if(document.activeElement!==sel&&!(sel.value==='custom'&&px.mode!=='custom'&&!$('proxyCustom').hidden))sel.value=px.mode;
+  const custom=sel.value==='custom';$('proxyCustom').hidden=!custom;$('proxySave').hidden=!custom;
+  if(custom&&document.activeElement!==$('proxyCustom')&&px.mode==='custom')$('proxyCustom').value=px.custom||'';
+  $('proxyFind').hidden=px.mode==='off'||px.status==='finding';
+  const st=$('proxyStatus');st.hidden=px.mode==='off';st.className='sessionStatus'+(px.status==='ready'?' ok':px.status==='error'?' bad':'');
+  if(px.status==='ready'&&px.current)st.textContent=`Đang qua proxy ${px.current.countryName||px.current.country} · IP ${px.current.ip} · ${(px.current.ms/1000).toFixed(1)} s.`+(px.externalStale?' Cửa sổ Chrome / Edge đang mở vẫn dùng mạng cũ: đóng rồi mở lại Muse.':'');
+  else if(px.status==='finding')st.textContent=(px.message||'Đang tìm proxy…')+(px.progress?.total?` Đã thử ${px.progress.tried}/${px.progress.total}.`:'');
+  else st.textContent=px.message||'';
+}$('accountPicker').onchange=()=>render(state);
 $('logoutAccount').onclick=async()=>render(await call('logoutAccount',Number($('accountPicker').value)));
 $('testBrowsers').onclick=async()=>render(await call('testBrowsers'));
 $('start').onclick=async()=>render(await call('start',{kind:mode}));$('pause').onclick=async()=>render(await call('stop'));

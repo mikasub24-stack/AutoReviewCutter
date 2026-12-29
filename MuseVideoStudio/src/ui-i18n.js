@@ -658,6 +658,11 @@ Video lưu theo số prompt: 001, 002, 003…|Videos saved by prompt number: 001
 Kết nối Muse|Muse connection
 Selector mặc định chỉ là điểm khởi đầu, chưa được xác minh với Muse. Nếu tool không nhận đúng ô chat/video, cần chỉnh theo DOM thực tế. Không có API riêng được giả định.|Default selectors are a starting point. If chat or video controls are not detected, adjust them to the actual Muse page. No private API is assumed.
 Trình duyệt đăng nhập|Sign-in browser
+Proxy tab Muse|Muse tab proxy
+Dùng proxy này|Use this proxy
+Tìm proxy khác|Find another proxy
+Tắt (đi thẳng)|Off (direct)
+Proxy riêng (dán vào)|Own proxy (paste)
 Chromium khác — Chọn đường dẫn|Other Chromium — Choose executable
 Đường dẫn trình duyệt (chỉ dùng khi chọn Chromium khác)|Browser executable (for Other Chromium only)
 Chọn tệp trình duyệt…|Choose browser executable…
