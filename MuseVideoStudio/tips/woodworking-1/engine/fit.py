@@ -163,6 +163,7 @@ TONES = {"cherry": ((180, 108, 70), (146, 82, 51)), "pine": ((218, 172, 110), (1
 PALE_TRIM = ("pine", "maple", "oak")                # các loại gỗ sáng màu
 WALLS = ("wall", "wall_warm", "wall_cool")
 WALLS_PAINT = ("wall_sage",)                        # nẹp rất sáng (thông, thích) thì tường sơn màu cho nổi
+ROOM_AWAY = (-6.0, -38.0, 13.0)                        # tay đi vào khung từ phía người xem
 _mats_ready = False
 
 
@@ -213,6 +214,166 @@ def cutting_mat(cx, cy):
     return out
 
 
+class Guard:
+    """Giữ tay ở ngoài khối tường: xoay bàn tay quanh đúng điểm chạm (và nâng khuỷu) vừa đủ. Góc được tính trước
+    cho cả cảnh và chỉ đổi dần từng ít, nên tay né tường mà không giật."""
+    DT = 0.1
+    YAWS = (0, 20, -20, 40, -40, 60, -60, 80, -80, 100, -100, 125, -125, 150, -150, 180)
+    RISES = (0.0, 0.6, 1.3)
+
+    def __init__(self, mesh, path, blocks, total, walled, pulls=(0.0,)):
+        self.mesh, self.path, self.total = mesh, path, total    # mesh(t): tay (kèm đồ cầm) hoặc None
+        self.blocks = [np.array(b, float) for b in blocks]
+        self.walled = walled                                     # lúc t cảnh có tường không
+        # góc xoay, độ nâng khuỷu, và (tay không cầm dụng cụ) độ lùi bàn tay dọc theo cẳng tay
+        self.cands = np.array([(y, r, b) for y in self.YAWS for r in self.RISES for b in pulls], float)
+        self.plan = None
+
+    @staticmethod
+    def _arm(rel):
+        """Hướng cẳng tay (trên mặt bằng) tính từ điểm chạm."""
+        far = rel[np.hypot(rel[:, 0], rel[:, 1]) > 14.0]
+        if not len(far):
+            return np.zeros(2)
+        d = far[:, :2].mean(axis=0)
+        return d / (np.linalg.norm(d) + 1e-9)
+
+    def _cost(self, pts, pos, cands):
+        """Phần tay chui vào tường (nặng) và phần vắt ngang trên đầu tường (nhẹ) của từng cách đặt tay."""
+        a = np.radians(cands[:, 0])[:, None]
+        far = np.hypot(pts[:, 0], pts[:, 1])
+        d, back = self._arm(pts), cands[:, 2][:, None]
+        dx = d[0] * np.cos(a) - d[1] * np.sin(a)
+        dy = d[0] * np.sin(a) + d[1] * np.cos(a)
+        x = pts[None, :, 0] * np.cos(a) - pts[None, :, 1] * np.sin(a) + pos[0] + back * dx
+        y = pts[None, :, 0] * np.sin(a) + pts[None, :, 1] * np.cos(a) + pos[1] + back * dy
+        z = pts[None, :, 2] + pos[2] + cands[:, 1][:, None] * np.clip(far - 11.0, 0.0, None)[None, :]
+        inside = np.zeros(x.shape, bool)
+        for poly in self.blocks:
+            hit = np.zeros(x.shape, bool)
+            for i in range(len(poly)):
+                (xi, yi), (xj, yj) = poly[i], poly[i - 1]
+                if yi == yj:
+                    continue
+                hit ^= ((yi > y) != (yj > y)) & (x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+            inside |= hit
+        inside &= far[None, :] > 1.2                              # điểm chạm được phép áp sát mặt tường
+        deep = (inside & (z < WALL_H - 0.3)).mean(axis=1)
+        over = (inside & (z >= WALL_H - 0.3)).mean(axis=1)
+        return 100.0 * deep + 4.0 * (deep > 0) + 6.0 * over
+
+    def _buried(self, pos):
+        """Điểm chạm nằm hẳn trong lòng khối tường (đang đi tắt qua tường)."""
+        if pos[2] >= WALL_H:
+            return False
+        for poly in self.blocks:
+            ok = True
+            for dx, dy in ((0.8, 0.8), (0.8, -0.8), (-0.8, 0.8), (-0.8, -0.8)):
+                x, y, hit = pos[0] + dx, pos[1] + dy, False
+                for i in range(len(poly)):
+                    (xi, yi), (xj, yj) = poly[i], poly[i - 1]
+                    if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                        hit = not hit
+                ok = ok and hit
+            if ok:
+                return True
+        return False
+
+    def _build(self):
+        skin, dt = mat("skin"), self.DT
+        ts = np.arange(0.0, self.total + 2 * dt, dt)
+        data, shapes = [None] * len(ts), {}
+        for i, t in enumerate(ts):
+            pos, seg_i = self.path.state(float(t))
+            if pos is None or not self.walled(float(t)):
+                continue
+            key = (seg_i, int(t / 0.6))                       # dáng tay (so với điểm chạm) hầu như không đổi
+            if key not in shapes:
+                m = self.mesh(float(t))
+                if m is None:
+                    continue
+                v = m.P[m.M == skin].reshape(-1, 3)
+                tool = m.P[m.M != skin].reshape(-1, 3)          # bút, lọ keo cũng không được cắm vào tường
+                parts = [v[::max(1, len(v) // 240)]] + ([tool[::max(1, len(tool) // 80)]] if len(tool) else [])
+                shapes[key] = np.concatenate(parts) - pos
+            data[i] = (shapes[key], np.array(pos, float))
+        trouble = [d is not None and self._cost(d[0], d[1], self.cands[:1])[0] > 0 for d in data]
+        base = np.abs(self.cands[:, 0]) / 180.0 + 0.5 * self.cands[:, 1] + 0.15 * self.cands[:, 2]
+        dy = np.abs((self.cands[:, 0][None, :] - self.cands[:, 0][:, None] + 180.0) % 360.0 - 180.0)
+        dr = np.abs(self.cands[:, 1][None, :] - self.cands[:, 1][:, None])
+        db = np.abs(self.cands[:, 2][None, :] - self.cands[:, 2][:, None])
+        step = np.where((dy > 35.0) | (dr > 0.75) | (db > 2.5), 1e9, 0.02 * dy + 0.4 * dr + 0.2 * db)   # [trước, sau]
+        need = np.zeros(len(ts))
+        for i, d in enumerate(data):
+            if d is not None and self._buried(d[1]):
+                need[i] = max(0.0, WALL_H + 1.0 - d[1][2])
+        wide = np.array([need[max(0, i - 4):i + 5].max() for i in range(len(ts))])
+        self.lift = np.array([wide[max(0, i - 3):i + 4].mean() for i in range(len(ts))])
+        plan = [None] * len(ts)
+        i = 0
+        while i < len(ts):
+            if data[i] is None:
+                i += 1
+                continue
+            j = i
+            while j < len(ts) and data[j] is not None:
+                j += 1
+            total, back = None, []
+            for k in range(i, j):
+                cost = base.copy()
+                if any(trouble[max(i, k - 14):min(j, k + 15)]):
+                    cost += self._cost(data[k][0], data[k][1], self.cands)
+                if total is None:
+                    total = cost
+                    continue
+                via = total[:, None] + step
+                back.append(np.argmin(via, axis=0))
+                total = via.min(axis=0) + cost
+            c = int(np.argmin(total))
+            for k in range(j - 1, i - 1, -1):
+                plan[k] = self.cands[c]
+                if k > i:
+                    c = int(back[k - i - 1][c])
+            i = j
+        self.plan = plan
+
+    def angles(self, t):
+        """(góc xoay, độ nâng, độ lùi) tại giờ t."""
+        if self.plan is None:
+            self._build()
+        i = int(t / self.DT)
+        f = t / self.DT - i
+        a = self.plan[i] if 0 <= i < len(self.plan) else None
+        b = self.plan[i + 1] if 0 <= i + 1 < len(self.plan) else None
+        if a is None and b is None:
+            return 0.0, 0.0, 0.0
+        a, b = (b if a is None else a), (a if b is None else b)
+        turn = (b[0] - a[0] + 180.0) % 360.0 - 180.0
+        return float(a[0] + turn * f), float(a[1] + (b[1] - a[1]) * f), float(a[2] + (b[2] - a[2]) * f)
+
+    def __call__(self, t):
+        m = self.mesh(t)
+        pos, _ = self.path.state(t)
+        if m is None or pos is None or not self.walled(t):
+            return m
+        yaw, rise, back = self.angles(t)
+        lift = float(np.interp(t / self.DT, np.arange(len(self.lift)), self.lift))
+        if abs(yaw) < 0.5 and rise < 0.02 and back < 0.05 and lift < 0.05:
+            return m
+        a = math.radians(yaw)
+        R = np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1)), np.float32)
+        rel = (m.P - np.array(pos, np.float32)) @ R.T
+        arm = m.M == mat("skin")
+        far = np.clip(np.hypot(rel[..., 0], rel[..., 1]) - 11.0, 0.0, None)
+        rel[..., 2] += rise * far * arm[:, None]
+        rel[..., 2] += lift
+        if back >= 0.05:
+            rel[..., :2] += (back * self._arm(rel[arm].reshape(-1, 3))).astype(np.float32)
+        m.P = (rel + np.array(pos, np.float32)).astype(np.float32)
+        m.N = m.N @ R.T
+        return m
+
+
 class Glue:
     """Lọ keo đi dọc từng mối, để lại đường keo; tay ép tới đâu keo gọn tới đó."""
 
@@ -227,7 +388,7 @@ class Glue:
             g0 = beat.t0 + 0.7 + k * step
             g1 = g0 + step * 0.7
             p, q = np.array(p, float), np.array(q, float)
-            a, b = lerp(p, q, 0.06), lerp(p, q, 0.94)            # bôi từ tường ra: đường keo nằm sau tay, không bị che
+            a, b = lerp(p, q, 0.2), lerp(p, q, 0.95)             # bôi từ tường ra: đường keo nằm sau tay; chừa chỗ cho thân lọ
             self.path.add(g0, g1, lambda u, a=a, b=b: (*lerp(a, b, ease(u)), z + 0.25))
             self.beads.append([g0, g1, a, b, 1e9])
             sfx.append((g0, "squeeze", g1 - g0))
@@ -250,11 +411,14 @@ class Glue:
             e = lerp(a, b, ease(u))
             out.append(ribbon([(float(a[0]), float(a[1])), (float(e[0]), float(e[1]))], width, mat("glue_wet"),
                               z=self.z + 0.05, obj=960))
-        pos, _ = self.path.state(t)
-        if pos is not None:
-            tilt, arm = self.pose(t)
-            out.append(props.glue_bottle(tuple(pos), tilt_dir=tilt, arm=arm, turn=False))
         return out
+
+    def hand(self, t):
+        pos, _ = self.path.state(t)
+        if pos is None:
+            return None
+        tilt, arm = self.pose(t)
+        return props.glue_bottle(tuple(pos), tilt_dir=tilt, arm=arm, turn=False)
 
     def pose(self, t):
         """Lọ keo và cẳng tay luôn ngả về phía phòng (không chọc vào tường); đổi dáng mượt khi sang mối kế."""
@@ -266,7 +430,7 @@ class Glue:
             if side @ np.array((0.35, -0.94)) < 0:           # cẳng tay đi về phía người xem, tránh tường
                 side = -side
             arm = u * 0.75 + side * 0.65
-            return np.array((u[0] * 0.55 + 0.12, u[1] * 0.55, 0.75)), np.array((arm[0], arm[1], 0.55))
+            return np.array((u[0] * 0.8 + 0.05, u[1] * 0.8, 0.62)), np.array((arm[0], arm[1], 0.55))
         k = 0
         while k + 1 < len(self.beads) and t > self.beads[k][1]:
             k += 1
@@ -443,10 +607,12 @@ def build(tip):
         tr.to(ma + 0.05, m1, x=x, y=y, z=0.0, rz=rz, rx=rx, lift=6.0 if rx else 2.0)
         tracks[i] = tr
         if end:
-            at = P[1] - D[0] * 13 + N[0] * h if i == 0 else P[n - 1] + D[n - 1] * 13 + N[n - 1] * h
+            grip = h + min(1.8, h * 0.8)                         # cầm ở nửa phía phòng để ngón tay không lấn vào tường
+            at = P[1] - D[0] * 13 + N[0] * grip if i == 0 else P[n - 1] + D[n - 1] * 13 + N[n - 1] * grip
             carry.hold(m0, m1, tr, dz=T, offset=(float(at[0] - x), float(at[1] - y)))
         else:
-            carry.hold(m0, m1, tr, dz=T)
+            aside = N[i] * min(2.2, h * 0.8)
+            carry.hold(m0, m1, tr, dz=T, offset=(float(aside[0]), float(aside[1])))
         move_t.append((i, m0, ma, m1))
         sfx.append((m0, "whoosh", 0.6))
         sfx.append((m1, "tap", 0.8))
@@ -513,6 +679,15 @@ def build(tip):
                 p0, p1 = bt - d_ * 6 + nn + (slide, 0), tp + d_ * 6 + nn + (slide, 0)
                 objs.append(ribbon([tuple(p0), tuple(p1)], 1.6, mat("steel"), z=T + 0.06, obj=801))
 
+    in_room = lambda t: not (b_ma.t0 <= t < b_fi.t0)
+    for path in [pen.path, carry.path] + ([glue.path] if glue is not None else []):
+        path.away = np.array(ROOM_AWAY, float)
+    carry.path.hop = WALL_H + 3.0                                # sang miếng khác thì nhấc tay cao qua đầu tường
+    hands = [Guard(pen.hand, pen.path, blocks, S.total, in_room),
+             Guard(carry.mesh, carry.path, blocks, S.total, in_room, pulls=(0.0, 2.0, 4.0))]
+    if glue is not None:
+        hands.append(Guard(glue.hand, glue.path, blocks, S.total, lambda t: b_fx.t0 <= t < b_re.t0 + 0.2))
+
     def frame(t):
         on_bench = b_ma.t0 <= t < b_fi.t0
         objs = list(bench) if on_bench else floor + walls
@@ -534,10 +709,11 @@ def build(tip):
                 if t >= starts[i]:
                     objs.append(p.at(tracks[i].at(t)))
         objs += pen.marks(t)
-        objs.append(pen.hand(t))
-        objs.append(carry.mesh(t))
+        objs.append(hands[0](t))
+        objs.append(hands[1](t))
         if glue is not None and b_fx.t0 <= t < b_re.t0 + 0.2:
             objs += glue.meshes(t)
+            objs.append(hands[2](t))
         set_sq(t, objs)
         if b_me.at(0) + 0.3 <= t < min(b_me.t1, b_ma.t0):
             for k4, (p0, p1) in enumerate(inner[:3]):
@@ -753,6 +929,15 @@ def _build_gap(tip, S, sfx, a, angle, w, T, species, wall_name, b_in, b_me, b_ma
 
     bench = cutting_mat(float(gc[0]), float(gc[1]))
 
+    in_room = lambda t: not (b_ma.t0 <= t < b_fi.t0)
+    for path in [pen.path, carry.path] + ([glue.path] if glue is not None else []):
+        path.away = np.array(ROOM_AWAY, float)
+    carry.path.hop = WALL_H + 3.0                                # sang miếng khác thì nhấc tay cao qua đầu tường
+    hands = [Guard(pen.hand, pen.path, blocks, S.total, in_room),
+             Guard(carry.mesh, carry.path, blocks, S.total, in_room, pulls=(0.0, 2.0, 4.0))]
+    if glue is not None:
+        hands.append(Guard(glue.hand, glue.path, blocks, S.total, lambda t: b_fx.t0 <= t < b_re.t0 + 0.2))
+
     def frame(t):
         on_bench = b_ma.t0 <= t < b_fi.t0
         objs = list(bench) if on_bench else under + walls + [fp.at(fp.pose()) for fp in floor_pieces]
@@ -776,10 +961,11 @@ def _build_gap(tip, S, sfx, a, angle, w, T, species, wall_name, b_in, b_me, b_ma
             s_ = ft.at(t)
             objs.append(keep_piece.at((s_[0], s_[1], s_[2], th, 0.0)))
         objs += pen.marks(t)
-        objs.append(pen.hand(t))
-        objs.append(carry.mesh(t))
+        objs.append(hands[0](t))
+        objs.append(hands[1](t))
         if glue is not None and b_fx.t0 <= t < b_re.t0 + 0.2:
             objs += glue.meshes(t)
+            objs.append(hands[2](t))
         for j, (p, q) in enumerate(lines):
             l0, l1 = line_t[j]
             if l0 - 0.4 <= t < l1 + 0.2:
