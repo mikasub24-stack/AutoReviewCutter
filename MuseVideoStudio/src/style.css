@@ -571,3 +571,9 @@ nav #navTasksCount.hasOpen { background: #e8a24a; color: #2b1a05; }
 /* Tab «Hoạt hình» (toon3d): ẩn phần chỉ dành cho Live3D / Blender / Unreal */
 body.lifeToon #lifePanel .toonHide, body.lifeToon #lifePanel [id*="Unreal"], body.lifeToon #lifePanel [id*="Blender"], body.lifeToon #lifePanel [id*="Studio"] { display: none !important; }
 .meoLive, .meoVideo { max-width: 560px; }
+
+.proxyCustom { width: 100%; box-sizing: border-box; margin: -4px 0 8px; padding: 8px 10px; border-radius: 8px; background: #192536; color: #dbe5f4; border: 1px solid #334159; font-size: 11px; }
+.proxyRow { display: flex; gap: 6px; margin: 0 0 4px; }
+.proxyRow button { flex: 1; padding: 7px 8px; font-size: 10px; }
+#proxyStatus.ok { color: #7fd1a0; }
+#proxyStatus.bad { color: #f08a7e; }

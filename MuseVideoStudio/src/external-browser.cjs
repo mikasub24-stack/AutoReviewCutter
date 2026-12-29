@@ -63,7 +63,7 @@ function toPlaywright(cookie) {
   };
 }
 
-async function launchExternalBrowser({ executablePath, profileDir, sessionFile, safeStorage, onWarning = () => {}, chromium, onClosed = () => {}, headless = false, deferMuseNavigation = false }) {
+async function launchExternalBrowser({ executablePath, profileDir, sessionFile, safeStorage, onWarning = () => {}, chromium, onClosed = () => {}, headless = false, deferMuseNavigation = false, proxy }) {
   if (typeof executablePath !== 'string' || !path.isAbsolute(executablePath)) throw Error('Chọn đường dẫn Chrome hoặc Edge đầy đủ.');
   await fs.access(executablePath);
   try {if((await fs.lstat(profileDir)).isSymbolicLink())throw Error('Không dùng liên kết tới hồ sơ cá nhân.');}catch(e){if(e.code!=='ENOENT')throw e;}
@@ -153,7 +153,7 @@ async function launchExternalBrowser({ executablePath, profileDir, sessionFile, 
   try {
     context = await engine.launchPersistentContext(profileDir, {
       args: ['--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'],
-      executablePath, headless, acceptDownloads: true, timeout: 30000, viewport: null
+      executablePath, headless, acceptDownloads: true, timeout: 30000, viewport: null, ...(proxy ? { proxy } : {})
     });
     context.setDefaultTimeout(15000);
     context.on('close', () => {
@@ -185,6 +185,7 @@ async function launchExternalBrowser({ executablePath, profileDir, sessionFile, 
     pollTimer.unref?.();
     return {
       external: true,
+      proxyServer: proxy?.server || '',
       pinPage:owner=>{if(pageOwner&&pageOwner!==owner)throw Error('Tab này đang giữ một cảnh chưa hoàn tất.');const page=assertPage();pinnedPage=page;pageOwner=owner;},
       releasePage:owner=>{if(pageOwner===owner){pinnedPage=undefined;pageOwner=undefined;}},
       isDestroyed: () => closed,

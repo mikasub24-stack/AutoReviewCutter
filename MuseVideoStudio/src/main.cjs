@@ -81,6 +81,7 @@ const { exportEditPackage } = require('./edit-package.cjs');
 const { createSessionStore } = require('./session-store.cjs');
 const { resolveBrowser } = require('./browser-discovery.cjs');
 const { launchExternalBrowser } = require('./external-browser.cjs');
+const proxyKit = require('./proxy.cjs');
 const { startFlowBrowser, FLOW_URL } = require('./flow-browser.cjs');
 const { createFlowRunner } = require('./flow-runner.cjs');
 const flowDriver = require('./flow-driver.cjs');
@@ -108,7 +109,7 @@ const accountTag = index => `TK${Number(index) + 1}`;
 const accountTitle = (index, pageTitle) => { const t = String(pageTitle || '').replace(/^TK\d+\s*[·\-—]\s*/, '').trim(); return `${accountTag(index)} · ${t || 'Muse'}`; };
 const resettingAccounts = new Set(), accountResets = new Map();
 const AUTO_SWITCH_MINUTES = 10;   // cảnh chờ Muse quá chừng này mà chưa có kết quả thì tự chuyển sang tài khoản khác (cần chạy song song từ 2 tài khoản)
-const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel', cooldownSeconds:3, messageSelector:'', stopSelector:'', attachmentReadySelector:'', browserChoice: 'builtin', browserPath: '', output: '', autoMerge: false, autoPackage: false, ffmpeg: 'ffmpeg', restoreStories: {}, accountCount: 2, composer: 'textarea, [contenteditable="true"][role="textbox"], [contenteditable="true"][data-placeholder]', fileInput: 'input[type="file"]', submit: '', video: 'video', image: 'img', timeoutMinutes: 15, flowProjectUrl: '', flowParallel: 3, flowModel: 'lite' };
+const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel', cooldownSeconds:3, messageSelector:'', stopSelector:'', attachmentReadySelector:'', browserChoice: 'builtin', browserPath: '', output: '', autoMerge: false, autoPackage: false, ffmpeg: 'ffmpeg', restoreStories: {}, accountCount: 2, composer: 'textarea, [contenteditable="true"][role="textbox"], [contenteditable="true"][data-placeholder]', fileInput: 'input[type="file"]', submit: '', video: 'video', image: 'img', timeoutMinutes: 15, flowProjectUrl: '', flowParallel: 3, flowModel: 'lite', proxyMode: 'off', proxyCustom: '' };
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
 // Mẹo Mộc: thư mục Muse đã viết có script.json mà chưa có video dài .mp4 thì còn dở, bấm «Làm tiếp» là dựng tiếp không viết lại.
@@ -116,7 +117,7 @@ function vmeoHasVideo(dir){try{return Boolean(dir)&&require('fs').readdirSync(di
 function vmeoUnfinished(dir){try{return Boolean(dir)&&require('fs').existsSync(path.join(dir,'script.json'))&&!vmeoHasVideo(dir);}catch{return false;}}
 function snapshot() {
   return {version:app.getVersion?.()||require('../package.json').version,jobs:queue.jobs,noVideo:queue.active?[...queue.noVideo]:[],resting:queue.exhaustedAccounts().sort((a,b)=>a-b),restingUntil:queue.exhausted.size?queue.nextExhaustedAt():0,settings,license:licenseManager?.status(),payment:paymentDetails,starting,stopping,testing,startError,browserTests:Array.from({length:settings.accountCount},(_,index)=>{const t=browserTests.get(index),live=Boolean(t?.browser&&t.browser===browsers.get(index)&&!t.browser.isDestroyed()),status=t?.status==='ready'&&!live?'stale':t?.status||'not-tested';return {index,status,message:status==='stale'?'Trình duyệt đã đóng hoặc đổi · Test lại':t?.message||'Câu bắt đầu: tùy chọn',echoSeen:live&&Boolean(t?.echoSeen),replySeen:live&&Boolean(t?.replySeen)};}),resettingAccounts:[...resettingAccounts],active:queue.active,paused:queue.paused,merging,mergeProgress,mergedOutput,mergeError,packaging,packageProgress,editPackageDir,packageError,restore:{...restoreState,stories:settings.restoreStories||{}},wild:{...wildState,stories:settings.wildStories||{},write:wildWriter?.status()||{},build:wildBuilder?.status()||{}},pair:{...pairState,stories:settings.pairStories||{},write:pairWriter?.status()||{}},maphist:{...mapState,runs:settings.mapRuns||{},write:mapWriter?.status()||{},build:mapService?.status()||{}},zoom:{...(zoomService?.status()||{}),last:settings.zoomLast||null},tips:{...(tipsService?.status()||{}),last:settings.tipsLast||null},vmeo:{...(vmeoService?.status()||{}),last:vmeoService?.status()?.last||settings.vmeoLast||null,thumbs:vmeoThumbState,writer:vmeoWriter?.status()||{},museDir:settings.tipsMuseDir||'',unfinished:vmeoUnfinished(settings.tipsMuseDir),hasVideo:vmeoHasVideo(settings.tipsMuseDir),chatterbox:Boolean(voiceService?.status()?.ready?.chatterbox),voiceSetup:voiceService?.status()?.setupBusy?String(voiceService.status().setupMessage||'Đang cài Chatterbox…'):''},life:{...(lifeFeature?.status()||{runs:{}}),unreal:unrealSetup?.status()||{}},story:{...(storyService?.status()||{}),analyze:storyAnalyzer?.status()||{},voice:voiceService?.status()||{}},
-    crewProgram:crewProgramStatus(),flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
+    crewProgram:crewProgramStatus(),proxy:proxyStatus(),flow:{open:Boolean(flowBrowser&&!flowBrowser.isClosed()),opening:Boolean(flowLaunch)},
     accounts:Array.from({length:Math.max(settings.accountCount,MAX_ACCOUNTS)},(_,index)=>{
       const browser=browsers.get(index),external=settings.browserChoice !== 'builtin';
       return {index,opened:Boolean(browser && !browser.isDestroyed()),rememberSession:external ? Boolean(browser?.external && browser.isSessionEnabled()) : profiles.get(index)?.store.isEnabled() || false,warning:external ? browserWarnings.get(index) || '' : profiles.get(index)?.warning || ''};
@@ -266,12 +267,106 @@ async function prepareNativeProfile(index) {
     profile.store=createSessionStore({session:accountSession,safeStorage,file:path.join(app.getPath('userData'),'account-sessions',`account-${index+1}.enc`),onError:message=>{profile.warning=message;notify();}});
     profiles.set(index,profile);
     profile.ready=(async()=>{
+      await applyProxyTo(accountSession);
       const status=await profile.store.restore();
       profile.warning=status.error || (!status.available ? 'Máy chưa hỗ trợ lưu mã hóa cookie phiên; cookie có thời hạn vẫn được lưu trong hồ sơ.' : '');
       profile.store.start();
     })();
   }
   await profile.ready;return profile;
+}
+// ── Proxy cho các tab trình duyệt Muse (xem proxy.cjs) ─────────────────────────────
+// Tắt = đi thẳng như cũ. Bật = mọi tab Muse (tích hợp và Chrome / Edge ngoài) đi qua proxy;
+// chưa có proxy chạy được hoặc proxy chết thì tab bị chặn và app báo, không bao giờ âm thầm đi thẳng.
+const PROXY_ERRORS=new Set([-111,-115,-118,-120,-121,-130]);   // TUNNEL / PROXY_AUTH / TIMED_OUT / SOCKS / PROXY_CONNECTION_FAILED
+let proxyState={status:'off',current:null,backups:[],message:'',progress:null,checkedAt:0};
+let proxyFinding=null,proxyGen=0,proxyAbort=null,proxySoonTimer=null;
+const deadProxies=new Set();
+function proxyMode(){const m=settings?.proxyMode;return m==='custom'||proxyKit.COUNTRIES[m]?m:'off';}
+function proxyActive(){return proxyMode()!=='off'&&proxyState.status==='ready'?proxyState.current:null;}
+function externalProxyStale(){const want=proxyKit.playwrightProxy(proxyActive())?.server||'';return [...browsers.values()].some(b=>b?.external&&!b.isDestroyed()&&(b.proxyServer||'')!==want);}
+function proxyStatus(){
+  const mode=proxyMode(),c=proxyState.current;
+  return {mode,custom:settings?.proxyCustom||'',countries:proxyKit.COUNTRIES,status:mode==='off'?'off':proxyState.status,message:mode==='off'?'':proxyState.message,progress:mode==='off'?null:proxyState.progress,
+    current:mode!=='off'&&c&&proxyState.status==='ready'?{label:proxyKit.proxyLabel(c),country:c.country||'',countryName:proxyKit.COUNTRIES[c.country]||c.country||'',ip:c.ip||'',ms:c.ms||0}:null,externalStale:externalProxyStale()};
+}
+async function applyProxyTo(ses){
+  if(!ses?.setProxy)return;
+  try{
+    if(proxyMode()==='off')await ses.setProxy({mode:'direct'});
+    else{const p=proxyActive();await ses.setProxy({mode:'fixed_servers',proxyRules:p?proxyKit.electronRules(p):proxyKit.BLACKHOLE,proxyBypassRules:'<-loopback>'});}
+    await ses.closeAllConnections?.();
+  }catch{}
+}
+async function applyProxyAll(){for(const prof of profiles.values())await applyProxyTo(prof.session);notify();}
+async function proxyFail(message){proxyState={...proxyState,status:'error',current:null,message,progress:null};await applyProxyAll();}
+function findProxyNow(){
+  if(proxyFinding&&proxyFinding.gen===proxyGen)return proxyFinding;
+  const gen=proxyGen,mode=proxyMode(),ac=proxyAbort=new AbortController(),live=()=>gen===proxyGen;
+  const run=(async()=>{
+    if(mode==='off')return;
+    try{
+      if(mode==='custom'){
+        let p;try{p=proxyKit.parseProxy(settings.proxyCustom);}catch(e){await proxyFail(e.message);return;}
+        proxyState={...proxyState,status:'finding',current:null,message:'Đang thử proxy riêng…',progress:null};await applyProxyAll();
+        const r=await proxyKit.probeProxy(p,{timeoutMs:15000});
+        if(!live())return;
+        if(!r.ok){await proxyFail(`Proxy riêng không chạy được: ${r.error}. Tab Muse đang bị chặn, không đi thẳng.`);return;}
+        proxyState={status:'ready',current:{...p,country:r.country,ip:r.ip,ms:r.ms},backups:[],message:'',progress:null,checkedAt:Date.now()};
+      } else {
+        const name=proxyKit.COUNTRIES[mode];
+        let backups=(proxyState.backups||[]).filter(b=>b.country===mode&&!deadProxies.has(proxyKit.proxyKey(b)));
+        proxyState={...proxyState,status:'finding',current:null,message:`Đang tìm proxy miễn phí ở ${name}…`,progress:{tried:0,total:0,found:0}};await applyProxyAll();
+        while(backups.length&&live()){
+          const b=backups.shift(),r=await proxyKit.probeProxy(b);
+          if(!live())return;
+          if(r.ok&&r.country===mode){proxyState={status:'ready',current:{...b,ip:r.ip,ms:r.ms},backups,message:'',progress:null,checkedAt:Date.now()};await applyProxyAll();return;}
+          deadProxies.add(proxyKit.proxyKey(b));
+        }
+        const good=await proxyKit.findProxies(mode,{exclude:deadProxies,signal:ac.signal,onProgress:pr=>{if(live()){proxyState.progress=pr;notify();}}});
+        if(!live())return;
+        if(!good.length){await proxyFail(`Chưa tìm được proxy miễn phí ở ${name} chạy được với Muse. Bấm «Tìm proxy khác» để thử lại, hoặc chọn nước khác. Tab Muse đang bị chặn, không đi thẳng.`);return;}
+        proxyState={status:'ready',current:good[0],backups:good.slice(1),message:'',progress:null,checkedAt:Date.now()};
+      }
+      await applyProxyAll();
+    }catch(e){if(live())await proxyFail(`${e.message} Tab Muse đang bị chặn, không đi thẳng.`);}
+  })();
+  proxyFinding=Object.assign(run.finally(()=>{if(proxyFinding?.gen===gen)proxyFinding=null;}),{gen});
+  return proxyFinding;
+}
+function proxyRestart(){proxyGen++;proxyAbort?.abort();proxyFinding=null;}
+async function ensureProxyReady(){
+  if(proxyMode()==='off')return;
+  if(proxyState.status!=='ready')await findProxyNow();
+  if(proxyState.status!=='ready')throw Error(proxyState.message||'Proxy đang bật nhưng chưa có proxy chạy được.');
+}
+async function proxyHealth(){
+  if(proxyMode()==='off'||proxyState.status!=='ready'||proxyFinding)return;
+  if(![...browsers.values()].some(b=>b&&!b.isDestroyed()))return;
+  const cur=proxyState.current,r=await proxyKit.probeProxy(cur,{timeoutMs:12000});
+  if(proxyState.current!==cur)return;
+  if(r.ok){proxyState.checkedAt=Date.now();return;}
+  if(proxyMode()==='custom'){await proxyFail(`Proxy riêng vừa ngừng chạy (${r.error}). Tab Muse đang bị chặn, không đi thẳng.`);return;}
+  deadProxies.add(proxyKit.proxyKey(cur));
+  proxyState={...proxyState,status:'finding',current:null,message:'Proxy vừa ngừng chạy, đang tìm cái khác…'};await applyProxyAll();
+  await findProxyNow();
+}
+function proxyCheckSoon(){clearTimeout(proxySoonTimer);proxySoonTimer=setTimeout(()=>proxyHealth().catch(()=>{}),3000);proxySoonTimer.unref?.();}
+async function setProxyMode(data){
+  const mode=String(data?.mode||'off');
+  if(mode!=='off'&&mode!=='custom'&&!proxyKit.COUNTRIES[mode])throw Error('Chọn quốc gia proxy hợp lệ.');
+  const custom=typeof data?.custom==='string'?data.custom.trim().slice(0,400):settings.proxyCustom||'';
+  if(mode==='custom')proxyKit.parseProxy(custom);
+  const changed=mode!==proxyMode()||(mode==='custom'&&custom!==settings.proxyCustom);
+  settings={...settings,proxyMode:mode,proxyCustom:custom};await save();
+  if(changed){proxyRestart();proxyState={status:mode==='off'?'off':'finding',current:null,backups:[],message:'',progress:null,checkedAt:0};await applyProxyAll();if(mode!=='off')findProxyNow();}
+  return snapshot();
+}
+async function findOtherProxy(){
+  if(proxyMode()==='off')return snapshot();
+  if(proxyMode()!=='custom'&&proxyState.current)deadProxies.add(proxyKit.proxyKey(proxyState.current));
+  proxyRestart();proxyState={...proxyState,status:'finding',current:null};await applyProxyAll();findProxyNow();
+  return snapshot();
 }
 // Chạy hàng đợi chỉ dùng các tài khoản trong "Chạy song song" (accountCount);
 // đăng nhập / mở / đăng xuất thì được dùng cả 10 tài khoản để đăng nhập sẵn.
@@ -296,7 +391,7 @@ async function ensureExternalBrowser(index) {
   const executablePath=resolveBrowser({choice:settings.browserChoice,customPath:settings.browserPath});
   const key=settings.browserChoice==='custom' ? 'custom-'+createHash('sha256').update(executablePath).digest('hex').slice(0,16) : settings.browserChoice;
   const launch=(async()=>{
-    const browser=await launchExternalBrowser({executablePath,profileDir:path.join(app.getPath('userData'),'external-browser-profiles',key,`account-${index+1}`),sessionFile:path.join(app.getPath('userData'),'external-account-sessions',key,`account-${index+1}.enc`),safeStorage,deferMuseNavigation:true,onWarning:message=>{browserWarnings.set(index,message);notify();},onClosed:()=>{if(!flushingQuit && !resettingAccounts.has(index))museWindowClosed(index);notify();}});
+    const browser=await launchExternalBrowser({executablePath,profileDir:path.join(app.getPath('userData'),'external-browser-profiles',key,`account-${index+1}`),sessionFile:path.join(app.getPath('userData'),'external-account-sessions',key,`account-${index+1}.enc`),safeStorage,deferMuseNavigation:true,proxy:proxyKit.playwrightProxy(proxyActive()),onWarning:message=>{browserWarnings.set(index,message);notify();},onClosed:()=>{if(!flushingQuit && !resettingAccounts.has(index))museWindowClosed(index);notify();}});
     if(flushingQuit) {await browser.close();return null;}
     browsers.set(index,browser);return browser;
   })();
@@ -311,6 +406,7 @@ async function openMuse(index = 0) {
   if(opening.has(index)) return opening.get(index);
   const task=(async()=>{
     try {
+      await ensureProxyReady();
       const existing=browsers.get(index);
       if(existing && !existing.isDestroyed() && existing.museStarted) {
         if(!flushingQuit) await existing.show();return;
@@ -333,6 +429,7 @@ async function openMuse(index = 0) {
       browsers.set(index,muse);muse.museStarted=true;
       muse.webContents.setWindowOpenHandler(()=>({action:'deny'}));
       muse.on('closed',()=>{if(flushingQuit || resettingAccounts.has(index))return;museWindowClosed(index);profile.store.flush().catch(()=>{profile.warning='Chưa lưu được phiên đăng nhập.';notify();});});
+      muse.webContents.on('did-fail-load',(_e,code)=>{if(PROXY_ERRORS.has(code))proxyCheckSoon();});
       await muse.loadURL('https://muse.ai/');notify();
     } catch(e) {if(!flushingQuit) throw e;}
   })();
@@ -1624,6 +1721,10 @@ app.whenReady().then(async () => {
   if(stored.dispatchRevision!==1)settings.dispatchMode='parallel';
   // Discard obsolete IP/VPN preferences from v0.5 so they cannot gate login.
   for(const key of ['requireUSA','vpnProvider','vpnClientPath'])delete settings[key];
+  // Proxy tab Muse: bật sẵn thì tìm proxy ngay khi mở app; kiểm tra lại mỗi 90 giây khi có tab Muse đang mở.
+  if(proxyMode()!=='off'){proxyState={...proxyState,status:'finding'};findProxyNow();}
+  {const t=require('node:timers').setInterval(()=>proxyHealth().catch(()=>{}),90000);t.unref?.();}
+  app.on('login',(event,_contents,_details,authInfo,callback)=>{const p=proxyActive();if(authInfo?.isProxy&&p?.username&&authInfo.host===p.host&&Number(authInfo.port)===p.port){event.preventDefault();callback(p.username,p.password);}});
   await fs.mkdir(app.getPath('userData'),{recursive:true});
   const device=deviceCode();licenseManager=await createLicense({file:path.join(app.getPath('userData'),'license.enc'),safeStorage,device,publicKey:await fs.readFile(path.join(__dirname,'license-public.pem'),'utf8')});paymentDetails=await payment(device);
   // v0.2 changes the default to separate clips, including upgrades from v0.1.
@@ -2775,6 +2876,8 @@ app.whenReady().then(async () => {
     packageClips: async () => { await packageProject(); return snapshot(); },
     openPackage: () => { if(editPackageDir) return shell.openPath(editPackageDir); },
     revealMerged: () => { if(mergedOutput) shell.showItemInFolder(mergedOutput); },
+    proxySet: data => setProxyMode(data),
+    proxyFind: () => findOtherProxy(),
     chooseBrowser: async () => {
       const result=await dialog.showOpenDialog(main,{properties:['openFile'],title:ui('Chọn Chrome, Edge hoặc trình duyệt Chromium','Choose Chrome, Edge or another Chromium executable')});
       return result.canceled ? '' : result.filePaths[0];
