@@ -119,6 +119,8 @@ class Board:
         self.T = min(8.0, max(0.6, _num(spec.get("thick"), 2.0)))
         w = str(spec.get("wood") or "pine").lower()
         self.mat = w if (w in WOODS or w in SURFACES) else "pine"
+        if not spec.get("kind") and self.mat in ("walnut", "cherry", "teak"):
+            self.mat = "sawn_" + self.mat            # vân vòm như ván xẻ thật, không sọc đều như nhựa gân
         k = str(spec.get("kind") or "")
         self.kind = k if k in ("pipe", "cable", "part") else "board"
         self.part = None
@@ -242,6 +244,8 @@ def build_n(n):
     pegs = []              # làm vườn: que đánh dấu, nhổ đi khi đào lỗ ở đó
     events = []            # (t0, t1, fn(t, objs, ov)) props and labels, world frame
     joins = []             # (t, board a, board b, seam points (rest frame of a))
+    beads = []             # vị trí các vệt keo gỗ trong «stickers», để tắt khi hai tấm đã ép vào nhau
+    clamp_ends = []        # giờ tháo kẹp (lúc bắt đầu chà nhám)
     focus = []             # (t0, t1, world point, dist, tilt)
 
     def world_of(b, p, t, z=None):
@@ -419,6 +423,8 @@ def build_n(n):
                     events.append((t0 + 0.2, t_saw + 0.9, ct_ev))
                     sfx.append((t_saw - 0.05, "snap", 0.6))
                 else:
+                    if b.kind == "pipe":
+                        saw.style = "hack"
                     saw.cut(t0 + 0.2, t_saw, tuple(wa - dd * 0.4), tuple(wc + dd * 0.4), b.T, -0.1, until=t_saw + 0.25)
                 plus, minus = split(part.poly, a, d)          # plus: the side toward +x (d points to the back)
                 waste_left = str(o.get("waste") or "right") == "left"
@@ -482,17 +488,18 @@ def build_n(n):
                     sfx.append((td, "drill", 1.4))
                 elif kind == "screw":
                     ts = t0 + 0.9
+                    deep = 1.3 if o.get("proud") else 2.6    # vít làm móc treo thì để nhô ra
 
-                    def sc_ev(tt, objs, ov, b=b, p=p, ts=ts, z=z, t1=t1):
+                    def sc_ev(tt, objs, ov, b=b, p=p, ts=ts, z=z, t1=t1, deep=deep):
                         if tt < ts - 0.7:
                             return
                         w = world_of(b, p, tt)
                         down = seg(tt, ts - 0.7, ts)
                         drive = seg(tt, ts, ts + 1.4)
-                        objs.append(props.screw((w[0], w[1], z + 9.0 * (1 - down)), depth=2.6 * drive, turn=drive * 18))
+                        objs.append(props.screw((w[0], w[1], z + 9.0 * (1 - down)), depth=deep * drive, turn=drive * 18))
                         if tt < t1:
                             up = seg(tt, t1 - 0.6, t1)
-                            objs.append(props.drill((w[0], w[1], z + 9.0 * (1 - down) + 3.6 - 2.6 * drive + 14 * up), spin=tt * 45))
+                            objs.append(props.drill((w[0], w[1], z + 9.0 * (1 - down) + 3.6 - deep * drive + 14 * up), spin=tt * 45))
 
                     events.append((ts - 0.7, 1e9, sc_ev))
                     sfx.append((ts, "drill", 1.3))
@@ -526,6 +533,8 @@ def build_n(n):
                     return ribbon([(x, yy, (sf(x, yy) if sf else z) + 0.02) for x, yy in q], 1.4 if sf else 0.5,
                                   mat("pvc_primer" if sf else "glue_wet"), z=None, obj=960)
 
+                if not sf:
+                    beads.append(len(stickers))
                 stickers.append((g0, 1e9, b, mid, bead))
 
                 def gl_ev(tt, objs, ov, b=b, pts=pts, g0=g0, g1=g1, z=z, sf=sf):
@@ -536,7 +545,14 @@ def build_n(n):
                     w = world_of(b, tuple(p), tt)
                     lift = 9 * (1 - seg(tt, g0 - 0.5, g0)) + 9 * seg(tt, g1, g1 + 0.5)
                     h = sf(p[0], p[1]) if sf else z
-                    objs.append(props.glue_bottle((w[0], w[1], h + 0.1 + lift), tilt_dir=props.view((0.78, -0.02, 0.62))))
+                    if sf:                               # ống nước: lon keo trên bàn, tay cầm cọ bông chấm quanh đầu ống
+                        dab = 0.25 * math.sin(tt * 11.0)
+                        objs.append(props.dauber((w[0], w[1] + dab, h + 0.1 + lift), tilt_dir=props.view((0.62, -0.02, 0.78))))
+                        off = props.view((5.0, -7.5, 0.0))
+                        end = world_of(b, pts[0], g0)
+                        objs.append(props.cement_tin((end[0] + off[0], end[1] + off[1])))
+                    else:
+                        objs.append(props.glue_bottle((w[0], w[1], h + 0.1 + lift), tilt_dir=props.view((0.78, -0.02, 0.62))))
 
                 events.append((g0 - 0.5, g1 + 0.5, gl_ev))
                 sfx.append((g0, "squeeze", g1 - g0))
@@ -591,7 +607,7 @@ def build_n(n):
                     b.parts += [kp_, jp]
                     r = b.T / 2.0
 
-                    def core(tt, uc=uc, ue=ue, r=r):         # lõi đồng lộ ra, nằm trong khung của phần giữ lại
+                    def core(tt, uc=uc, ue=ue, r=r, b=b):         # lõi đồng lộ ra, nằm trong khung của phần giữ lại
                         p0 = b.p(uc, b.W / 2)
                         return rod((p0[0], p0[1], r), (p0[0] + (ue - uc), p0[1], r), r * 0.4, mat("copper"), seg=14, obj=966)
 
@@ -919,7 +935,7 @@ def build_n(n):
                 span = (u1 - u0) * rows
                 mid = (b.x0 + (u0 + u1) / 2, b.y0 + (v0 + v1) / 2)
 
-                def where(tt, g0=g0, g1=g1, rows=rows, u0=u0, u1=u1, v0=v0, rh=rh):
+                def where(tt, g0=g0, g1=g1, rows=rows, u0=u0, u1=u1, v0=v0, rh=rh, b=b):
                     q = clamp01((tt - g0) / (g1 - g0)) * rows
                     i = min(rows - 1, int(q))
                     f = q - i
@@ -1104,6 +1120,10 @@ def build_n(n):
                 sfx.append((tj0, "whoosh", 0.6))
                 sfx.append((tj1, "tap", 1.0))
                 joins.append((tj1, other, b, seam))
+                for i in beads:                              # keo bị ép vào khe, không còn nằm trên mặt
+                    st_ = stickers[i]
+                    if st_[2] is b or st_[2] is other:
+                        stickers[i] = (st_[0], min(st_[1], tj1)) + st_[2:]
                 focus.append((t0, t1, np.array([(st[0] + cen[0]) / 2, (st[1] + cen[1]) / 2, 0.0]), 0.75, 34))
             elif kind == "clamp":
                 if joins:
@@ -1126,6 +1146,7 @@ def build_n(n):
                     off = 10 * (1 - seg(tt, t0 + 0.3, t0 + 1.2))
                     objs.append(props.clamp(tuple(w - n * 9 + n * 0), tuple(w + n * 9), 0.8 + off))
 
+                clamp_ends.append((len(events), t0))
                 events.append((t0 + 0.3, 1e9, cl_ev))
                 sfx.append((t0 + 1.2, "clamp", 1.0))
                 part = ja.main(t0)
@@ -1157,6 +1178,8 @@ def build_n(n):
                 sfx.append((t0 + 0.5, "sand", dur - 1.0))
                 focus.append((t0, t1, part.world(ep, t0), 0.35, 34))
             elif kind == "sand":
+                for i, _ in clamp_ends:                      # keo khô rồi: tháo kẹp trước khi chà
+                    events[i] = (events[i][0], min(events[i][1], t0), events[i][2])
                 part = b.main(t0)
                 cen = part.c
 

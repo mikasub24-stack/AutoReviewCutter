@@ -515,6 +515,83 @@ def nail(pos, height=3.2, obj=770):
     return m
 
 
+def hacksaw(pos, direction, z, stroke=0.0, obj=700, hand=True):
+    """Cưa sắt cưa ống: khung đỏ, lưỡi mảnh. Đặt và cầm như saw() để dùng chung nhịp kéo đẩy."""
+    d = np.array([direction[0], direction[1], 0.0])
+    d /= np.linalg.norm(d)
+    if VERT and d[1] + 0.6 * d[0] < 0:
+        d = -d
+        stroke = -stroke
+    L = 15.0 if VERT else 20.0
+    n = 80
+    teeth = []
+    for i in range(n):
+        x0 = -L / 2 + L * i / n
+        x1 = -L / 2 + L * (i + 1) / n
+        teeth += [(x0, 0.0), ((x0 + x1) / 2, 0.22)]
+    up = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
+    parts = [prism(teeth + [(L / 2, 0.0), (L / 2, 1.0), (-L / 2, 1.0)], -0.05, 0.05, mat=mat("steel"), bevel=0).xform(up)]
+    grip = np.array([L / 2 + 5.6, 0, 5.8])
+    gdir = np.array([-0.3, 0, 0.954])
+    gdir /= np.linalg.norm(gdir)
+    top = grip + gdir * 4.7
+    low = grip - gdir * 4.5
+    frame = [(-L / 2 + 0.3, 0, 0.6), (-L / 2 - 0.5, 0, 2.0), (-L / 2 - 0.5, 0, 7.6), (-L / 2 + 0.9, 0, 9.0),
+             (L / 2 - 1.0, 0, 9.0), (L / 2 + 1.2, 0, 10.2), tuple(top)]
+    for a, b in zip(frame, frame[1:]):
+        parts.append(rod(a, b, 0.55, mat("tool_red"), seg=14))
+    for a in frame[1:-1]:
+        parts.append(lathe([(0, 0.01), (0.2, 0.5), (0.55, 0.62), (0.9, 0.5), (1.1, 0.01)],
+                           np.array(a) - (0, 0, 0.55), (0, 0, 1), [mat("tool_red")] * 4, seg=12))
+    parts.append(rod(tuple(low), (L / 2 - 0.2, 0, 0.6), 0.55, mat("tool_red"), seg=14))
+    parts.append(lathe([(0, 0.01), (0.2, 1.2), (1.2, 1.45), (5.0, 1.36), (8.8, 1.45), (9.8, 1.2), (10.0, 0.01)],
+                       grip - gdir * 4.9, gdir, [mat("tool_black")] * 6, seg=24))
+    for x in (-L / 2 + 0.5, L / 2 - 0.5):
+        parts.append(rod((x, -0.45, 0.55), (x, 0.45, 0.55), 0.34, mat("brass"), seg=10))
+    m = merge(parts)
+    if hand:
+        R = frame_from((-0.954, 0, -0.3), gdir)
+        ax = posed_hand("grip")[1]["axis"]
+        m = merge([m, hand_on("grip", grip, R @ rot_z(math.atan2(ax[0], ax[1])), obj=obj + 1)])
+    off = np.array([pos[0], pos[1], z]) + d * stroke
+    m.O[m.O != obj + 1] = obj
+    R = rot_z(math.atan2(d[1], d[0]))
+    lean = -0.55 if (R @ (0.0, 1.0, 0.0))[0] > 0 else 0.55      # nghiêng cưa để thấy rõ khung và lưỡi
+    if VERT:
+        lean = -lean
+    return m.xform(R @ rot_x(lean), off)
+
+
+def cement_tin(pos, obj=782):
+    """Lon keo dán ống để mở nắp trên bàn: thân cam, vành thiếc, keo tím trong lòng lon."""
+    m = merge([lathe([(0, 0.01), (0, 2.5), (0.4, 2.6), (0.5, 2.5), (1.2, 2.5), (3.8, 2.5), (4.5, 2.5), (4.6, 2.65),
+                      (5.0, 2.6), (5.0, 2.2), (4.3, 2.1), (4.3, 0.01)], (pos[0], pos[1], 0.0), (0, 0, 1),
+                     [mat("steel")] * 4 + [mat("glue_cap")] * 2 + [mat("steel")] * 4 + [mat("pvc_primer")], seg=32)])
+    m.O[:] = obj
+    return m
+
+
+def dauber(tip, tilt_dir=(0.45, -0.3, 0.84), obj=780, hand=True, arm=(0.8, 0.2, 0.8)):
+    """Cọ bôi keo ống: cục bông tròn trên cần thép, nắm ở nắp lon."""
+    if VERT:
+        arm = (-arm[1], arm[0], arm[2])
+    d = np.array(tilt_dir, float)
+    d /= np.linalg.norm(d)
+    tip = np.array(tip, float)
+    parts = [lathe([(0, 0.01), (0.15, 0.55), (0.6, 0.8), (1.2, 0.62), (1.5, 0.01)], tip, d, [mat("pvc_primer")] * 4, seg=18),
+             rod(tuple(tip + d * 1.3), tuple(tip + d * 6.6), 0.24, mat("steel"), seg=10),
+             lathe([(0, 0.01), (0.02, 1.7), (0.5, 1.9), (1.3, 1.5), (4.6, 1.45), (5.0, 1.2), (5.05, 0.01)],
+                   tip + d * 6.4, d, [mat("tool_black")] * 3 + [mat("glue_cap")] * 3, seg=26)]
+    m = merge(parts)
+    m.O[:] = obj
+    if hand:
+        anchor = tip + d * 9.4
+        a = np.array(arm, float)
+        fwd = -(a - d * (a @ d))
+        m = merge([m, hand_on("grip", anchor, frame_from(fwd, -d), obj=obj + 1)])
+    return m
+
+
 def view(v):
     """Hướng tính theo màn hình ngang (x sang phải, y ra xa) đổi sang khung dọc, nơi máy quay xoay 90 độ."""
     return (-v[1], v[0], v[2]) if VERT else tuple(v)
@@ -1041,7 +1118,7 @@ def press_hand(pos, rz=2.2, obj=798):
     return hand_on("flat", np.array(pos, float) + (1.0, -0.5, 0.4), rot_z(rz), obj=obj)
 
 
-def dust(seed, center, spread, z, n=60, age=1.0, obj=850):
+def dust(seed, center, spread, z, n=60, age=1.0, obj=850, material="dust"):
     """Sawdust chips scattered around center; age 0..1 grows the pile."""
     rng = np.random.default_rng(seed)
     k = int(n * max(0.0, min(1.0, age)))
@@ -1059,4 +1136,4 @@ def dust(seed, center, spread, z, n=60, age=1.0, obj=850):
         pts = base * s @ rot_z(a).T + np.array([center[0] + r[0], center[1] + r[1], z + 0.01])
         for f in faces:
             P.append([pts[f[0]], pts[f[1]], pts[f[2]]])
-    return Mesh(P, mat=mat("dust"), obj=obj, flags=1 | 4)
+    return Mesh(P, mat=mat(material), obj=obj, flags=1 | 4)

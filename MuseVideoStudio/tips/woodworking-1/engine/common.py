@@ -360,6 +360,7 @@ class Saw:
         self.cuts = []
         self.sfx = sfx
         self.stop = None                # height of a depth stop above the teeth
+        self.style = "wood"             # "hack": cưa sắt cho ống nhựa
 
     def cut(self, t0, t1, p0, p1, z_top, z_bottom, until=1e9, width=0.25, teeth_room=0.0):
         p0, p1 = np.array(p0, float), np.array(p1, float)
@@ -393,7 +394,8 @@ class Saw:
             m = ribbon([(q[0], q[1], z + 0.012), (b[0], b[1], z + 0.012)], width, mat("hole"), obj=951)
             if m is not None:
                 out.append(m)
-            dst = props.dust(int(t0 * 97) % 1000, lerp(a, b, 0.5), 1.3, z, n=50, age=(t - t0) / (t1 - t0))
+            dst = props.dust(int(t0 * 97) % 1000, lerp(a, b, 0.5), 1.3, z, n=50, age=(t - t0) / (t1 - t0),
+                             material="glue_white" if self.style == "hack" else "dust")
             if dst is not None:
                 out.append(dst)
         return out
@@ -405,6 +407,8 @@ class Saw:
         # keep the blade aligned with the nearest cut
         best = min(self.cuts, key=lambda c: max(c[0] - t, t - c[1], 0))
         d = best[4]
+        if self.style == "hack":
+            return props.hacksaw((pos[0], pos[1]), d, pos[2])
         return props.saw((pos[0], pos[1]), d, pos[2], stop=self.stop)
 
 

@@ -12,7 +12,7 @@
   const FIELDS = ['Genre', 'Workers', 'Count', 'Units', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
   let awaiting = false, current = {}, wood = {}, voice = {}, liveAt = 0, shown = '', woodWasBusy = false, thumbQueue = [], thumbPending = false;
   // Mộc, Ống nước, Điện dựng bằng bộ vẽ hôm qua (vmeo*); Lát gạch bằng cảnh 3D (tips*).
-  const OLD = { wood: 'woodworking', trim: 'trim', plumbing: 'plumbing', electrical: 'electrical', painting: 'painting', cleaning: 'cleaning', gardening: 'gardening', motorbike: 'motorbike' };
+  const OLD = { wood: 'woodworking', craft: 'craft', trim: 'trim', plumbing: 'plumbing', electrical: 'electrical', painting: 'painting', cleaning: 'cleaning', gardening: 'gardening', motorbike: 'motorbike' };
   const isWood = () => Boolean(OLD[$('meoGenre').value]);
   const options = () => ({
     genre: $('meoGenre').value, count: Number($('meoCount').value), note: $('meoNote').value, musicVolume: Number($('meoMusic').value), workers: Number($('meoWorkers').value) || 0,

@@ -65,6 +65,9 @@ def setup():
     wood("maple", (226, 192, 142), (184, 140, 92), seed=5.0, spacing=0.7, fiber=0.45, pore=0.10, detail_k=1.2)
     wood("pine", (232, 196, 138), (168, 100, 46), seed=6.0, spacing=0.8, fiber=0.6, pore=0.08)
     wood("teak", (170, 110, 60), (100, 60, 30), seed=7.0, detail_k=1.7)
+    for k, (name, light, dark) in enumerate((("walnut", (122, 80, 54), (80, 52, 36)), ("cherry", (188, 116, 74), (146, 82, 50)),
+                                             ("teak", (170, 112, 64), (126, 80, 44)))):
+        wood("sawn_" + name, light, dark, seed=2.0 + k, spacing=0.42, warp=2.1, fiber=0.38, pore=0.08, detail_k=0.55)
     wood("bed_wood", (188, 146, 104), (158, 116, 78), seed=8.0, spacing=1.7, fiber=0.3, pore=0.08, detail_k=1.3)   # khung luống đất
     # ống nước: nhựa PVC trắng ngà, lòng ống tối hơn, cút nối xám
     material("pvc", PAINT, srgb(232, 232, 226), rough=0.38, f0=0.045)

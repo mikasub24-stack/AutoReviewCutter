@@ -2405,7 +2405,7 @@ app.whenReady().then(async () => {
       await licenseManager.requireLongTerm();
       if(!voiceService.status()?.ready?.chatterbox)throw Error('Cần cài Chatterbox để đọc lời tiếng Anh. Bấm «Cài Chatterbox» ngay trong tab này trước.');
       const o=data?.options||{};
-      void vmeoService.makeMuse({options:{genre:String(o.genre||'woodworking'),count:Number(o.count)||8,units:o.units==='in'?'in':'cm',topic:String(o.topic||'').slice(0,200),avoid:Array.isArray(settings.tipsMuseDone)?settings.tipsMuseDone.slice(-40):[]},
+      void vmeoService.makeMuse({options:{genre:String(o.genre||'woodworking'),count:Number(o.count)||10,units:o.units==='in'?'in':'cm',topic:String(o.topic||'').slice(0,200),avoid:Array.isArray(settings.tipsMuseDone)?settings.tipsMuseDone.slice(-40):[]},
         long:data?.long!==false,shorts:data?.shorts!==false,workers:Number(data?.workers)||0,again:Boolean(data?.again)})
         .then(async r=>{settings.vmeoLast=r;try{const ol=JSON.parse(await fs.readFile(path.join(r.dir,'outline.json'),'utf8'));settings.tipsMuseDone=[...(settings.tipsMuseDone||[]),...ol.tips.map(t=>t.title)].slice(-80);}catch{}await save();notify();},()=>{});
       return snapshot();

@@ -95,7 +95,7 @@ def card_sprite(n, title):
     img.paste(badge, (13, 13), badge)
     d = ImageDraw.Draw(img)
     d.text((88, 90), str(n), font=f1, fill=INK, anchor="mm")
-    d.text((194, 52), "TRICK %d OF %d" % (n, _count()), font=f3, fill=ACCENT, anchor="lm")
+    d.text((194, 52), "%s %d OF %d" % (_unit(), n, _count()), font=f3, fill=ACCENT, anchor="lm")
     d.text((192, 112), title, font=f2, fill=WHITE, anchor="lm")
     return _shadowed(img, 18, 10, 130)
 
@@ -243,6 +243,11 @@ def _screen(p):
 
 def _fit(sprite_w, limit=1000):
     return min(1.0, limit / max(1, sprite_w)) if VERT else 1.0
+
+
+def _unit():
+    import script
+    return (script.GEN or {}).get("unit") or "TRICK"
 
 
 def _count():

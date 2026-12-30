@@ -64,6 +64,18 @@ test('mộc tổng hợp (mặc định): tấm gỗ phẳng, tự thêm «Trick
   assert.ok(out.issues.some(x => /ngoài tấm/.test(x)));
 });
 
+test('chế đồ: món từ tấm gỗ đến thành phẩm, đánh số «Project», chữ to «DIY PROJECTS»', () => {
+  const o = P.parseOutline(outlineReply(6), P.options({ genre: 'craft', count: 6 }));
+  assert.match(P.buildOutlineInstruction(P.options({ genre: 'craft' })), /CHẾ ĐỒ GỖ/);
+  const req = P.buildTipsInstruction(P.options({ genre: 'craft' }), { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  assert.match(req, /THÀNH PHẨM/); assert.match(req, /"op":"join"/);
+  const made = new Map(o.tips.map(t => [t.n, P.normalizeTip(boardTip(t.n), t, 'craft').tip]));
+  assert.equal(made.get(2).steps[0].say[0], 'Project number two.');
+  const script = P.assemble({ ...o, genre: 'craft' }, made);
+  assert.equal(script.unit, 'PROJECT'); assert.equal(script.outroTitle, '6 DIY PROJECTS'); assert.equal(script.hookText.big, '6 DIY\nPROJECTS');
+  assert.match(P.thumbPrompts({ ...o, genre: 'craft', thumbs: { long: [], shorts: [] } })['16x9'], /DIY PROJECTS/);
+});
+
 test('thể loại mộc: mặc định là mẹo tổng hợp, «ốp nẹp góc» là mục riêng; ảnh bìa gỗ ấm, số to', () => {
   assert.equal(P.GENRES.woodworking.piece, 'board'); assert.equal(P.GENRES.trim.piece, 'fit');
   const ask = g => P.buildOutlineInstruction(P.options({ genre: g, count: 10 }));
