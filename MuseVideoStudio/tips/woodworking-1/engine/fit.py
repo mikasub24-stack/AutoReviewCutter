@@ -221,8 +221,9 @@ class Guard:
     YAWS = (0, 20, -20, 40, -40, 60, -60, 80, -80, 100, -100, 125, -125, 150, -150, 180)
     RISES = (0.0, 0.6, 1.3)
 
-    def __init__(self, mesh, path, blocks, total, walled, pulls=(0.0,)):
+    def __init__(self, mesh, path, blocks, total, walled, pulls=(0.0,), fresh=False):
         self.mesh, self.path, self.total = mesh, path, total    # mesh(t): tay (kèm đồ cầm) hoặc None
+        self.fresh = fresh                                       # dáng tay đổi liên tục: lấy lại ở mọi nhịp
         self.blocks = [np.array(b, float) for b in blocks]
         self.walled = walled                                     # lúc t cảnh có tường không
         # góc xoay, độ nâng khuỷu, và (tay không cầm dụng cụ) độ lùi bàn tay dọc theo cẳng tay
@@ -282,21 +283,24 @@ class Guard:
     def _build(self):
         skin, dt = mat("skin"), self.DT
         ts = np.arange(0.0, self.total + 2 * dt, dt)
-        data, shapes = [None] * len(ts), {}
+        data, shapes, moving = [None] * len(ts), {}, [False] * len(ts)
         for i, t in enumerate(ts):
             pos, seg_i = self.path.state(float(t))
             if pos is None or not self.walled(float(t)):
                 continue
-            key = (seg_i, int(t / 0.6))                       # dáng tay (so với điểm chạm) hầu như không đổi
+            # trong một đoạn, dáng tay (so với điểm chạm) hầu như không đổi; lúc chuyển chỗ thì đổi nhanh
+            key = i if seg_i is None or self.fresh else (seg_i, int(t / 0.2))
             if key not in shapes:
                 m = self.mesh(float(t))
                 if m is None:
                     continue
                 v = m.P[m.M == skin].reshape(-1, 3)
                 tool = m.P[m.M != skin].reshape(-1, 3)          # bút, lọ keo cũng không được cắm vào tường
-                parts = [v[::max(1, len(v) // 240)]] + ([tool[::max(1, len(tool) // 80)]] if len(tool) else [])
+                many, some = (800, 240) if seg_i is None else (240, 80)      # lúc đang đi thì soi kỹ hơn
+                parts = [v[::max(1, len(v) // many)]] + ([tool[::max(1, len(tool) // some)]] if len(tool) else [])
                 shapes[key] = np.concatenate(parts) - pos
             data[i] = (shapes[key], np.array(pos, float))
+            moving[i] = seg_i is None                           # đang đi giữa hai việc
         trouble = [d is not None and self._cost(d[0], d[1], self.cands[:1])[0] > 0 for d in data]
         base = np.abs(self.cands[:, 0]) / 180.0 + 0.5 * self.cands[:, 1] + 0.15 * self.cands[:, 2]
         dy = np.abs((self.cands[:, 0][None, :] - self.cands[:, 0][:, None] + 180.0) % 360.0 - 180.0)
@@ -305,7 +309,8 @@ class Guard:
         step = np.where((dy > 35.0) | (dr > 0.75) | (db > 2.5), 1e9, 0.02 * dy + 0.4 * dr + 0.2 * db)   # [trước, sau]
         need = np.zeros(len(ts))
         for i, d in enumerate(data):
-            if d is not None and self._buried(d[1]):
+            # đang chuyển chỗ mà tay hay cẳng tay quẹt tường thì nhấc hẳn lên trên đầu tường rồi mới đi qua
+            if d is not None and (self._buried(d[1]) or (moving[i] and self._cost(d[0], d[1], self.cands[:1])[0] >= 4.0)):
                 need[i] = max(0.0, WALL_H + 1.0 - d[1][2])
         wide = np.array([need[max(0, i - 4):i + 5].max() for i in range(len(ts))])
         self.lift = np.array([wide[max(0, i - 3):i + 4].mean() for i in range(len(ts))])
@@ -686,7 +691,7 @@ def build(tip):
     hands = [Guard(pen.hand, pen.path, blocks, S.total, in_room),
              Guard(carry.mesh, carry.path, blocks, S.total, in_room, pulls=(0.0, 2.0, 4.0))]
     if glue is not None:
-        hands.append(Guard(glue.hand, glue.path, blocks, S.total, lambda t: b_fx.t0 <= t < b_re.t0 + 0.2))
+        hands.append(Guard(glue.hand, glue.path, blocks, S.total, lambda t: b_fx.t0 <= t < b_re.t0 + 0.2, fresh=True))
 
     def frame(t):
         on_bench = b_ma.t0 <= t < b_fi.t0
@@ -936,7 +941,7 @@ def _build_gap(tip, S, sfx, a, angle, w, T, species, wall_name, b_in, b_me, b_ma
     hands = [Guard(pen.hand, pen.path, blocks, S.total, in_room),
              Guard(carry.mesh, carry.path, blocks, S.total, in_room, pulls=(0.0, 2.0, 4.0))]
     if glue is not None:
-        hands.append(Guard(glue.hand, glue.path, blocks, S.total, lambda t: b_fx.t0 <= t < b_re.t0 + 0.2))
+        hands.append(Guard(glue.hand, glue.path, blocks, S.total, lambda t: b_fx.t0 <= t < b_re.t0 + 0.2, fresh=True))
 
     def frame(t):
         on_bench = b_ma.t0 <= t < b_fi.t0

@@ -708,11 +708,11 @@ def brush(tip, direction, paint="paint_white", obj=797, hand=True, width=3.2, ar
     wet = prism([(0, -hw), (1.4, -hw), (1.4, hw), (0, hw)], -0.32, 0.32, mat=mat(paint), bevel=0.1)
     bristle = prism([(1.4, -hw), (3.6, -hw), (3.6, hw), (1.4, hw)], -0.36, 0.36, mat=mat("tool_black"), bevel=0.1)
     ferrule = prism([(3.6, -hw - 0.1), (5.4, -hw - 0.1), (5.4, hw + 0.1), (3.6, hw + 0.1)], -0.45, 0.45, mat=mat("steel"), bevel=0.12)
-    handle = lathe([(0, 0.55), (2.0, 0.75), (6.0, 0.6), (8.6, 0.5), (8.8, 0.01)], (5.4, 0, 0), (1, 0, 0), [mat("tool_handle")] * 4, seg=18)
+    handle = lathe([(0, 0.55), (2.0, 0.75), (8.5, 0.6), (11.6, 0.5), (11.8, 0.01)], (5.4, 0, 0), (1, 0, 0), [mat("tool_handle")] * 4, seg=18)
     m = merge([wet, bristle, ferrule, handle]).xform(R, tip)
     m.O[:] = obj
     if hand:                                     # nắm cán như cầm đục, cẳng tay đi về phía người xem bên phải
-        anchor = np.array(tip, float) + d * 10.5
+        anchor = np.array(tip, float) + d * 13.6        # nắm cao trên cán để còn thấy đầu cọ
         a = np.array(arm, float)
         fwd = -(a - d * (a @ d))
         m = merge([m, hand_on("fist", anchor, frame_from(fwd, d), obj=obj + 1)])

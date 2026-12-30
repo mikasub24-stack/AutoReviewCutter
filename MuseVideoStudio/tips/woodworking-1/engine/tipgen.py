@@ -990,9 +990,9 @@ def build_n(n):
                     w = np.array(world_of(rec["b"], tuple(pt), tt, z0))
                     along = rec["c"] - rec["a"]
                     along = along / (np.linalg.norm(along) + 1e-9)
-                    free = min(7.0, 1.5 + float(np.linalg.norm(pt - rec["a"])))
+                    free = min(13.0, 3.0 + float(np.linalg.norm(pt - rec["a"])))       # dải đủ dài, không bị tay che hết
                     lift = 6 * (1 - seg(tt, rec["p0"] - 0.3, rec["p0"])) + 6 * seg(tt, rec["p1"], rec["p1"] + 0.5)
-                    end = w + np.array((-along[0] * free * 0.6, -along[1] * free * 0.6, free * 0.7 + lift)) + np.array(props.view((0.0, -free * 0.2, 0.0)))
+                    end = w + np.array((-along[0] * free * 0.8, -along[1] * free * 0.8, free * 0.55 + lift)) + np.array(props.view((0.0, -free * 0.2, 0.0)))
                     if tt >= rec["p0"] and u < 1.0:           # dải băng đã bóc: từ chỗ đang bóc lên tới tay
                         side = np.array((-along[1], along[0], 0.0)) * rec["w"] * 0.5
                         a0, a1, b0, b1 = w - side, w + side, end - side, end + side
@@ -1001,7 +1001,7 @@ def build_n(n):
                         strip = Mesh(np.array([[a0, a1, b1], [a0, b1, b0]]), mat=mat("tape_blue"))
                         strip.O[:] = 961
                         objs.append(strip)
-                    objs.append(props.hand_on("grab", end + np.array(props.view((0.0, -0.4, 0.2))), rot_z(1.7 + (math.pi / 2 if props.VERT else 0.0)), obj=799))
+                    objs.append(props.hand_on("grab", end + np.array(props.view((0.0, -0.4, 0.2))), rot_z(1.7 + math.pi / 2 if props.VERT else 1.45), obj=799))
 
                 events.append((rec["p0"] - 0.3, rec["p1"] + 0.5, peel_hand))
                 sfx.append((rec["p0"], "zip", rec["p1"] - rec["p0"]))
