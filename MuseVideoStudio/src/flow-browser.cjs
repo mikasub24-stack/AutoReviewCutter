@@ -33,7 +33,10 @@ async function waitForDebugger(port, { timeoutMs = 30000, child } = {}) {
 }
 
 // profileDir: thư mục riêng của tool (không dùng hồ sơ Chrome cá nhân của người dùng).
-async function startFlowBrowser({ executablePath, profileDir, chromium, headless = false, extraArgs = [], onClosed = () => {}, url = FLOW_URL }) {
+// proxy: { server: 'http://host:port' | 'socks5://host:port' } — Chrome nhận qua cờ khi mở, không mang được mật khẩu.
+async function startFlowBrowser({ executablePath, profileDir, chromium, headless = false, extraArgs = [], onClosed = () => {}, url = FLOW_URL, proxy }) {
+  if (proxy?.username) throw Error('Flow chưa dùng được proxy có mật khẩu. Dùng proxy không mật khẩu, hoặc chọn một nước (proxy miễn phí).');
+  if (proxy && !/^(http|socks5):\/\/[^\s/@]+:\d+$/.test(proxy.server || '')) throw Error('Proxy cho Flow không hợp lệ.');
   if (typeof executablePath !== 'string' || !path.isAbsolute(executablePath)) throw Error('Chọn đường dẫn Chrome hoặc Edge đầy đủ.');
   await fs.access(executablePath);
   if (typeof profileDir !== 'string' || !path.isAbsolute(profileDir)) throw Error('Đường dẫn hồ sơ Flow không hợp lệ.');
@@ -43,6 +46,7 @@ async function startFlowBrowser({ executablePath, profileDir, chromium, headless
   const args = [
     `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', `--user-data-dir=${profileDir}`,
     '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+    ...(proxy ? [`--proxy-server=${proxy.server}`, '--proxy-bypass-list=<-loopback>'] : []),
     ...(headless ? ['--headless=new'] : []), ...extraArgs, url
   ];
   const child = spawn(executablePath, args, { stdio: 'ignore', windowsHide: false });
@@ -76,7 +80,7 @@ async function startFlowBrowser({ executablePath, profileDir, chromium, headless
     try { await browser.close(); } catch {}
     try { child.kill(); } catch {}
   }
-  return { external: true, port, context, browser, page, pages, close, isClosed: () => closed, pid: child.pid };
+  return { external: true, port, context, browser, page, pages, close, isClosed: () => closed, pid: child.pid, proxyServer: proxy?.server || '' };
 }
 
 module.exports = { FLOW_URL, flowHost, startFlowBrowser, freePort, waitForDebugger };

@@ -1,20 +1,6 @@
 # Muse 1.26.115
 
-Video «Mẹo» mộc (nẹp chân tường, lấp khe sàn) vẽ lại cho dễ nhìn:
-
-- Nền tách hẳn khỏi gỗ: sàn gạch đá xám thay cho ván gỗ; mẹo lấp khe dùng sàn cũ sơn xám và tấm mới gỗ mộc vàng; đo, kẻ, cưa làm trên tấm lót cắt xanh.
-- Vân gỗ giống ván xẻ thật (bỏ kiểu sọc đều như nhựa gân).
-- Số mẹo trên nhãn đúng theo từng mẹo (trước đây mẹo nào cũng «TRICK 1 OF 10»).
-- Cưa xong các miếng tách ra rõ; máy quay đi theo từng đường cưa; thanh gỗ không còn chui vào tường.
-- Bước dán có lọ keo đi dọc mối và để lại đường keo.
-- Tay, bút và lọ keo tự né tường (xoay, lùi hoặc nhấc cao khi chuyển chỗ), không còn đâm xuyên tường.
-- Đoạn mở đầu: chữ «pencil», «set square»… khớp đúng hình.
-
-Các thể loại mẹo khác:
-
-- Lát gạch: gạch men kem tách khỏi nền đá xám; tay áo chạy ra ngoài khung; gạch to bê bằng hai tay; lỗ khoan rõ.
-- Ống nước: lọ keo chạm đúng đầu ống; lưỡi cưa không còn đâm sang ống bên cạnh.
-- Điện: đoạn đo ngắn dùng thước không hộp để không che mất chỗ đo; đầu ngón tay cầm kìm không còn đâm xuyên mu bàn tay.
-- Sơn: cẳng tay không còn vắt qua cả tấm; lúc bóc thấy dải băng được kéo lên và đường mép sạch lộ dần.
-- Làm vườn: khung luống là gỗ liền vân; thước nằm trên mặt khung; bình tưới thấy rõ cả bình.
-- Video dọc: hướng tay cầm keo, cọ, bình tưới được xoay theo khung dọc.
+- Proxy giờ áp cho mọi trình duyệt trong tool: các tab Muse (tích hợp, Chrome / Edge) và cửa sổ Google Flow.
+- Chưa có proxy chạy được thì Flow không mở; proxy chết thì Flow bị chặn, không đi thẳng.
+- Đổi nước hoặc tắt proxy: app tự đóng rồi mở lại cửa sổ Chrome / Edge của Muse và Flow khi không có việc đang chạy. Tab tích hợp đổi ngay, tab nào vừa lỗi vì proxy thì tự tải lại.
+- Flow chưa dùng được proxy riêng có mật khẩu (Chrome không nhận mật khẩu qua cờ mở); app báo thay vì đi thẳng.

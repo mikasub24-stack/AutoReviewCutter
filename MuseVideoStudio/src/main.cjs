@@ -284,7 +284,30 @@ let proxyFinding=null,proxyGen=0,proxyAbort=null,proxySoonTimer=null;
 const deadProxies=new Set();
 function proxyMode(){const m=settings?.proxyMode;return m==='custom'||proxyKit.COUNTRIES[m]?m:'off';}
 function proxyActive(){return proxyMode()!=='off'&&proxyState.status==='ready'?proxyState.current:null;}
-function externalProxyStale(){const want=proxyKit.playwrightProxy(proxyActive())?.server||'';return [...browsers.values()].some(b=>b?.external&&!b.isDestroyed()&&(b.proxyServer||'')!==want);}
+function wantedProxyServer(){return proxyKit.playwrightProxy(proxyActive())?.server||'';}
+function staleExternal(){const want=wantedProxyServer();return [...browsers.entries()].filter(([,b])=>b?.external&&!b.isDestroyed()&&(b.proxyServer||'')!==want).map(([i])=>i);}
+function flowStale(){return Boolean(flowBrowser&&!flowBrowser.isClosed()&&(flowBrowser.proxyServer||'')!==wantedProxyServer());}
+function externalProxyStale(){return staleExternal().length>0||flowStale();}
+// Đổi proxy: cửa sổ Chrome / Edge (Muse và Flow) chỉ nhận proxy lúc mở, nên app tự đóng rồi mở lại chúng khi không có việc đang chạy.
+// Tab tích hợp đổi ngay; tab nào vừa lỗi vì proxy thì tải lại khi proxy chạy được.
+const proxyReopening=new Set();let proxyReopenRun=null;
+function proxyIdle(){return !accountOperationBusy()&&!museLeases.size&&!flowLaunch&&!proxyFinding;}
+function reopenStaleBrowsers(){
+  if(proxyReopenRun||flushingQuit||!proxyIdle())return proxyReopenRun;
+  if(proxyMode()!=='off'&&proxyState.status!=='ready')return null;   // đang tìm / lỗi: cửa sổ cũ cứ giữ, không mở lại sang mạng thật
+  const stale=staleExternal(),flow=flowStale(),reload=[...browsers.values()].filter(b=>b&&!b.external&&!b.isDestroyed()&&b.proxyFailed&&proxyActive());
+  if(!stale.length&&!flow&&!reload.length)return null;
+  proxyReopenRun=(async()=>{
+    for(const w of reload){w.proxyFailed=false;try{w.webContents.reload();}catch{}}
+    for(const index of stale){
+      const b=browsers.get(index);proxyReopening.add(index);
+      try{await b.close();browsers.delete(index);if(!flushingQuit)await openMuse(index);}catch{}finally{proxyReopening.delete(index);}
+    }
+    if(flow&&!flushingQuit){const f=flowBrowser;try{await f.close();}catch{}if(flowBrowser===f)flowBrowser=null;try{await ensureFlowBrowser();}catch{}}
+    notify();
+  })().finally(()=>{proxyReopenRun=null;});
+  return proxyReopenRun;
+}
 function proxyStatus(){
   const mode=proxyMode(),c=proxyState.current;
   return {mode,custom:settings?.proxyCustom||'',countries:proxyKit.COUNTRIES,status:mode==='off'?'off':proxyState.status,message:mode==='off'?'':proxyState.message,progress:mode==='off'?null:proxyState.progress,
@@ -298,7 +321,7 @@ async function applyProxyTo(ses){
     await ses.closeAllConnections?.();
   }catch{}
 }
-async function applyProxyAll(){for(const prof of profiles.values())await applyProxyTo(prof.session);notify();}
+async function applyProxyAll(){for(const prof of profiles.values())await applyProxyTo(prof.session);notify();setTimeout(()=>{try{reopenStaleBrowsers();}catch{}},0);}
 async function proxyFail(message){proxyState={...proxyState,status:'error',current:null,message,progress:null};await applyProxyAll();}
 function findProxyNow(){
   if(proxyFinding&&proxyFinding.gen===proxyGen)return proxyFinding;
@@ -391,7 +414,7 @@ async function ensureExternalBrowser(index) {
   const executablePath=resolveBrowser({choice:settings.browserChoice,customPath:settings.browserPath});
   const key=settings.browserChoice==='custom' ? 'custom-'+createHash('sha256').update(executablePath).digest('hex').slice(0,16) : settings.browserChoice;
   const launch=(async()=>{
-    const browser=await launchExternalBrowser({executablePath,profileDir:path.join(app.getPath('userData'),'external-browser-profiles',key,`account-${index+1}`),sessionFile:path.join(app.getPath('userData'),'external-account-sessions',key,`account-${index+1}.enc`),safeStorage,deferMuseNavigation:true,proxy:proxyKit.playwrightProxy(proxyActive()),onWarning:message=>{browserWarnings.set(index,message);notify();},onClosed:()=>{if(!flushingQuit && !resettingAccounts.has(index))museWindowClosed(index);notify();}});
+    const browser=await launchExternalBrowser({executablePath,profileDir:path.join(app.getPath('userData'),'external-browser-profiles',key,`account-${index+1}`),sessionFile:path.join(app.getPath('userData'),'external-account-sessions',key,`account-${index+1}.enc`),safeStorage,deferMuseNavigation:true,proxy:proxyKit.playwrightProxy(proxyActive()),onWarning:message=>{browserWarnings.set(index,message);notify();},onClosed:()=>{if(!flushingQuit && !resettingAccounts.has(index) && !proxyReopening.has(index))museWindowClosed(index);notify();}});
     if(flushingQuit) {await browser.close();return null;}
     browsers.set(index,browser);return browser;
   })();
@@ -429,7 +452,7 @@ async function openMuse(index = 0) {
       browsers.set(index,muse);muse.museStarted=true;
       muse.webContents.setWindowOpenHandler(()=>({action:'deny'}));
       muse.on('closed',()=>{if(flushingQuit || resettingAccounts.has(index))return;museWindowClosed(index);profile.store.flush().catch(()=>{profile.warning='Chưa lưu được phiên đăng nhập.';notify();});});
-      muse.webContents.on('did-fail-load',(_e,code)=>{if(PROXY_ERRORS.has(code))proxyCheckSoon();});
+      muse.webContents.on('did-fail-load',(_e,code,_d,_u,mainFrame)=>{if(PROXY_ERRORS.has(code)){if(mainFrame!==false)muse.proxyFailed=true;proxyCheckSoon();}});
       await muse.loadURL('https://muse.ai/');notify();
     } catch(e) {if(!flushingQuit) throw e;}
   })();
@@ -756,7 +779,8 @@ async function ensureFlowBrowser(){
   if(flowBrowser&&!flowBrowser.isClosed())return flowBrowser;
   if(flowLaunch)return flowLaunch;
   flowLaunch=(async()=>{
-    const browser=await startFlowBrowser({executablePath:flowExecutable(),profileDir:path.join(app.getPath('userData'),'flow-profile'),url:settings.flowProjectUrl||FLOW_URL,onClosed:()=>{flowBrowser=null;notify();}});
+    await ensureProxyReady();
+    const browser=await startFlowBrowser({executablePath:flowExecutable(),profileDir:path.join(app.getPath('userData'),'flow-profile'),url:settings.flowProjectUrl||FLOW_URL,proxy:proxyKit.playwrightProxy(proxyActive()),onClosed:()=>{flowBrowser=null;notify();}});
     if(flushingQuit){await browser.close();return null;}
     flowBrowser=browser;notify();return browser;
   })();
@@ -1724,6 +1748,7 @@ app.whenReady().then(async () => {
   // Proxy tab Muse: bật sẵn thì tìm proxy ngay khi mở app; kiểm tra lại mỗi 90 giây khi có tab Muse đang mở.
   if(proxyMode()!=='off'){proxyState={...proxyState,status:'finding'};findProxyNow();}
   {const t=require('node:timers').setInterval(()=>proxyHealth().catch(()=>{}),90000);t.unref?.();}
+  {const t=require('node:timers').setInterval(()=>{try{reopenStaleBrowsers();}catch{}},15000);t.unref?.();}
   app.on('login',(event,_contents,_details,authInfo,callback)=>{const p=proxyActive();if(authInfo?.isProxy&&p?.username&&authInfo.host===p.host&&Number(authInfo.port)===p.port){event.preventDefault();callback(p.username,p.password);}});
   await fs.mkdir(app.getPath('userData'),{recursive:true});
   const device=deviceCode();licenseManager=await createLicense({file:path.join(app.getPath('userData'),'license.enc'),safeStorage,device,publicKey:await fs.readFile(path.join(__dirname,'license-public.pem'),'utf8')});paymentDetails=await payment(device);
