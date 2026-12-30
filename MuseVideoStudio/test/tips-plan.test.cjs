@@ -23,7 +23,7 @@ test('dàn ý: đủ mẹo, chữ to hai dòng, hashtag có dấu #, tag không 
 });
 
 test('chi tiết mẹo mộc: chỗ vướng thật, tự thêm «Trick number N.», đánh số «Step …», đủ đo / kẻ / cắt / ráp, luôn kết bằng check xanh', () => {
-  const r = P.normalizeTip(tip(3), { n: 3, title: 'Wrap a niche', short: 'NICHE' });
+  const r = P.normalizeTip(tip(3), { n: 3, title: 'Wrap a niche', short: 'NICHE' }, 'trim');
   const s = r.tip.steps;
   assert.deepEqual(s[0].say.slice(0, 1), ['Trick number three.']); assert.equal(s[0].say.filter(x => /trick number/i.test(x)).length, 1);
   assert.match(s[2].say[0], /^Step two, hold the set square/);
@@ -31,15 +31,50 @@ test('chi tiết mẹo mộc: chỗ vướng thật, tự thêm «Trick number N
   assert.deepEqual(s.map(x => x.key), ['intro', 's1', 's2', 's3', 's4', 'result']);
   assert.deepEqual(r.tip.fit, { shape: 'niche', width: 8, a: 30, b: 12, angle: 120, wood: 'cherry' });
   assert.deepEqual(r.issues, []);
-  const odd = P.normalizeTip({ ...tip(1), fit: { shape: 'spiral', a: 999 } }, { n: 1, title: 't' });
+  const odd = P.normalizeTip({ ...tip(1), fit: { shape: 'spiral', a: 999 } }, { n: 1, title: 't' }, 'trim');
   assert.ok(odd.issues.some(x => /fit.shape/.test(x))); assert.equal(odd.tip.fit.a, 50);
-  const noCut = P.normalizeTip({ ...tip(1), steps: tip(1).steps.filter(x => x.label !== 'Cut') }, { n: 1, title: 't' });
+  const noCut = P.normalizeTip({ ...tip(1), steps: tip(1).steps.filter(x => x.label !== 'Cut') }, { n: 1, title: 't' }, 'trim');
   assert.ok(noCut.issues.some(x => /thiếu bước «cut»/.test(x)));
-  const back = P.normalizeTip({ ...tip(1), steps: [tip(1).steps[0], tip(1).steps[3], tip(1).steps[1], tip(1).steps[2], tip(1).steps[4], tip(1).steps[5]] }, { n: 1, title: 't' });
+  const back = P.normalizeTip({ ...tip(1), steps: [tip(1).steps[0], tip(1).steps[3], tip(1).steps[1], tip(1).steps[2], tip(1).steps[4], tip(1).steps[5]] }, { n: 1, title: 't' }, 'trim');
   assert.ok(back.issues.some(x => /thứ tự/.test(x)));
-  const ins = P.buildTipsInstruction(P.options({}), { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
+  const ins = P.buildTipsInstruction(P.options({ genre: 'trim' }), { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
   assert.match(ins, /"shape":"niche/); assert.match(ins, /CHỖ VƯỚNG/); assert.doesNotMatch(ins, /"op":"drill"/);
-  assert.match(P.buildOutlineInstruction(P.options({})), /hốc tường/);
+  assert.match(P.buildOutlineInstruction(P.options({ genre: 'trim' })), /hốc tường/);
+});
+
+const boardTip = n => ({ n, tools: ['Tape', 'Pen', 'Saw'], boards: [{ id: 'A', length: 48, width: 9, thick: 2, wood: 'pine' }], steps: [
+  { key: 'intro', say: ['Trick number one.', 'A cut that wanders ruins a project.', 'Here is the fix.'], do: [] },
+  { label: 'Measure 30', say: ['Step one, measure thirty centimeters from the end and make a tick.'], do: [{ op: 'measure', board: 'A', from: 0, to: 30, label: '30 cm' }] },
+  { label: 'Square a line', say: ['Hold a square on the edge and draw the line across.'], do: [{ op: 'line', board: 'A', at: 30, angle: 90 }] },
+  { label: 'X the waste', say: ['Step three, mark the waste side with an X so you know where to cut.'], do: [{ op: 'x', board: 'A', at: [39, 4.5] }] },
+  { label: 'Cut', say: ['Step four, saw on the waste side of the line, and let the saw do the work for you.'], do: [{ op: 'cut', board: 'A', at: 30, waste: 'right' }, { op: 'fly' }] },
+  { key: 'result', say: ['And that is a clean square end, exactly thirty centimeters long.', 'Cutting beside the line keeps the size exact.'], do: [] }] });
+
+test('mộc tổng hợp (mặc định): tấm gỗ phẳng, tự thêm «Trick number N.», đánh số «Step …», bỏ thao tác lạ nhưng báo lỗi, luôn kết bằng check xanh', () => {
+  const r = P.normalizeTip(boardTip(3), { n: 3, title: 'Cut square', short: 'CUT' });
+  const s = r.tip.steps;
+  assert.deepEqual(s[0].say.slice(0, 1), ['Trick number three.']); assert.equal(s[0].say.filter(x => /trick number/i.test(x)).length, 1);
+  assert.match(s[2].say[0], /^Step two, hold a square/);
+  assert.equal(s.at(-1).key, 'result'); assert.ok(s.at(-1).do.some(o => o.op === 'check'));
+  assert.ok(r.issues.some(x => /fly/.test(x)));
+  assert.deepEqual(s.map(x => x.key), ['intro', 's1', 's2', 's3', 's4', 'result']);
+  const bad = P.normalizeTip({ ...boardTip(1), steps: boardTip(1).steps.map(x => x.label === 'X the waste' ? { ...x, do: [{ op: 'dot', board: 'A', at: [5, 5] }] } : x) }, { n: 1, title: 't' });
+  assert.ok(bad.issues.some(x => /đánh X/.test(x)), 'cưa mà chưa đánh X phần bỏ');
+  const out = P.normalizeTip({ ...boardTip(1), steps: boardTip(1).steps.map(x => x.label === 'Cut' ? { ...x, do: [{ op: 'cut', board: 'A', at: 90 }] } : x) }, { n: 1, title: 't' });
+  assert.ok(out.issues.some(x => /ngoài tấm/.test(x)));
+});
+
+test('thể loại mộc: mặc định là mẹo tổng hợp, «ốp nẹp góc» là mục riêng; ảnh bìa gỗ ấm, số to', () => {
+  assert.equal(P.GENRES.woodworking.piece, 'board'); assert.equal(P.GENRES.trim.piece, 'fit');
+  const ask = g => P.buildOutlineInstruction(P.options({ genre: g, count: 10 }));
+  assert.match(ask('woodworking'), /ở bàn thợ/); assert.doesNotMatch(ask('woodworking'), /CHỖ VƯỚNG/);
+  assert.match(ask('trim'), /CHỖ VƯỚNG/);
+  assert.doesNotMatch(ask('woodworking'), /nền xanh thảm cắt/);
+  const o = P.parseOutline(outlineReply(10), P.options({ count: 10 }));
+  const made = P.thumbPrompts({ ...o, genre: 'woodworking', thumbs: { long: [], shorts: [] } });
+  assert.match(made['16x9'], /yellow number "10"/); assert.match(made['16x9'], /WOODWORKING TRICKS/);
+  assert.match(made['16x9'], /wooden workbench/); assert.doesNotMatch(made['16x9'] + made['9x16'], /green cutting mat/);
+  assert.match(P.thumbPrompts({ ...o, genre: 'woodworking' })['16x9'], /thumb a\. Style: photorealistic/);
 });
 
 test('ghép kịch bản: câu mở đầu, câu kết, tiêu đề video; lời đọc gồm cả câu đọc thêm; chữ đăng YouTube có công nhận bàn tay', () => {
@@ -69,7 +104,7 @@ test('Muse viết: dàn ý rồi từng lượt 2 mẹo, hỏi lại mẹo lỗi
     return JSON.stringify({ tips }) + '\nMSDONE' + marker;
   };
   const w = createTipsWriter({ ask, delay: async () => {}, getSettings: () => ({}) });
-  const r = await w.write({ options: { count: 6 }, onDraft: d => drafts.push(Object.keys(d.tips).length) });
+  const r = await w.write({ options: { count: 6, genre: 'trim' }, onDraft: d => drafts.push(Object.keys(d.tips).length) });
   assert.equal(r.script.tips.length, 6);
   assert.equal(asked.length, 1 + 3 + 1, 'một lượt hỏi lại cho mẹo 3');
   assert.match(asked[3], /SỬA LỖI/);
@@ -77,7 +112,7 @@ test('Muse viết: dàn ý rồi từng lượt 2 mẹo, hỏi lại mẹo lỗi
   // làm tiếp từ nháp: không hỏi lại dàn ý và các mẹo đã có
   asked.length = 0;
   const o = r.outline, have = Object.fromEntries(r.script.tips.slice(0, 4).map((t, i) => [i + 1, t]));
-  await w.write({ options: { count: 6 }, resume: { outline: o, tips: have } });
+  await w.write({ options: { count: 6, genre: 'trim' }, resume: { outline: o, tips: have } });
   assert.equal(asked.length, 1);
 });
 
@@ -95,7 +130,7 @@ test('Muse viết: cửa sổ Muse đóng giữa chừng thì đổi tài khoả
   let next = 6;
   const leaseAccount = () => { const index = next++; used.push(index); return { index, release() {}, good() {}, fail() { failed.push(index); } }; };
   const w = createTipsWriter({ ask, delay: async () => {}, getSettings: () => ({}), leaseAccount });
-  const r = await w.write({ options: { count: 6 } });
+  const r = await w.write({ options: { count: 6, genre: 'trim' } });
   assert.equal(r.script.tips.length, 6);
   assert.deepEqual(used, [6, 7]); assert.deepEqual(failed, [6]);
   assert.equal(asked.filter(i => !/Viết CHI TIẾT/.test(i)).length, 1, 'không hỏi lại dàn ý');

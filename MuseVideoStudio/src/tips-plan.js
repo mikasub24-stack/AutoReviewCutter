@@ -22,7 +22,8 @@
   const WIRES = ['wire_red', 'wire_blue', 'wire_black', 'wire_brown', 'wire_green', 'wire_grey'];
   // Mỗi thể loại: chữ trong lời dặn Muse, loại phôi (board = tấm gỗ, pipe = ống tròn) và các thao tác bộ vẽ dựng được.
   const GENRES = {
-    woodworking: { label: 'Mộc (woodworking)', en: 'woodworking', noun: 'WOODWORKING', piece: 'fit', tag: '#woodworking',
+    woodworking: { label: 'Mộc (woodworking)', en: 'woodworking', noun: 'WOODWORKING', piece: 'board', tag: '#woodworking', ops: null },
+    trim: { label: 'Mộc: ốp nẹp góc (trim)', en: 'woodworking', noun: 'WOODWORKING', piece: 'fit', tag: '#woodworking',
       ops: ['measure', 'mark', 'cut', 'fit', 'fix', 'check'] },
     plumbing: { label: 'Ống nước (plumbing)', en: 'plumbing (PVC pipe)', noun: 'PLUMBING', piece: 'pipe', tag: '#plumbing',
       ops: ['measure', 'line', 'x', 'cut', 'sand', 'glue', 'fitting', 'join', 'dot', 'note', 'check'] },
@@ -105,10 +106,13 @@
         `Mỗi mẹo phải làm được CHỈ với 1–3 đoạn dây điện bọc nhựa nằm trên thảm cắt và các thao tác: đo dọc dây, đánh dấu vòng quanh dây, đánh X phần bỏ, cắt dây, tuốt vỏ ở đầu dây, lắp cút bấm / chụp xoắn / ống co nhiệt vào đầu dây, chấm điểm, ghi chú. Đơn vị đo: ${u}.`] : g.piece === 'pipe' ? [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút đo và vạch quanh ống nhựa, đánh X phần bỏ, cưa ống, chà bavia, quét keo, lắp cút nối, có check xanh khi xong).`,
         `Hãy nghĩ ${n} mẹo ống nước nhựa PVC THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay (cắt ống vuông, đo độ sâu lồng vào cút, vạch dấu thẳng hàng trước khi dán keo, lót keo đúng cách, chà bavia, nối thẳng, co 90°, tê…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: ống nước PVC.`,
-        `Mỗi mẹo phải làm được CHỈ với 1–3 đoạn ống nhựa PVC tròn nằm trên thảm cắt và các thao tác: đo dọc ống bằng thước dây, vạch quanh ống, đánh X phần bỏ, cưa ống vuông, chà bavia, quét lót/keo quanh đầu ống, lắp cút nối thẳng / co 90° / tê vào đầu ống, nối hai ống, chấm điểm, ghi chú. Đơn vị đo: ${u}.`] : [
+        `Mỗi mẹo phải làm được CHỈ với 1–3 đoạn ống nhựa PVC tròn nằm trên thảm cắt và các thao tác: đo dọc ống bằng thước dây, vạch quanh ống, đánh X phần bỏ, cưa ống vuông, chà bavia, quét lót/keo quanh đầu ống, lắp cút nối thẳng / co 90° / tê vào đầu ống, nối hai ống, chấm điểm, ghi chú. Đơn vị đo: ${u}.`] : g.piece === 'fit' ? [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D nhìn từ trên xuống: mỗi mẹo mở đầu bằng một CHỖ VƯỚNG THẬT trong nhà (hốc tường, hộp ốp ống, góc phòng, góc xiên, tường lùi bậc, khe hở ở góc sàn), thanh gỗ thẳng không vừa; bàn tay đo, kẻ ê ke, cưa, rồi các miếng xoay / lật lại ráp khít đúng chỗ đó; có check xanh khi xong.`,
         `Hãy nghĩ ${n} mẹo mộc THẬT SỰ HỮU ÍCH để ốp nẹp, len chân tường, viền sàn hay điền khe cho khít mà không cần máy móc hay thước đo góc. Video nói về các loại GÓC: mỗi mẹo là MỘT loại góc / chỗ vướng KHÁC NHAU, chọn trong danh sách dưới; dùng hết các loại khác nhau trước khi lặp lại, khi lặp thì đổi số đo, đổi góc xiên (ví dụ 100°, 120°, 135°, 150°) hoặc đổi mục đích (len chân tường, nẹp viền sàn, nẹp khung). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: mộc.`,
-        'CÁC CHỖ VƯỚNG bộ vẽ dựng được: ' + Object.entries(FIT_SHAPES).map(([k, v]) => k + ' – ' + v).join('; ') + `. Đơn vị đo: ${u}.`]),
+        'CÁC CHỖ VƯỚNG bộ vẽ dựng được: ' + Object.entries(FIT_SHAPES).map(([k, v]) => k + ' – ' + v).join('; ') + `. Đơn vị đo: ${u}.`] : [
+        `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút chỉ từng bước, kẻ, đánh X phần bỏ, cưa, ráp, có check xanh khi xong).`,
+        `Hãy nghĩ ${n} mẹo ${g.en} THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay ở bàn thợ. Mỗi mẹo khác hẳn nhau (đo, kẻ góc, cắt chuẩn, ráp mộng đơn giản, bắt vít không nứt, dán keo, kẹp, chà nhám…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: ${g.en}.`,
+        `Mỗi mẹo phải làm được CHỈ với tấm gỗ phẳng hình chữ nhật (1–3 tấm) và các thao tác: đo bằng thước dây, kẻ vạch thẳng hoặc xiên, đánh X phần bỏ, cưa thẳng hoặc xiên, chấm điểm, khoan, bắt vít, đóng đinh, quét keo, ráp hai tấm (nối đầu, góc vuông chữ L, ghép cạnh, chồng lên), kẹp, chà nhám. Đơn vị đo: ${u}.`]),
       'Toàn bộ chữ người xem thấy và nghe (tiêu đề, lời đọc, chữ đăng YouTube) viết bằng TIẾNG ANH, giọng thân thiện, rõ ràng.',
       'Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn, đúng khuôn:',
       `{"title":"<tên video ngắn, ví dụ ${n} ${g.noun.charAt(0) + g.noun.slice(1).toLowerCase()} Tricks…>","tips":[{"n":1,"title":"<tên mẹo, ≤ 34 ký tự>","short":"<chữ to cho Short, IN HOA, 2 dòng ngăn bằng \\n, ≤ 14 ký tự mỗi dòng>","idea":"<ý chính và vì sao nó hiệu quả, 1–2 câu>"}],` +
@@ -116,7 +120,7 @@
       `"hookText":{"words":["<2–3 chữ IN HOA, dụng cụ 1>","<dụng cụ 2>","<dụng cụ 3 hoặc SMART IDEAS>"],"teaserText":"<mẹo cuối, IN HOA, ≤ 24 ký tự>"},` +
       '"outro":["<câu kết 1>","<câu kết 2: lưu video, bình luận sẽ thử mẹo nào>"],' +
       '"upload":{"title":"<tiêu đề YouTube hút nhấp, 55–90 ký tự>","description":"<mô tả 3–6 câu, có danh sách mẹo>","hashtags":["' + g.tag + '","…5–8 cái"],"tags":["…12–20 tag"],"shortsHashtags":["#shorts","…3–5 cái"]},' +
-      '"thumbs":{"long":["<lệnh vẽ ảnh bìa 16:9 bằng tiếng Anh: bàn tay, ' + (g.piece === 'pipe' ? 'ống nhựa PVC và cút nối' : g.piece === 'cable' ? 'dây điện đã tuốt vỏ và cút nối' : g.piece === 'panel' ? 'cọ sơn, băng dính giấy xanh và tấm ván sơn hai màu' : g.piece === 'surface' ? 'miếng bọt biển, bình xịt và mặt bếp nửa bẩn nửa sạch bóng' : g.piece === 'bed' ? 'luống đất khung gỗ, cây cà chua con, bay và bình tưới' : g.piece === 'part' ? 'đĩa phanh xe máy sáng bóng, cờ lê và đoạn xích trên thảm cao su đen' : 'tấm gỗ') + ', mẹo nổi bật, chữ to 2–4 từ trên ảnh, nền xanh thảm cắt>","<biến thể 2>"],"shorts":["<lệnh vẽ ảnh bìa 9:16 cho từng mẹo, cùng thứ tự>"]}}',
+      '"thumbs":{"long":["<lệnh vẽ ảnh bìa 16:9 bằng tiếng Anh: bàn tay, ' + (g.piece === 'pipe' ? 'ống nhựa PVC và cút nối' : g.piece === 'cable' ? 'dây điện đã tuốt vỏ và cút nối' : g.piece === 'panel' ? 'cọ sơn, băng dính giấy xanh và tấm ván sơn hai màu' : g.piece === 'surface' ? 'miếng bọt biển, bình xịt và mặt bếp nửa bẩn nửa sạch bóng' : g.piece === 'bed' ? 'luống đất khung gỗ, cây cà chua con, bay và bình tưới' : g.piece === 'part' ? 'đĩa phanh xe máy sáng bóng, cờ lê và đoạn xích trên thảm cao su đen' : 'tấm gỗ') + ', ảnh như chụp thật (không phải hình 3D), ' + thumbScene(g).vi + ', ánh sáng ấm, SỐ mẹo ' + n + ' rất to màu vàng viền đen, thêm 2–3 chữ to "' + g.noun + ' TRICKS", dấu check xanh>","<biến thể 2>"],"shorts":["<lệnh vẽ ảnh bìa 9:16 cho từng mẹo, cùng thứ tự>"]}}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
       '',
@@ -598,13 +602,22 @@
     return { long, shorts };
   }
 
+  // Ảnh bìa: bàn gỗ ấm như ảnh chụp thật với số to được xem gấp đôi nền thảm xanh (số liệu kênh 31/12).
+  function thumbScene(g) {
+    return g.piece === 'surface' ? { en: 'a bright warm kitchen counter', vi: 'mặt bếp sáng ấm' }
+      : g.piece === 'bed' ? { en: 'a sunny garden with rich brown soil', vi: 'vườn nắng ấm, đất nâu' }
+        : g.piece === 'part' ? { en: 'a black rubber workshop mat', vi: 'thảm cao su đen trong xưởng' }
+          : { en: 'a warm honey-colored wooden workbench', vi: 'bàn thợ gỗ màu mật ong' };
+  }
+
   function thumbPrompts(outline) {
-    const pc = GENRES[genreOf(outline.genre)].piece;
-    const thing = pc === 'fit' ? 'a cherry wood trim wrapped perfectly around a wall niche with tight 45 degree joints' : pc === 'part' ? 'a shiny motorbike brake disc with a wrench on one bolt and a clean chain on a black rubber mat' : pc === 'bed' ? 'a young tomato plant in a wooden raised bed with a trowel and a green watering can' : pc === 'surface' ? 'a yellow sponge and a spray bottle on a stovetop that is half greasy, half sparkling clean' : pc === 'panel' ? 'a paint brush and blue masking tape on a two-tone painted panel' : pc === 'pipe' ? 'a white PVC pipe and a grey elbow fitting' : pc === 'cable' ? 'a stripped red wire with bare copper and a lever connector' : 'a pine board';
-    const kind = pc === 'part' ? 'motorbike maintenance' : pc === 'bed' ? 'gardening' : pc === 'surface' ? 'cleaning' : pc === 'panel' ? 'painting' : pc === 'pipe' ? 'plumbing' : pc === 'cable' ? 'electrical wiring' : 'woodworking';
-    const long = outline.thumbs.long.length ? outline.thumbs.long : [`YouTube thumbnail, 3D render, a hand holding a pencil over ${thing} on a green cutting mat, big bold text "${outline.tips.length} TRICKS"`];
-    const shorts = outline.tips.map((t, i) => outline.thumbs.shorts[i] || `Vertical 9:16 thumbnail, 3D render of a ${kind} trick: ${t.title}, a hand holding a pencil, green cutting mat, big bold text "${t.short.replace(/\n/g, ' ')}"`);
-    const fmt = list => list.map((p, i) => `PROMPT ${String(i + 1).padStart(2, '0')}\n${p}`).join('\n\n') + '\n';
+    const g = GENRES[genreOf(outline.genre)], pc = g.piece, scene = thumbScene(g).en;
+    const thing = pc === 'fit' ? 'a cherry wood trim wrapped perfectly around a wall niche with tight 45 degree joints' : pc === 'part' ? 'a shiny motorbike brake disc with a wrench on one bolt and a clean chain' : pc === 'bed' ? 'a young tomato plant, a trowel and a green watering can' : pc === 'surface' ? 'a yellow sponge and a spray bottle on a surface that is half greasy, half sparkling clean' : pc === 'panel' ? 'a paint brush and blue masking tape on a two-tone painted panel' : pc === 'pipe' ? 'a white PVC pipe and a grey elbow fitting' : pc === 'cable' ? 'a stripped red wire with bare copper and a lever connector' : 'a pencil, a steel ruler and a compass on a pine board';
+    const kind = g.noun.toLowerCase();
+    const style = `Style: photorealistic photo, not a 3D render, ${scene}, warm bright light, real human hands, high contrast. A reference image, if attached, only shows the technique: do not copy its background or rendering style.`;
+    const long = outline.thumbs.long.length ? outline.thumbs.long : [`YouTube thumbnail, two hands with ${thing}, a huge yellow number "${outline.tips.length}" with a black outline, big bold text "${g.noun} TRICKS", a green check mark`];
+    const shorts = outline.tips.map((t, i) => outline.thumbs.shorts[i] || `Vertical 9:16 thumbnail of a ${kind} trick: ${t.title}, a hand holding a pencil or tool, huge bold yellow text "${t.short.replace(/\n/g, ' ')}"`);
+    const fmt = list => list.map((p, i) => `PROMPT ${String(i + 1).padStart(2, '0')}\n${String(p).trim().replace(/[.\s]+$/, '')}. ${style}`).join('\n\n') + '\n';
     return { '16x9': fmt(long), '9x16': fmt(shorts) };
   }
 
