@@ -9,6 +9,7 @@ Phần KHÔNG có giao diện (kiểm thử được không cần Tk):
   giọng gốc giữ nguyên, tắt tiếng video gốc, phụ đề ngắn kiểu Shorts (không tràn mép khung dọc), nhạc nền miễn bản quyền.
 Không có tiếng chuyển cảnh (Tâm, 23/12: «bỏ phần tiếng chuyển cảnh»).
 Nút và hiệu ứng con trỏ kéo clip lên timeline: edit_autoedit_ui.py."""
+import math
 import os, re, copy, time, hashlib
 from pathlib import Path
 
@@ -248,8 +249,8 @@ def refine(S, ff, W, H, log=lambda t: None, cancel=lambda: False, judge=None, de
     """Sau khi SmartCut chọn cảnh: đổi cảnh lặp sát nhau (4), xem từng cảnh (tâm người, rung, đẹp) và đổi cảnh rung / xấu (7). Trả về báo cáo."""
     import edit_autoframe as AF
     from concurrent.futures import ThreadPoolExecutor
-    S.clips.sort(key=lambda c: c["t"])
-    rep = dict(repeats=0, shaky=0, ugly=0, judged=judge is not None)
+    split = cap_long(S)                                        # cảnh thêm cũng được xem (canh người, đo rung) như cảnh khác
+    rep = dict(repeats=0, shaky=0, ugly=0, split=split, judged=judge is not None)
     skip = {}
 
     def frac_of(c):
@@ -372,11 +373,76 @@ def clean_source(allowed, a, src, want, mx, start, length):
     return (lo, have) if have >= .5 * want else (a, src)
 
 
+MAX_SCENE = 4.0        # như story.SCENE_MAX: một cảnh trên màn hình, và đoạn hình lấy ra, không quá 4 giây
+
+
+def _other_scene(S, idx):
+    """Đổi S.clips[idx] sang cảnh KHÁC các cảnh đang có: ưu tiên cảnh khớp lời (S.swap), không có thì lấy đoạn sạch chưa dùng."""
+    tpl = dict(S.clips[idx])
+    l = float(tpl["l"])
+    used = [(x["v"], x["start"], x["start"] + x["l"]) for j, x in enumerate(S.clips) if j != idx]
+
+    def fresh(v, a, margin=.5):
+        return all(v != w or a + l <= s - margin or a >= e + margin for w, s, e in used)
+    try:
+        if S.swap(idx, {(x["v"], round(x["start"], 1)) for x in S.clips}, "best") and fresh(S.clips[idx]["v"], S.clips[idx]["start"]):
+            return True
+    except Exception:
+        pass
+    spots = []
+    for v, vid in enumerate(getattr(S, "vids", None) or []):
+        allowed, dur = vid.get("allowed"), float(vid.get("dur") or 0.)
+        if allowed:
+            spots += [(v, k * .5) for k in range(int(max(0., dur - l) / .5) + 1) if k * .5 + l <= dur and allowed(k * .5, k * .5 + l)]
+    if not spots:
+        S.clips[idx] = tpl
+        return False
+    for margin in (5., .5):
+        pick = [p for p in spots if fresh(p[0], p[1], margin)]
+        if pick:
+            v, a = min(pick, key=lambda p: (p[0] != tpl["v"], abs(p[1] - tpl["start"])))
+            break
+    else:                                                      # video quá ngắn: dùng lại chỗ xa cảnh đã lấy nhất
+        v, a = max(spots, key=lambda p: min([abs(p[1] - s) for w, s, _ in used if w == p[0]] or [1e9]))
+    S.clips[idx] = dict(tpl, v=v, start=a, end=a + l)
+    return True
+
+
+def cap_long(S, maxs=MAX_SCENE):
+    """Không cảnh nào quá 4 giây: chỗ lời dài hơn (thiếu cảnh, quãng nghỉ) được chia ra, mỗi phần thêm là một cảnh khác.
+    Gọi lại nhiều lần cũng không đổi gì thêm. Trả về số cảnh đã chèn."""
+    S.clips.sort(key=lambda c: c["t"])
+    if not S.clips:
+        return 0
+    total = float(getattr(S, "total", 0) or (S.clips[-1]["t"] + S.clips[-1]["l"]))
+    added, i = 0, 0
+    while i < len(S.clips):
+        c = S.clips[i]
+        t0 = float(c["t"]) if i else 0.
+        t1 = float(S.clips[i + 1]["t"]) if i + 1 < len(S.clips) else max(total, float(c["t"]) + float(c["l"]))
+        parts = int(math.ceil((t1 - t0 - .05) / maxs))
+        if parts < 2:
+            i += 1
+            continue
+        each = (t1 - t0) / parts
+        c["t"], c["l"] = t0, min(float(c["l"]), each)
+        c["end"] = c["start"] + c["l"]
+        for j in range(1, parts):
+            S.clips.insert(i + j, dict(c, t=t0 + j * each, l=each, end=c["start"] + each, cameo=False))
+            if _other_scene(S, i + j):
+                added += 1
+            else:                                              # không tìm được chỗ sạch nào: giữ như cũ
+                del S.clips[i + j]
+        i += parts
+    return added
+
+
 def lay_clips(S, probe, W, H, motion="off", opts=None):
     """Cảnh SmartCut (vị trí t, độ dài l trong giọng) -> clip hàng Video NỐI LIỀN đúng khớp giọng (cảnh sau bắt đầu đúng lúc lời của nó bắt đầu).
     Thêm: canh theo người khi cắt (1), chớp chuyển cảnh (2), nền mờ (5), tăng giảm tốc / lia ngang (8)."""
     opts = dict(opts or {})
     fit = opts.get("fit", "fill")
+    cap_long(S)
     cl = sorted(S.clips, key=lambda c: c["t"])
     if not cl:
         raise ValueError("SmartCut chưa chọn được cảnh nào.")
@@ -396,7 +462,7 @@ def lay_clips(S, probe, W, H, motion="off", opts=None):
         want = max(.1, t1 - t0)                                 # giây trên timeline
         sp = speed_for(c, mots) if opts.get("speed", "on") == "on" and n > 0 else 1.
         a = max(0., float(c["start"]))
-        if sp > 1. and a + want * sp > mx:                      # không đủ hình để tua nhanh: giữ 1×
+        if sp > 1. and (a + want * sp > mx or want * sp > MAX_SCENE + .01):   # không đủ hình / quá 4 giây hình: giữ 1×
             sp = 1.
         src = want * sp
         if a + src > mx:                                       # cảnh sát cuối video: lùi điểm vào để đủ dài (giữ hàng Video liền, khớp giọng)

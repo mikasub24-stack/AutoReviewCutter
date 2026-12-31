@@ -125,20 +125,20 @@ class AutoEditStaysClean(unittest.TestCase):
     def lay(self, allowed, first_start=3.0):
         import types
         import edit_autoedit as AE
-        S = types.SimpleNamespace(files=["v.mp4"], total=8.0, sents=[], vids=[dict(allowed=allowed)],
-                                  clips=[dict(v=0, start=first_start, l=1.5, t=0.0), dict(v=0, start=20.0, l=2.0, t=6.0)])
+        S = types.SimpleNamespace(files=["v.mp4"], total=5.5, sents=[], vids=[dict(allowed=allowed, dur=60.0)],
+                                  clips=[dict(v=0, start=first_start, l=1.5, t=0.0), dict(v=0, start=20.0, l=2.0, t=3.5)])
         probe = lambda p: dict(dur=60.0, size=(1080, 1920), audio=False)
         return AE.lay_clips(S, probe, 1080, 1920, opts=dict(speed="off"))
 
     def check(self, clip, allowed):
         self.assertTrue(allowed(clip["in"], clip["out"]), clip)
-        self.assertAlmostEqual((clip["out"] - clip["in"]) / clip.get("speed", 1), 6.0, places=1)   # van kin dung 6 giay loi
+        self.assertAlmostEqual((clip["out"] - clip["in"]) / clip.get("speed", 1), 3.5, places=1)   # van kin dung 3,5 giay loi
 
     def test_shifts_or_slows_inside_the_clean_stretch(self):
         allowed = lambda a, b: not (a < 10 and b > 5)
         first, second = self.lay(allowed)
         self.check(first, allowed)
-        self.assertEqual((first["in"], first["out"]), (0.0, 5.0))
+        self.assertEqual((first["in"], first["out"]), (1.5, 5.0))
         self.assertEqual((second["in"], second["out"]), (20.0, 22.0))                              # canh binh thuong giu nguyen
 
     def test_takes_the_nearest_clean_span_when_the_stretch_is_too_short(self):
@@ -146,6 +146,24 @@ class AutoEditStaysClean(unittest.TestCase):
         first = self.lay(allowed)[0]
         self.check(first, allowed)
         self.assertEqual(first["in"], 10.0)
+
+
+class AutoEditScenesStayShort(unittest.TestCase):
+    """Kéo cảnh cho kín lời cũng không quá 4 giây: chỗ dài được chia ra, mỗi phần một cảnh khác."""
+    def test_long_gap_is_split_into_different_scenes(self):
+        import types
+        import edit_autoedit as AE
+        S = types.SimpleNamespace(files=["v.mp4"], total=16.0, sents=[], vids=[dict(allowed=lambda a, b: True, dur=90.0)],
+                                  clips=[dict(v=0, start=30.0, l=2.5, t=0.0), dict(v=0, start=60.0, l=2.0, t=14.0)])
+        out = AE.lay_clips(S, lambda p: dict(dur=90.0, size=(1080, 1920), audio=False), 1080, 1920, opts=dict(speed="off"))
+        shown = [(c["out"] - c["in"]) / c.get("speed", 1) for c in out]
+        self.assertEqual(len(out), 5)                                    # 14 giay -> 4 canh + canh cuoi
+        self.assertLessEqual(max(shown), 4.01)
+        self.assertLessEqual(max(c["out"] - c["in"] for c in out), 4.01)
+        self.assertAlmostEqual(sum(shown), 16.0, places=1)
+        spans = sorted((c["in"], c["out"]) for c in out)
+        self.assertTrue(all(b[0] >= a[1] for a, b in zip(spans, spans[1:])), spans)   # khong lap lai doan hinh
+        self.assertEqual(AE.cap_long(S), 0)
 
 
 if __name__ == "__main__":
