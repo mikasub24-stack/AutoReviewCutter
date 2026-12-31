@@ -59,6 +59,30 @@ def pill_sprite(text, style="dark", size=36):
 
 
 @lru_cache(maxsize=64)
+def tip_sprite(text, width=660):
+    """A short piece of advice as a small card: «TIP» and the sentence, wrapped."""
+    f, head = font(30, "Bold"), font(28, "Black")
+    lines, line = [], ""
+    for w in text.split():
+        probe = (line + " " + w).strip()
+        if line and _tw(probe, f) > width:
+            lines.append(line)
+            line = w
+        else:
+            line = probe
+    lines.append(line)
+    wide = int(max(_tw(t, f) for t in lines))
+    W_, H_ = wide + 136, 40 + 40 * len(lines)
+    img = _rrect(W_, H_, 22, (255, 255, 255, 244))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([16, 18, 96, 62], 14, fill=(*ACCENT, 255))
+    d.text((56, 40), "TIP", font=head, fill=INK, anchor="mm")
+    for i, t in enumerate(lines):
+        d.text((114, 40 + 40 * i), t, font=f, fill=INK, anchor="lm")
+    return _shadowed(img, 8, 4, 90)
+
+
+@lru_cache(maxsize=64)
 def chip_sprite(step, label):
     f1 = font(30, "ExtraBold")
     f2 = font(46, "Bold")
@@ -260,7 +284,7 @@ def draw(frame, overlays, cam):
     if not overlays:
         return frame
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    order = {"ring": 0, "dim": 1, "arrow": 1, "seg": 1, "pill": 2, "num": 2, "badge": 3, "chip": 4, "card": 5,
+    order = {"ring": 0, "dim": 1, "arrow": 1, "seg": 1, "tip": 2, "pill": 2, "num": 2, "badge": 3, "chip": 4, "card": 5,
              "tools": 5, "big": 6, "bar": 7, "panel": 8, "wipe": 9}
     for it in sorted(overlays, key=lambda o: order.get(o[0], 5)):
         kind = it[0]
@@ -277,6 +301,9 @@ def draw(frame, overlays, cam):
                 x = min(W - 24 - half, max(24 + half, x))
                 y = min(H - 60.0, max(64.0, y))
             _paste(canvas, sp, x, y, a, 0.85 + 0.15 * a)
+        elif kind == "tip":                              # góc trên phải, khỏi đè nhãn bước
+            _, text, a = it
+            _paste(canvas, tip_sprite(text), W - 44 + (1 - _ease(a)) * 120, 44, a, 1.0, "rt")
         elif kind == "dim":
             _, p0, p1, text, a, off = it
             if a <= 0.01:

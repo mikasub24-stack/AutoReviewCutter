@@ -78,3 +78,22 @@ test('Video mẹo: số tiến trình vẽ theo RAM trống; hết RAM thì vẽ
   assert.ok(r.long && fs.existsSync(r.long));
   fs.rmSync(out, { recursive: true, force: true });
 });
+
+test('Video mẹo: bộ vẽ đổi thì khúc cũ bị bỏ để vẽ lại, không đổi thì làm tiếp; lời đọc giữ nguyên', async () => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-sig-')), engine = path.join(root, 'engine'), work = path.join(root, 'work');
+  fs.mkdirSync(engine); fs.mkdirSync(path.join(work, 'chunks'), { recursive: true }); fs.mkdirSync(path.join(work, 'vo'));
+  fs.writeFileSync(path.join(engine, 'a.py'), '1');
+  fs.writeFileSync(path.join(work, 'chunks', 'c.mp4'), 'x'); fs.writeFileSync(path.join(work, 'mix.wav'), 'x'); fs.writeFileSync(path.join(work, 'vo', 'v.wav'), 'x');
+  assert.equal(await T.freshChunks(work, engine), true);                     // khúc của bản cũ (chưa có dấu bộ vẽ)
+  assert.equal(fs.existsSync(path.join(work, 'chunks')), false);
+  assert.equal(fs.existsSync(path.join(work, 'mix.wav')), false);
+  assert.equal(fs.existsSync(path.join(work, 'vo', 'v.wav')), true);
+  fs.mkdirSync(path.join(work, 'chunks')); fs.writeFileSync(path.join(work, 'chunks', 'd.mp4'), 'x');
+  assert.equal(await T.freshChunks(work, engine), false);                    // cùng bộ vẽ: giữ khúc đã vẽ
+  assert.equal(fs.existsSync(path.join(work, 'chunks', 'd.mp4')), true);
+  fs.writeFileSync(path.join(engine, 'a.py'), '2');
+  assert.equal(await T.freshChunks(work, engine), true);
+  assert.equal(fs.existsSync(path.join(work, 'chunks')), false);
+  fs.rmSync(root, { recursive: true, force: true });
+});

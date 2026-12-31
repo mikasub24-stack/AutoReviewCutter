@@ -15,6 +15,19 @@ const Plan = require('./tips-plan.js');
 const FOLDER = 'VideoMeo';
 
 const exists = f => fsp.stat(f).then(s => s.isFile() || s.isDirectory(), () => false);
+
+// Bộ vẽ đổi (cập nhật app) thì khúc đã vẽ không còn khớp: bỏ khúc cũ và tiếng cũ, vẽ lại. Lời đọc giữ nguyên.
+async function freshChunks(work, engine) {
+  const h = createHash('sha1');
+  for (const f of (await fsp.readdir(engine)).filter(f => /\.(py|cpp)$/.test(f)).sort()) h.update(f).update(await fsp.readFile(path.join(engine, f)));
+  const sig = h.digest('hex'), file = path.join(work, 'engine.sig');
+  if (await fsp.readFile(file, 'utf8').catch(() => '') === sig) return false;
+  const had = await exists(path.join(work, 'chunks'));
+  await Promise.all(['chunks', 'shorts', 'mix.wav'].map(n => fsp.rm(path.join(work, n), { recursive: true, force: true })));
+  await fsp.mkdir(work, { recursive: true });
+  await fsp.writeFile(file, sig, 'utf8');
+  return had;
+}
 const stopped = () => Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
 
 // Số tiến trình vẽ: mỗi tiến trình một lõi CPU và khoảng 0,7 GB RAM; chừa một lõi cho máy.
@@ -212,6 +225,7 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
     set({ phase: 'prepare', progress: 'Đang chuẩn bị bộ vẽ mẹo…' });
     const result = { dir: out, long: '', shorts: [], texts: [] };
     {
+      if (await freshChunks(work, engine)) set({ progress: 'Bộ vẽ đã đổi: vẽ lại video này từ đầu (giữ nguyên lời đọc)…' });
       await fsp.mkdir(path.join(work, 'chunks'), { recursive: true });
       const info = await new Promise((resolve, reject) => { let got = null; run(python, ['info.py', 'long'], opt(l => { try { got = JSON.parse(l); } catch { /* dòng khác */ } })).then(() => got ? resolve(got) : reject(Error('Bộ vẽ mẹo không trả số khung.')), reject); });
       const fps = info.fps, offset = {}; let acc = 0;
@@ -299,4 +313,4 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
   return { make, makeMuse, cancel, status, packs: () => listPacks(findPackRoot({ resourcesPath })), get busy() { return state.busy; } };
 }
 
-module.exports = { createTipsService, listPacks, findPython, findPackRoot, defaultWorkers, isOutOfMemory, farmDone, makeEta, FOLDER };
+module.exports = { createTipsService, listPacks, findPython, findPackRoot, defaultWorkers, isOutOfMemory, farmDone, makeEta, freshChunks, FOLDER };

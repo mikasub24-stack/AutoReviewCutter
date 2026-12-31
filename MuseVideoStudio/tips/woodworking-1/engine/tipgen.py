@@ -14,7 +14,8 @@ import numpy as np
 
 from scene import Camera, Light, Mesh, mat, ribbon, disc, lathe, merge, rot_z, rod, box
 import props
-from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, clamp01
+import tricks
+from common import Schedule, CamTrack, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, clamp01, vo_duration
 from film import Piece, PipePiece, CablePiece, Scene, chrome, ground, setup
 import script
 
@@ -167,6 +168,7 @@ class Board:
 
 def build_n(n):
     setup()
+    tricks._materials()                                # đăng ký vật liệu trước: tiến trình con vẽ đoạn nào cũng đủ
     tip = script.TIPS[n - 1]
     spec = tip["spec"]
     if spec.get("fit"):                                # mộc kiểu clip mẫu: chỗ vướng thật, miếng ráp vào đó
@@ -186,8 +188,12 @@ def build_n(n):
     if place:
         import places
         place = place if place in places.PLACES else "bathroom"
-        minimum["intro"] = max(minimum.get("intro", 0.0), 7.5)
-        minimum["result"] = max(minimum.get("result", 0.0), 8.5)
+        said = next((texts for key, _, texts in tip["beats"] if key == "intro"), [])
+        # the water is shut when the last intro sentence starts; then the bad piece is sawn out
+        off = 0.15 + sum(vo_duration(x) + 0.28 for x in said[:-1]) if len(said) > 1 else 3.5
+        off = max(3.0, off)
+        minimum["intro"] = max(minimum.get("intro", 0.0), off + 6.0)
+        minimum["result"] = max(minimum.get("result", 0.0), 10.5)
     S = Schedule(tip, minimum=minimum)
     sfx = []
 
@@ -271,6 +277,109 @@ def build_n(n):
             return {"x0": cx - 6.8, "y": cy}
         return {"x0": b.x0 + 2.0, "x1": b.x0 + b.L - 2.0, "y": cy}
     marks = {}                                        # bảng: board id -> [(t, bolt index)]
+    fitted = {}                                       # ống: (board id, đầu) -> cút đang lắp ở đó
+    cut_at = {}                                       # ống: board id -> chỗ đã cưa (đầu mới)
+    shown = set()                                     # mẹo đã minh họa rồi (độ sâu ổ nối…)
+    held = []                                         # (t0, t1) đang đếm giữ: khỏi hiện thêm chữ «HOLD…»
+    unit_cm = str((script.GEN or {}).get("units") or "cm").startswith("c")
+
+    def bench_hand(pose, at, fingers, back=(0.0, 0.0, 1.0), obj=798):
+        x = np.array(fingers, float)
+        x /= np.linalg.norm(x)
+        z = np.array(back, float)
+        z -= x * float(x @ z)
+        z /= np.linalg.norm(z)
+        return props.hand_on(pose, np.array(at, float), np.stack([x, np.cross(z, x), z], axis=1), obj=obj)
+
+    def pipe_end(b, u, t):
+        """World point at the middle of the pipe, u along it."""
+        p = b.p(u, b.W / 2)
+        return np.array(b.part_at((min(max(p[0], b.x0 + 0.05), b.x0 + b.L - 0.05), p[1]), t).world(p, t, b.T / 2.0))
+
+    def depth_demo(b, beat):
+        """A clear coupling goes on the end, the pipe is marked at its mouth, and the hidden length is measured."""
+        g0, g1 = beat.t0 + 0.9, beat.t1 - 0.3
+        right = b.id in cut_at
+        u, sg = (cut_at[b.id], 1.0) if right else (0.0, -1.0)
+        r = b.T / 2.0
+        deep = r * 1.9
+        e = pipe_end(b, u, g0)
+        m0 = e[0] - sg * deep
+        t_on, t_off = g0 + (g1 - g0) * 0.3, g0 + (g1 - g0) * 0.5
+
+        def ev(tt, objs, ov):
+            off = sg * 8.0 * (1.0 - seg(tt, g0, t_on)) + sg * (deep + 2.6) * seg(tt, t_off, t_off + 0.9)
+            objs.append(tricks.see_through_socket(m0 + off, m0 + off + sg * (deep + 3.6), e[1], e[2], r))
+            a = pulse(tt, t_off + 0.9, g1, 0.3)
+            if a:
+                ov.append(("dim", (m0, e[1] - r - 0.4, e[2]), (e[0], e[1] - r - 0.4, e[2]),
+                           ("%.0f cm goes inside" % deep) if unit_cm else "this much goes inside", a, 170))
+            a = pulse(tt, t_on - 0.2, t_off + 0.9, 0.25)
+            if a:
+                ov.append(("pill", (e[0], e[1] + 1.0, e[2] + 4.6), "Socket depth", "accent", a))
+
+        events.append((g0, g1, ev))
+        pen.draw(t_on, t_on + 0.7, [b.p(u - sg * deep, b.W * 0.1), b.p(u - sg * deep, b.W * 0.9)], top(b), width=0.3,
+                 attach=(b, b.p(u - sg * deep, b.W / 2)), surface=surface(b))
+        focus.append((g0, g1, np.array((e[0] - sg * 0.5, e[1], e[2])), 0.2, 40, -8.0 * sg, 34.0))
+        sfx.append((t_on - 0.1, "tap", 1.0))
+        sfx.append((g0 + 0.1, "slide", 0.7))
+
+    def inside_sand(b, g0, g1):
+        """Sandpaper rolled up and turned inside the bore, seen end on."""
+        r = b.T / 2.0
+        u = cut_at.get(b.id, b.L)
+        e = pipe_end(b, u, g0)
+
+        def ev(tt, objs, ov):
+            k = math.sin((tt - g0) * 2 * math.pi * 1.7)
+            out = 7.0 * (1.0 - seg(tt, g0, g0 + 0.6)) + 7.0 * seg(tt, g1 - 0.5, g1)
+            tip_ = np.array((e[0] - 1.6 + 1.1 * k + out, e[1], e[2]))
+            objs.append(tricks.roll(tip_, (1.0, -0.06, 0.05), tt))
+            objs.append(bench_hand("grab", tip_ + (12.6, -1.2, 1.6), (-0.85, 0.2, -0.45)))
+            a = pulse(tt, g0 + 0.5, g1 - 0.2, 0.3)
+            if a:
+                ov.append(("pill", (e[0], e[1] + 1.5, e[2] + 4.4), "Inside too: no burrs in the bore", "accent", a))
+            dst = props.dust(int(g0 * 7) % 991, (e[0] + 0.6, e[1]), 1.4, 0.0, n=26, age=(tt - g0) / (g1 - g0))
+            if dst is not None:
+                objs.append(dst)
+
+        events.append((g0, g1, ev))
+        sfx.append((g0 + 0.5, "sand", g1 - g0 - 0.9))
+        focus.append((g0, g1, np.array((e[0] + 1.5, e[1], e[2])), 0.2, 60, 50.0, 40.0))
+
+    def socket_coat(b, g0, g1, shape, what):
+        """The fitting stood up with its mouth to the camera, the brush going round inside it."""
+        r = b.T / 2.0
+        u = cut_at.get(b.id, b.L)
+        e = pipe_end(b, u, g0)
+        d = np.array((-0.18, -0.55, 0.82))
+        d /= np.linalg.norm(d)
+        base = np.array((e[0] + 8.5, e[1] - 1.0, 1.6))
+        side = np.cross(d, (0.0, 0.0, 1.0))
+        side /= np.linalg.norm(side)
+        lift_ = np.cross(side, d)
+
+        def ev(tt, objs, ov):
+            coat = seg(tt, g0 + 1.1, g1 - 0.7)
+            slide = 7.0 * (1.0 - seg(tt, g0, g0 + 0.6))
+            m, mouth, ri = tricks.socket_standing(base + (slide, 0.0, 0.0), d, r, shape, coat)
+            objs.append(m)
+            if g0 + 0.7 <= tt < g1 - 0.2:
+                a_ = coat * 2 * math.pi * 1.5 + 0.6
+                ring_ = side * math.cos(a_) * ri * 0.62 + lift_ * math.sin(a_) * ri * 0.62
+                into = seg(tt, g0 + 0.7, g0 + 1.1) * (1.0 - seg(tt, g1 - 0.7, g1 - 0.2))
+                tip_ = np.array(mouth) + ring_ + d * (3.0 - 3.9 * into)
+                objs.append(props.dauber(tuple(tip_), tilt_dir=props.view((0.82, -0.12, 0.56)), arm=(1.0, 0.1, 0.35)))
+            off = props.view((11.0, 4.5, 0.0))
+            objs.append(props.cement_tin((e[0] + 8.5 + off[0], e[1] + off[1])))
+            a = pulse(tt, g0 + 0.5, g1 - 0.15, 0.3)
+            if a:
+                ov.append(("pill", tuple(np.array(mouth) + (0.0, 1.0, 3.2)), "%s inside the socket too" % what, "accent", a))
+
+        events.append((g0, g1, ev))
+        sfx.append((g0 + 1.1, "squeeze", g1 - g0 - 1.8))
+        focus.append((g0, g1, base + d * r * 2.6, 0.2, 40, 4.0, 36.0))
     def fit_all():
         """Xe máy: vết bẩn / giọt dầu nằm trên chi tiết, không lơ lửng trên thảm (mỗi thứ chỉnh một lần)."""
         for d in dirt:
@@ -310,6 +419,7 @@ def build_n(n):
             continue
         beat = S[key]
         ops = st["do"]
+        stp = st                                      # («st» bên dưới còn dùng cho tư thế của phôi)
         lead = 0.9 if key != "intro" else 4.4
         room = max(0.5, beat.t1 - beat.t0 - lead - 0.4)
         want = sum(DUR.get(o.get("op"), 2.5) for o in ops)
@@ -378,7 +488,37 @@ def build_n(n):
                     pts = [a, c]
                     square = None if sf else (a, ang)
                 mid = tuple((np.array(pts[0]) + np.array(pts[1])) / 2)
-                pen.draw(t0 + 1.4, t1 - 0.6, pts, z, width=0.22 if sf else 0.15, attach=(b, mid), surface=sf)
+                draw0, draw1 = t0 + 1.4, t1 - 0.6
+                if b.kind == "pipe" and o.get("from") is None and tricks.wants_paper(stp):     # quấn giấy rồi mới kẻ theo mép
+                    u_ = _num(o.get("at"), b.L / 2)
+                    e_ = pipe_end(b, u_, t0)
+                    r_ = b.T / 2.0
+                    p0_, p1_ = t0 + 0.2, max(t1, beat.t1 - 0.35)
+
+                    def pw_ev(tt, objs, ov, e_=e_, r_=r_, p0_=p0_, p1_=p1_):
+                        out = seg(tt, p1_ - 0.4, p1_) * 9.0 + (1.0 - seg(tt, p0_, p0_ + 0.5)) * 11.0
+                        k_ = 0.36 + 0.64 * seg(tt, p0_ + 0.4, p0_ + 2.4)      # tờ giấy trượt vào rồi quấn quanh ống
+                        objs.append(tricks.paper_wrap(e_[0] - 0.16 - out, e_[1], e_[2], r_, k_, width=9.0))
+                        a = pulse(tt, p0_ + 2.4, p1_ - 0.3, 0.25)
+                        if a:
+                            ov.append(("pill", (e_[0] - 3.0, e_[1] + 1.0, e_[2] + 4.4), "Edges meet = square line", "accent", a))
+
+                    events.append((p0_, p1_, pw_ev))
+                    sfx.append((p0_ + 0.2, "slide", 1.6))
+                    draw0, draw1 = t0 + 2.8, max(t0 + 3.8, t1 - 0.4)
+                    focus.append((t0, p1_, np.array((e_[0] - 3.0, e_[1], e_[2])), 0.3, 38, -6.0, 34.0))
+                joint_ = fitted.get((b.id, "right"))
+                across = sf and o.get("from") is not None and joint_ is not None and tricks.wants_across(stp)
+                if across:                                                     # vạch đi tiếp sang cút
+                    draw1 = draw0 + (t1 - 0.6 - draw0) * 0.55
+                    r_ = b.T / 2.0
+                    u_ = joint_["u"]
+                    q0, q1 = b.p(u_ - r_ * 1.4, b.W / 2), b.p(u_ + r_ * 1.35, b.W / 2)
+                    joint_["line"] = (draw1, t1 - 0.6, q0[0], q1[0])
+                    # tay đi tiếp theo vạch trên cút; chính vạch đó nằm trên cút (xem fit_mesh)
+                    pen.path.add(draw1, t1 - 0.6, lambda u, q0=q0, q1=q1, h=r_ * 2.2 + 0.08: (q0[0] + (q1[0] - q0[0]) * u, q0[1], h))
+                    sfx.append((draw1, "scratch", max(0.2, t1 - 0.6 - draw1), 0.6))
+                pen.draw(draw0, draw1, pts, z, width=0.22 if sf else 0.15, attach=(b, mid), surface=sf)
                 if square:
                     def sq_ev(tt, objs, ov, b=b, square=square, t0=t0, t1=t1, z=z):
                         if not (t0 <= tt < t1):
@@ -434,6 +574,7 @@ def build_n(n):
                 else:
                     if b.kind == "pipe":
                         saw.style = "hack"
+                        cut_at[b.id] = u
                     saw.cut(t0 + 0.2, t_saw, tuple(wa - dd * 0.4), tuple(wc + dd * 0.4), b.T, -0.1, until=t_saw + 0.25)
                 plus, minus = split(part.poly, a, d)          # plus: the side toward +x (d points to the back)
                 waste_left = str(o.get("waste") or "right") == "left"
@@ -463,6 +604,19 @@ def build_n(n):
                     sfx.append((t_saw + 0.3, "slide", 0.9))
                 mid = ((a[0] + c[0]) / 2, (a[1] + c[1]) / 2)
                 focus.append((t0, t1, part.world(mid, t0), 0.55, 36))
+            elif kind in ("dot", "note") and b.kind == "pipe" and "depth" not in shown and tricks.wants_depth(stp) \
+                    and not any(o2.get("op") in ("glue", "fitting", "sand", "cut") for o2 in ops) \
+                    and (b.id, "right" if b.id in cut_at else "left") not in fitted:      # đầu đó đã lắp cút thì thôi
+                shown.add("depth")
+                depth_demo(b, beat)
+                if kind == "note":
+                    text_ = str(o.get("text") or "")[:40]
+                    if "=" in text_:
+                        def mn_ev(tt, objs, ov, text_=text_, t0=beat.t0 + 1.0, t1=beat.t1 - 0.2):
+                            a = pulse(tt, t0, t1, 0.3)
+                            if a:
+                                ov.append(("pill", (780, 150), text_, "dark", a))
+                        events.append((beat.t0, beat.t1, mn_ev))
             elif kind in ("dot", "drill", "screw", "nail"):
                 at = o.get("at") if isinstance(o.get("at"), (list, tuple)) and len(o.get("at")) >= 2 else (b.L / 2, b.W / 2)
                 p = b.p(at[0], at[1])
@@ -518,6 +672,20 @@ def build_n(n):
                     events.append((t0 + 0.3, t1, lambda tt, objs, ov, nails=nails: ov.extend(nails.rings(tt))))
                 focus.append((t0, t1, w, 0.4, 42))
             elif kind == "glue":
+                coat = tricks.wants_socket_coat(stp) if b.kind == "pipe" else None
+                joint_ = fitted.get((b.id, "right"))
+                if sf and joint_ is not None and joint_["off"] > 1e8:          # tháo cút ướm thử ra rồi mới bôi keo
+                    joint_["off"] = t0
+                    sfx.append((t0 + 0.05, "slide", 0.6))
+                if coat:
+                    shape = next((str(x.get("type") or "coupling").lower() for s_ in steps for x in s_["do"] if x.get("op") == "fitting"), "coupling")
+                    what = "Primer" if "primer" in tricks.words(stp) else "Cement"
+                    if coat == "only":
+                        socket_coat(b, t0, t1, shape, what)
+                        continue
+                    half = t0 + (t1 - t0) * 0.45
+                    socket_coat(b, half, t1, shape, what)
+                    t1 = half
                 edge = str(o.get("edge") or "right")
                 if edge == "left":
                     pts = [b.p(0.6, 0.6), b.p(0.6, b.W - 0.6)]
@@ -1043,10 +1211,57 @@ def build_n(n):
                 f0, f1 = t0 + 0.5, t1 - 0.8
                 colr = "pvc_grey" if str(o.get("color") or "") != "white" else "pvc"
                 depth = r * 1.4                           # đoạn ống lồng vào trong cút
+                pipe_fit = b.kind == "pipe" and shape not in ("wago", "cap", "sleeve")
+                before = fitted.get((b.id, end))
+                joint = {"off": 1e9, "line": None, "u": ue, "angle": lambda tt: 0.0}
+                hold_to = f1 + 0.6
+                if pipe_fit:
+                    fitted[(b.id, end)] = joint
+                    turn0 = 0.0
+                    if before is not None and before["line"] is not None:       # xoay tới khi hai nửa vạch khớp
+                        turn0 = 0.75
+                        joint["line"] = (-1.0, -0.5) + before["line"][2:]
+                    elif tricks.wants_twist(stp) and before is None:
+                        turn0 = math.pi / 2                                      # một phần tư vòng
+                    if turn0:
+                        f1 = min(f1, f0 + 1.3)
+                        r0_, r1_ = f1 + 0.35, f1 + 1.75
+                        joint["angle"] = lambda tt, turn0=turn0, r0_=r0_, r1_=r1_: turn0 * (1.0 - seg(tt, r0_, r1_))
+                        hold_to = r1_ + 0.3
+                        x_ = p_end[0] + sgn * r * 1.1
+                        quarter = turn0 > 1.0
 
-                def fit_mesh(tt, p_end=p_end, sgn=sgn, r=r, R_=R_, f0=f0, f1=f1, shape=shape, depth=depth, colr=colr):
+                        def tw_ev(tt, objs, ov, x_=x_, y_=p_end[1], r=r, r0_=r0_, r1_=r1_, quarter=quarter, b=b, t0=t0):
+                            a = pulse(tt, r0_ - 0.25, r1_ + 0.5, 0.25)
+                            if a:
+                                dx = b.main(t0).world((x_, y_), tt, r)[0]
+                                ov.append(("arrow", (dx, y_ - 1.0, r + 4.6), (dx, y_ + 4.6, r + 1.0), -0.45, max(0.05, seg(tt, r0_, r1_))))
+                                ov.append(("pill", (dx + 1.0, y_ + 2.0, r + 7.0), "Twist 1/4 turn" if quarter else "Twist until the lines meet",
+                                           "accent", a))
+
+                        events.append((r0_ - 0.25, r1_ + 0.5, tw_ev))
+                        sfx.append((r0_, "creak", 1.2))
+                    if tricks.wants_hold(stp):
+                        h0 = max(hold_to, f1 + 0.6)
+                        h1 = max(h0 + 2.5, beat.t1 - 0.25)
+                        hold_to = h1
+                        held.append((h0, h1))
+
+                        def hd_ev(tt, objs, ov, p_end=p_end, r=r, h0=h0, h1=h1, b=b, t0=t0):
+                            a = pulse(tt, h0, h1, 0.25)
+                            if a:
+                                w = b.main(t0).world(p_end, tt, r)
+                                ov.append(("pill", (w[0] - 4.0, w[1] + 2.0, r + 6.0),
+                                           "Hold still: %d s" % max(0, int(math.ceil(30 * (1.0 - seg(tt, h0, h1 - 0.6))))), "green", a))
+
+                        events.append((h0, h1, hd_ev))
+
+                def fit_mesh(tt, p_end=p_end, sgn=sgn, r=r, R_=R_, f0=f0, f1=f1, shape=shape, depth=depth, colr=colr, joint=joint):
+                    if tt >= joint["off"] + 0.7:
+                        return None
                     u = seg(tt, f0, f1)
                     slide = (1.0 - u) * 6.0 * sgn         # trượt từ ngoài vào
+                    slide += seg(tt, joint["off"], joint["off"] + 0.7) * 9.0 * sgn
                     x0 = p_end[0] - sgn * depth + slide
                     cz = r
                     prof = [(0, R_ * 0.8), (0, R_), (depth * 2.0, R_), (depth * 2.0, R_ * 0.8)]
@@ -1068,21 +1283,31 @@ def build_n(n):
                         m.append(lathe([(0, R_ * 0.8), (0, R_), (depth * 1.6, R_), (depth * 1.6, R_ * 0.8)],
                                        (x0 + sgn * (depth + R_ * 0.9), p_end[1] + R_ * 0.2, cz), (0.0, 1.0, 0.0),
                                        [mat(colr)] * 3, seg=36, obj=965))
-                    return merge(m)
+                    line = joint["line"]
+                    if line is not None and tt >= line[0]:
+                        lx0, lx1 = line[2] + slide, line[2] + slide + (line[3] - line[2]) * max(0.02, seg(tt, line[0], line[1]))
+                        m.append(rod((lx0, p_end[1], cz + R_ + 0.03), (lx1, p_end[1], cz + R_ + 0.03), 0.15, mat("steel_dark"), seg=8, obj=966))
+                    out = merge(m)
+                    turn = joint["angle"](tt)
+                    if turn:
+                        out = out.moved(rx=turn, pivot=(x0, p_end[1], cz))
+                    return out
 
                 stickers.append((f0 - 0.01, 1e9, b, tuple(b.main(f0).c), fit_mesh))   # đi theo phần ống / dây chính
                 if True:                                  # tay cầm cút đẩy vào đầu ống / dây (chụp xoắn thì vặn)
 
-                    def fh_ev(tt, objs, ov, b=b, p_end=p_end, sgn=sgn, r=r, f0=f0, f1=f1, shape=shape):
-                        if not (f0 - 0.4 <= tt < f1 + 0.6):
+                    def fh_ev(tt, objs, ov, b=b, p_end=p_end, sgn=sgn, r=r, f0=f0, f1=f1, shape=shape, hold_to=hold_to):
+                        if not (f0 - 0.4 <= tt < hold_to):
                             return
                         u = seg(tt, f0, f1)
                         slide = (1.0 - u) * 6.0 * sgn
-                        lift = 6 * (1 - seg(tt, f0 - 0.4, f0)) + 6 * seg(tt, f1 + 0.1, f1 + 0.6)
+                        lift = 6 * (1 - seg(tt, f0 - 0.4, f0)) + 6 * seg(tt, hold_to - 0.5, hold_to)
                         w = np.array(b.main(tt).world((p_end[0] + slide + sgn * r * 1.5, p_end[1]), tt, r * 3.2 + lift))
                         yaw = 2.3 + (math.sin(tt * 7.0) * 0.5 if shape == "cap" and u > 0.6 else 0.0)
-                        objs.append(props.hand_on("grab", w + (0.4, -0.3, 0.6), rot_z(yaw), obj=799))
-                    events.append((f0 - 0.4, f1 + 0.6, fh_ev))
+                        if sgn < 0:                                   # cút ở đầu trái: tay vào từ bên trái
+                            yaw = math.pi - yaw
+                        objs.append(props.hand_on("grab", w + (0.4 * sgn, -0.3, 0.6), rot_z(yaw), obj=799))
+                    events.append((f0 - 0.4, hold_to, fh_ev))
                 sfx.append((f1 - 0.1, "tap", 1.0))
                 sfx.append((f0, "slide", 0.7))
                 focus.append((t0, t1, b.main(t0).world(p_end, t0), 0.42, 38))
@@ -1162,6 +1387,15 @@ def build_n(n):
                 focus.append((t0, t1, part.world(tuple(mid), t0), 0.6, 38))
             elif kind == "sand" and b.kind == "pipe":
                 # chà bavia ở ĐẦU ống vừa cắt bằng giấy nhám quấn tay, không chà giữa thân ống
+                bore = tricks.wants_inside(stp)
+                if bore == "only":
+                    inside_sand(b, t0, t1)
+                    continue
+                if bore == "both":
+                    half = t0 + (t1 - t0) * 0.5
+                    inside_sand(b, half, t1)
+                    t1 = half
+                    dur = t1 - t0
                 part = b.main(t0)
                 xs_ = [p[0] for p in part.poly]
                 left = str(o.get("end") or o.get("edge") or "right") == "left"
@@ -1216,6 +1450,8 @@ def build_n(n):
                     anchor = (b, b.p(at[0], at[1]))
 
                 def nt_ev(tt, objs, ov, kind=kind, text=text, anchor=anchor, t0=t0, t1=t1, b=b):
+                    if "HOLD" in text.upper() and any(h0 - 0.5 <= tt < h1 for h0, h1 in held):
+                        return
                     a = pulse(tt, t0 + 0.2, t1, 0.3)
                     if not a:
                         return
@@ -1258,10 +1494,21 @@ def build_n(n):
     cam = CamTrack(Camera(target=(0, 0, 0), dist=dist_wide * 0.8, tilt=44, azim=-26, fov=28))
     cam.to(S["intro"].t0 + 1.0, S["intro"].t1 - 1.0, wide)
     side = 1
-    for f0, f1, p, k, tilt in focus:
+    near_ = [(f[0], f[1]) for f in focus if len(f) > 5]               # đoạn đang quay cận chiêu chính
+    last_ = 0.0
+    for f0, f1, p, k, tilt, *close in sorted(focus, key=lambda f: (f[0], 0 if len(f) > 5 else 1)):
+        if not close and any(a - 0.3 <= f0 < b_ - 0.3 for a, b_ in near_):
+            continue
         d = max(38.0, 30 + extent * 1.45 * k)
         side = -side
-        cam.to(f0 - 0.5, f0 + 0.7, Camera(target=(float(p[0]), float(p[1]) - 0.5, 0.5), dist=d, tilt=tilt, azim=8 * side, fov=26))
+        azim, zc = 8 * side, 0.5
+        if close:                                     # cận cảnh cho đúng mẹo: góc máy và khoảng cách riêng
+            azim, d, zc = close[0], close[1], float(p[2])
+            if props.VERT:
+                d *= 1.15
+        start_ = max(f0 - 0.5, last_)                                  # hai lượt chồng nhau thì nối tiếp, khỏi giật
+        last_ = max(f0 + 0.7, start_ + 0.6)
+        cam.to(start_, last_, Camera(target=(float(p[0]), float(p[1]) - 0.5, zc), dist=d, tilt=tilt, azim=azim, fov=26))
     if res is not None:
         cam.to(res.t0, res.t0 + 1.6, Camera(target=(0, 0, 0.5), dist=dist_wide * 0.95, tilt=30, azim=-14, fov=24))
         cam.to(res.t1 - 2.5, res.t1, Camera(target=(0, 0, 0.5), dist=dist_wide * 0.9, tilt=32, azim=12, fov=24))
@@ -1355,7 +1602,14 @@ def build_n(n):
 
     def head_low(t):                                  # thẻ «You need» nằm thấp, khỏi che chỗ rò
         low = 1790 if props.VERT else 1072
-        return [(*it[:3], low) if it[0] == "tools" else it for it in chrome(S, t, n, tip["title"], tip["tools"])]
+        cut = S["intro"].t0 + off + 3.4 if "intro" in S.beats else 1e9      # gone before the piece drops there
+        out = []
+        for it in chrome(S, t, n, tip["title"], tip["tools"]):
+            if it[0] != "tools":
+                out.append(it)
+            elif t < cut:
+                out.append(("tools", it[1], it[2] * clamp01((cut - t) / 0.3), low))
+        return out
 
     if not place:
         return Scene(S, frame, sfx, Light(center=(0, 0, 0), radius=max(48.0, extent * 0.9)))
@@ -1365,16 +1619,21 @@ def build_n(n):
         for key, fixed in (("intro", False), ("result", True)):
             b = S.beats.get(key)
             if b is not None and (b.t0 <= t < b.t1 or (key == "intro" and t < b.t0) or (key == "result" and t >= b.t1)):
-                objs, c, ov = places.frame(place, fixed, t, b.t0, b.t1)
+                objs, c, ov = places.frame(place, fixed, t, b.t0, b.t1, off)
                 return objs, c, head_low(t) + ov
         return frame(t)
 
     intro_ = S.beats.get("intro")
     if intro_ is not None:
-        sfx.append((intro_.t0, "leak", intro_.t1 - intro_.t0, 1.3))
+        w = intro_.t0 + off
+        sfx.append((intro_.t0, "leak", off + 1.4, 1.3))
+        sfx.append((w + 0.45, "creak", 0.8))
+        sfx.extend(((w + 1.8, "sand", 0.8), (w + 2.8, "sand", 0.8), (w + 4.3, "tap", 1.0)))
     res_ = S.beats.get("result")
     if res_ is not None:                             # bàn thợ không còn cảnh «result»: bỏ tiếng ting cũ, ting khi nước chảy
         sfx[:] = [x for x in sfx if not (x[1] == "ding" and res_.t0 <= x[0] < res_.t1)]
-        sfx.append((res_.t0 + 1.9, "ding", 1.0))
-        sfx.append((res_.t0 + 1.35, "water", res_.t1 - res_.t0 - 1.35, 1.6))
+        sfx.append((res_.t0 + 2.0, "tap", 1.0))
+        sfx.append((res_.t0 + 2.4, "creak", 0.6))
+        sfx.append((res_.t0 + 3.7, "ding", 1.0))
+        sfx.append((res_.t0 + 3.15, "water", res_.t1 - res_.t0 - 3.15, 1.6))
     return Scene(S, frame_on_site, sfx, Light(center=(0, 0, 0), radius=max(66.0, extent * 0.9)))

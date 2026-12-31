@@ -242,7 +242,21 @@ def chrome(S, t, n, title, tools):
             a = pulse(t, b.t0 + 0.05, b.t1 - 0.05, 0.3)
             if a > 0:
                 out.append(("chip", b.step, b.label, a))
+        extra = _extra(n, b.key)
+        if extra:                                  # lời mách thêm Muse viết cho bước này: hiện ở góc dưới
+            a = pulse(t, b.t0 + (b.t1 - b.t0) * 0.45, b.t1 - 0.1, 0.35)
+            if a > 0:
+                out.append(("tip", extra, a))
     return out
+
+
+def _extra(n, key):
+    import script
+    from scene import VERT
+    if VERT or not getattr(script, "GEN", None):
+        return None
+    text = str(script.EXTRA.get((n, key)) or "").strip()
+    return text if 0 < len(text) <= 130 else None
 
 
 class Scene:

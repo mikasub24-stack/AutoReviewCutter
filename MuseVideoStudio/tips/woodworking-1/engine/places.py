@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 
+import props
 from scene import Camera, Mesh, mat, material, srgb, box, rod, lathe, merge, ribbon, disc, METAL, PAINT, PLASTER, CLEAR, UNLIT, VERT
 
 PLACES = ("bathroom", "kitchen", "garden")
@@ -263,23 +264,83 @@ LAYOUT = {
     "bathroom": {"path": [(-32, 0, 9), (-32, 3.4, 9), (8, 3.4, 9), (8, 3.4, 27.6)], "joint": (-10, 3.4, 9), "axis": (1, 0, 0),
                  "spout": (8, 7.6, 39.2), "land": 29.8, "valve": (-23, 3.4, 9), "leak_dir": (0.15, 0.55, 0.85)},
     "kitchen": {"path": [(8, 9.5, 29), (8, 9.5, 11), (-6, 9.5, 11), (-6, 9.5, 17), (-6, 0, 17)], "joint": (1, 9.5, 11), "axis": (1, 0, 0),
-                "spout": (8, 9.5, 39.4), "land": 29.8, "valve": None, "leak_dir": (-0.2, 0.75, 0.55)},
+                "spout": (8, 9.5, 39.4), "land": 29.8, "valve": (-6, 9.5, 14.2), "upright": True, "leak_dir": (-0.2, 0.75, 0.55)},
     "garden": {"path": [(-32, 0, 7), (-32, 3.4, 7), (7, 3.4, 7), (7, 3.4, 23), (7, 8.6, 23)], "joint": (-10, 3.4, 7), "axis": (1, 0, 0),
                "spout": (7, 9.4, 20.6), "land": 1.0, "valve": (-23, 3.4, 7), "leak_dir": (0.1, 0.6, 0.8)},
 }
 
+CUT = 4.6                                            # half-length of the piece that is sawn out
 _cache = {}
+
+
+def _run(path, joint):
+    """The pipe run with the damaged length left out (it is drawn on its own, so it can be sawn out)."""
+    jx, jy, jz = joint
+    ms = []
+    for a, b in zip(path, path[1:]):
+        on = abs(a[1] - jy) < 0.1 and abs(b[1] - jy) < 0.1 and abs(a[2] - jz) < 0.1 and abs(b[2] - jz) < 0.1
+        if on and min(a[0], b[0]) < jx < max(a[0], b[0]):
+            sg = 1.0 if b[0] > a[0] else -1.0
+            ms.append(rod(P(*a), P(jx - sg * CUT, jy, jz), R, mat("pvc"), seg=18, obj=10))
+            ms.append(rod(P(jx + sg * CUT, jy, jz), P(*b), R, mat("pvc"), seg=18, obj=10))
+        else:
+            ms.append(rod(P(*a), P(*b), R, mat("pvc"), seg=18, obj=10))
+    for p in path[1:-1]:
+        ms.append(_ball(P(*p), R * 1.16, "pvc", obj=11, seg=18))
+    return merge(ms)
+
+
+def _damaged(lay, lay_down=0.0):
+    """The bad length with its cracked joint; lay_down 0..1 drops it on the floor."""
+    jx, jy, jz = lay["joint"]
+    ms = [rod(P(jx - CUT, jy, jz), P(jx + CUT, jy, jz), R * 1.002, mat("pvc"), seg=18, obj=13),
+          collar(lay["joint"], lay["axis"], "pvc", r=R * 1.3, length=4.6)]
+    crack = [(jx - 1.4, jy + R * 1.34, jz + 0.9), (jx - 0.3, jy + R * 1.44, jz - 0.1), (jx + 0.5, jy + R * 1.4, jz + 0.5),
+             (jx + 1.5, jy + R * 1.3, jz - 0.8)]
+    for a, b in zip(crack, crack[1:]):
+        ms.append(rod(P(*a), P(*b), 0.22, mat("steel_dark"), seg=6, obj=16))
+    m = merge(ms)
+    if lay_down > 0:
+        k = lay_down * lay_down                                  # it speeds up as it falls
+        fwd = min(1.0, lay_down * 1.6)
+        m = m.moved(dz=-(jz - R * 1.35) * k, dy=6.5 * fwd, rz=0.22 * fwd, pivot=P(jx, jy, jz))
+    return m
+
+
+def _new_piece(lay, off=(0.0, 0.0, 0.0)):
+    """A fresh length of pipe with a coupling on each end; `off` moves it (screen terms) while it goes in."""
+    jx, jy, jz = lay["joint"]
+    ox, oy, oz = off
+    ms = [rod(P(jx - CUT + ox, jy + oy, jz + oz), P(jx + CUT + ox, jy + oy, jz + oz), R * 1.004, mat("pvc"), seg=18, obj=13)]
+    for sg in (-1, 1):
+        ms.append(collar((jx + sg * CUT + ox, jy + oy, jz + oz), lay["axis"], "pvc_grey", r=R * 1.42, length=3.8))
+    return merge(ms)
+
+
+def _valve(lay, closed):
+    """The shut-off valve handle: along the pipe = open, across it = closed."""
+    x, y, z = lay["valve"]
+    a = math.pi / 2 * closed
+    if lay.get("upright"):
+        dx, dz = math.sin(a) * 3.2, math.cos(a) * 3.2
+        return rod(P(x - dx, y + 3.7, z - dz), P(x + dx, y + 3.7, z + dz), 0.75, mat("valve_red"), obj=33)
+    dx, dy = math.cos(a) * 3.2, math.sin(a) * 3.2
+    return rod(P(x - dx, y - dy, z + 3.6), P(x + dx, y + dy, z + 3.6), 0.75, mat("valve_red"), obj=33)
 
 
 def _fixed_parts(place):
     if place in _cache:
         return _cache[place]
     lay = LAYOUT[place]
-    ms = [_static(place), tube(lay["path"], R, "pvc", obj=10)]
+    ms = [_static(place), _run(lay["path"], lay["joint"])]
     if lay["valve"]:
         x, y, z = lay["valve"]
-        ms.append(collar(lay["valve"], (1, 0, 0), "brass_tap", r=R * 1.34, length=3.6, obj=30))
-        ms.append(rod(P(x, y, z), P(x, y, z + 3.6), 0.55, mat("brass_tap"), obj=31))
+        if lay.get("upright"):
+            ms.append(collar(lay["valve"], (0, 0, 1), "brass_tap", r=R * 1.34, length=3.6, obj=30))
+            ms.append(rod(P(x, y, z), P(x, y + 3.7, z), 0.55, mat("brass_tap"), obj=31))
+        else:
+            ms.append(collar(lay["valve"], (1, 0, 0), "brass_tap", r=R * 1.34, length=3.6, obj=30))
+            ms.append(rod(P(x, y, z), P(x, y, z + 3.6), 0.55, mat("brass_tap"), obj=31))
     if place == "garden":
         ms.append(tube([(7, 8.6, 23), (7, 9.4, 23), (7, 9.4, 20.6)], 1.05, "brass_tap", obj=32))
         ms.append(collar((7, 8.0, 23), (0, 1, 0), "brass_tap", r=2.0, length=2.4, obj=34))
@@ -292,89 +353,156 @@ def _fixed_parts(place):
     return _cache[place]
 
 
-def meshes(place, fixed, t, since):
+def times(fixed, since, off):
+    """Where the visit is: how far the valve is shut, and how the damaged / new piece sits."""
+    if fixed:
+        return {"shut": 1.0 - _smooth((since - 2.35) / 0.7), "in": _smooth((since - 0.35) / 1.7), "flow": since - 3.1}
+    d = since - off                                          # seconds after «turn the water off»
+    return {"shut": _smooth((d - 0.45) / 0.8), "d": d, "leak": 1.0 - _smooth((d - 0.9) / 0.8),
+            "cut1": (d - 1.75) / 0.85, "cut2": (d - 2.75) / 0.85, "drop": min(1.0, max(0.0, (d - 3.7) / 0.6))}
+
+
+def _smooth(k):
+    k = min(1.0, max(0.0, k))
+    return k * k * (3 - 2 * k)
+
+
+def _cutting(lay, k, side, since):
+    """A hacksaw going down through the pipe at one side of the bad joint (k = 0..1)."""
+    jx, jy, jz = lay["joint"]
+    x = jx + side * CUT
+    z = jz + R - 2 * R * _smooth(k)
+    stroke = 3.2 * math.sin(since * 2 * math.pi * 2.6)
+    wx, wy, _ = P(x, jy, 0)
+    return props.hacksaw((wx, wy + 0.4), (0.0, 1.0), z, stroke=stroke, obj=720, hand=True)
+
+
+def meshes(place, fixed, t, since, off=4.0):
     """Everything in the room at time t. `since` = seconds since this visit began."""
     lay = LAYOUT[place]
+    T = times(fixed, since, off)
     objs = [_fixed_parts(place)]
     jx, jy, jz = lay["joint"]
     if fixed:
-        objs.append(collar(lay["joint"], lay["axis"], "pvc_grey", r=R * 1.42, length=5.6))
+        k = T["in"]
+        away = (0.0, 9.0 * (1 - k), -3.5 * (1 - k))
+        objs.append(_new_piece(lay, away))
+        if 0.02 < since < 2.35:
+            import repairs
+            lift = 7.0 * _smooth((since - 1.9) / 0.45)
+            objs.append(repairs.hand("grab", (jx + 1.0, jy + away[1] + 2.2, jz + away[2] + 2.0 + lift), (-0.25, -0.75, -0.6), obj=900))
     else:
-        objs.append(collar(lay["joint"], lay["axis"], "pvc", r=R * 1.3, length=4.6))
-        crack = [(jx - 1.4, jy + R * 1.34, jz + 0.9), (jx - 0.3, jy + R * 1.44, jz - 0.1), (jx + 0.5, jy + R * 1.4, jz + 0.5), (jx + 1.5, jy + R * 1.3, jz - 0.8)]
-        for a, b in zip(crack, crack[1:]):
-            objs.append(rod(P(*a), P(*b), 0.2, mat("steel_dark"), seg=6, obj=16))
+        objs.append(_damaged(lay, T["drop"]))
+        if 0.0 <= T["cut1"] <= 1.0:
+            objs.append(_cutting(lay, T["cut1"], -1, since))
+        elif 0.0 <= T["cut2"] <= 1.0:
+            objs.append(_cutting(lay, T["cut2"], 1, since))
+        for key, side in (("cut1", -1), ("cut2", 1)):
+            if T[key] > 0.15:                                    # the kerf left behind
+                objs.append(collar((jx + side * CUT, jy, jz), lay["axis"], "steel_dark", r=R * 1.03, length=0.3 * min(1.0, T[key]), obj=17)
+                            if T["drop"] <= 0 else None)
     if lay["valve"]:
         x, y, z = lay["valve"]
-        turn = math.pi / 2 * min(1.0, max(0.0, (since - 0.5) / 0.8)) if fixed else 0.0
-        dx, dz = math.sin(turn) * 3.0, 0.0
-        dy = math.cos(turn) * 3.0
-        objs.append(rod(P(x - dx, y - dy + 0.01, z + 3.6 + dz), P(x + dx, y + dy, z + 3.6 - dz), 0.7, mat("valve_red"), obj=33))
+        objs.append(_valve(lay, T["shut"]))
+        turning = (-0.1 < T["d"] - 0.2 < 1.25) if not fixed else (2.1 < since < 3.35)
+        if turning:
+            import repairs
+            a = math.pi / 2 * T["shut"]
+            if lay.get("upright"):
+                at = (x + math.sin(a) * 2.4, y + 4.6, z + math.cos(a) * 2.4)
+                objs.append(repairs.hand("grab", at, (0.75, -0.6, -0.2), obj=910))
+            else:
+                at = (x + math.cos(a) * 2.4, y + math.sin(a) * 2.4, z + 4.6)
+                objs.append(repairs.hand("grab", at, (0.55, -0.45, -0.7), obj=910))
     spout = lay["spout"]
     if fixed:
-        k = min(1.0, max(0.0, (since - 1.3) / 0.5))           # the valve opens, then the water arrives
+        k = min(1.0, max(0.0, T["flow"] / 0.5))              # the valve opens, then the water arrives
         if k > 0:
             end = spout[2] - (spout[2] - lay["land"]) * k
             objs.append(stream(spout, end, t, r0=1.35))
-            objs.append(flow_arrows(lay["path"], t))
+            objs.append(flow_arrows(lay["path"] if place != "kitchen" else lay["path"][::-1], t))
             if k >= 1.0:
                 hit = (spout[0], spout[1], lay["land"])
                 if place == "garden":
-                    level = min(10.6, 1.0 + max(0.0, since - 1.8) * 1.5)
+                    level = min(10.6, 1.0 + max(0.0, T["flow"] - 0.5) * 1.5)
                     objs[-2] = stream(spout, level, t, r0=1.35)
                     objs.append(disc(P(7, 9.4, level), 4.9 + level * 0.11, mat("water_flow"), n=40, obj=37))
                     hit = (spout[0], spout[1], level)
                 if place != "garden":                      # nước dâng trong lòng chậu
-                    w = min(7.5, 1.5 + max(0.0, since - 1.8) * 1.8)
+                    w = min(7.5, 1.5 + max(0.0, T["flow"] - 0.5) * 1.8)
                     objs.append(disc(P(hit[0], hit[1], lay["land"] + 0.12), w * (0.72 if place == "kitchen" else 0.62), mat("puddle"), n=40, obj=37))
                     hit = (hit[0], hit[1], lay["land"] + 0.14)
                 objs.append(splash(hit, t))
                 objs.append(ripples((hit[0], hit[1], hit[2] + 0.02), t, rmax=4.6))
     else:
-        objs.append(spray((jx, jy + R * 1.45, jz + 0.3), lay["leak_dir"], t))
-        objs.append(spray((jx - 0.6, jy + R * 1.45, jz), (-0.75, 0.55, 0.25), t, seed=14, n=36, speed=12.0))
-        if place == "kitchen":
-            objs.append(splash((jx, jy + 1.5, 0.4), t, seed=5, n=16))
-        objs.append(puddle(jx + 1.0, jy + 6.5, min(9.0, 3.6 + since * 0.7), t))
-        drip = (t * 1.6) % 1.0                                   # the tap only dribbles: the pressure is lost at the joint
-        objs.append(_ball(P(spout[0], spout[1], spout[2] - 6.0 * drip * drip), 0.34, "water_bead", obj=47, seg=8))
+        k = T["leak"]
+        if k > 0.02:
+            objs.append(spray((jx, jy + R * 1.45, jz + 0.3), lay["leak_dir"], t, n=int(90 * k), speed=17.0 * (0.45 + 0.55 * k)))
+            objs.append(spray((jx - 0.6, jy + R * 1.45, jz), (-0.75, 0.55, 0.25), t, seed=14, n=int(36 * k), speed=12.0 * (0.45 + 0.55 * k)))
+            if place == "kitchen":
+                objs.append(splash((jx, jy + 1.5, 0.4), t, seed=5, n=max(2, int(16 * k))))
+            drip = (t * 1.6) % 1.0                               # the tap only dribbles: the pressure is lost at the joint
+            objs.append(_ball(P(spout[0], spout[1], spout[2] - 6.0 * drip * drip), 0.34, "water_bead", obj=47, seg=8))
+        objs.append(puddle(jx + 1.0, jy + 6.5, min(9.0, 3.6 + min(since, off + 1.2) * 0.7), t))
     return [o for o in objs if o is not None]
 
 
-def camera(place, fixed, u):
-    """u = 0..1 through the visit: in on the joint first when broken; out to the whole run when fixed."""
+def camera(place, fixed, u, since=0.0, off=4.0):
+    """In on the joint first when broken; out to the whole run when fixed."""
     lay = LAYOUT[place]
     jx, jy, jz = lay["joint"]
     wide = ((1.0, 4.0, 22.0), 140.0, 70.0)
-    close = ((jx + 2.0, jy + 1.0, jz + 6.0), 76.0, 72.0)
-    a, b = (close, wide) if fixed else (wide, close)
-    k = min(1.0, max(0.0, (u - (0.22 if fixed else 0.35)) / 0.4))
-    k = k * k * (3 - 2 * k)
+    close = ((jx + 1.0, jy + 3.0, jz + 2.0), 66.0, 70.0)
+    if fixed:
+        a, b = close, wide
+        k = _smooth((since - 4.4) / 2.0)
+    else:
+        a, b = wide, close
+        k = _smooth((since - max(1.6, off - 2.6)) / 2.0)
     target = [p + (q - p) * k for p, q in zip(a[0], b[0])]
     dist = a[1] + (b[1] - a[1]) * k
     tilt = a[2] + (b[2] - a[2]) * k
     azim = 180.0 + 5.0 * (u - 0.5)
+    if not fixed:                                               # lùi ra một chút khi cưa cho tay khỏi choán khung
+        dist *= 1.0 + 0.12 * _smooth((since - off - 1.0) / 0.7) * (1.0 - _smooth((since - off - 4.2) / 0.9))
+    if not fixed:                                               # swing round a little so the saw is seen side on
+        azim += (-15.0 if VERT else 30.0) * _smooth((since - off - 1.0) / 0.7) * (1.0 - _smooth((since - off - 4.2) / 0.9))
     if VERT:                                                    # the tall frame turns the camera; turn it back
         azim -= 90.0
         dist *= 1.18
     return Camera(P(*target), dist, tilt, azim, 24.0)
 
 
-def frame(place, fixed, t, t0, t1):
-    """(meshes, camera, overlays) for a visit running from t0 to t1."""
+def frame(place, fixed, t, t0, t1, off=None):
+    """(meshes, camera, overlays) for a visit running from t0 to t1. `off`: seconds in, when the water is shut."""
     _materials()
     since = t - t0
     u = since / max(t1 - t0, 1e-6)
+    off = off if off is not None else max(3.0, (t1 - t0) - 5.6)
     lay = LAYOUT[place]
     jx, jy, jz = lay["joint"]
+    T = times(fixed, since, off)
     ov = []
     fade = min(1.0, max(0.0, (since - 0.3) / 0.3)) * min(1.0, max(0.0, (t1 - t - 0.1) / 0.3))
     if fade > 0:
         ov.append(("pill", P(-6, 4, 49) if place != "garden" else P(-6, 4, 42), NAMES[place], "dark", fade))
+        above = P(jx, jy + 4, jz + 8.5)
         if not fixed:
-            ov.append(("pill", P(jx, jy + 4, jz + 9.5), "Leaking joint", "red", fade))
-        elif since < 2.6:
-            ov.append(("pill", P(jx, jy + 4, jz + 7.5), "New coupling", "accent", fade))
+            if T["d"] < 0.3:
+                ov.append(("pill", above, "Cracked joint", "red", fade))
+            elif T["cut1"] < 0:
+                x, y, z = lay["valve"]
+                at_ = P(x - 9.0, y + 4, z + 1.0) if lay.get("upright") else P(x, y + 4, z + 9.0)   # khỏi đè thẻ tên mẹo
+                ov.append(("pill", at_, "1. Water off first", "accent", fade))
+            elif T["drop"] < 0.5:
+                ov.append(("pill", above, "2. Saw out the bad piece", "accent", fade))
+            else:
+                ov.append(("pill", above, "Cut both ends clean", "green", fade))
+                ov.append(("pill", P(jx, jy + 10, 1.0), "Cracked piece", "red", fade))
+        elif since < 2.3:
+            ov.append(("pill", above, "New piece + 2 couplings", "accent", fade))
+        elif since < 4.4:
+            ov.append(("pill", above, "Water back on", "accent", fade))
         else:
-            ov.append(("pill", P(jx, jy + 4, jz + 7.5), "Water on - no leaks", "green", fade))
-    return meshes(place, fixed, t, since), camera(place, fixed, u), ov
+            ov.append(("pill", above, "Water on - no leaks", "green", fade))
+    return meshes(place, fixed, t, since, off), camera(place, fixed, u, since, off), ov

@@ -497,9 +497,10 @@ class Tap(Job):
 
     def cam(self, key, u):
         wide = _cam((3.0, 1.0, 5.0), 60.0, 92, 126)
-        near = _cam((2.0, -3.0, 9.0), 64.0, 68, 96)
+        near = _cam((2.0, -3.0, 11.5), 64.0, 82, 112)
         if key == "intro":
-            return _cam((0.0, 3.0, 4.0), 62.0, 92, 120).lerp(_cam((0, 5, 3), 58.0, 66, 92), seg(u, 0.35, 0.75))
+            # mở đầu dí sát miệng vòi đang nhỏ giọt, rồi lùi ra thấy cả vòi và chậu
+            return _cam((0.0, 6.5, 4.0), 74.0, 40, 52, azim=48.0).lerp(_cam((0.0, 1.0, 6.0), 60.0, 74, 100), seg(u, 0.4, 0.62))
         if key == "s1":
             return _cam((-7.0, -6.0, 7.0), 68.0, 76, 104)
         if key in ("s2", "s3"):
@@ -507,7 +508,7 @@ class Tap(Job):
         if key == "s4":
             return near.lerp(wide, seg(u, 0.5, 0.8) * 0.7)
         if key == "s5":
-            return wide.lerp(_cam((21.0, -0.5, 2.0), 48.0, 48, 64), seg(u, 0.0, 0.22))
+            return wide.lerp(_cam((20.0, -2.5, 2.0), 42.0, 34, 46), seg(u, 0.0, 0.22))
         if key == "s6":
             return near.lerp(wide, 0.55 - 0.55 * seg(u, 0.2, 0.6))
         k = ease(u)
@@ -547,6 +548,10 @@ class Tap(Job):
             ms.append(_ball(P(*b), 1.36, "chrome", obj=23))
         ms.append(cyl((x, y + 11.5, 7.3), (x, y + 11.5, 6.8), 1.5, "steel_dark", obj=24))
         return merge(ms)
+
+    def pool(self, depth):
+        """Water standing in the basin, its surface square to the walls."""
+        return B(-10.2, 10.2, 0.3, 16.2, -5.2, -5.05 + 0.9 * depth, "water_flow", bevel=0.0, obj=49)
 
     # the parts that come off --------------------------------------
     def part(self, name, pos, spin=0.0, washer="washer_old", washer_off=(0.0, 0.0, 0.0)):
@@ -607,12 +612,12 @@ class Tap(Job):
             q = (t * 1.15) % 1.0
             if q < 0.72:
                 z = nz - 0.6 - (nz - 0.6 + 4.9) * (q / 0.72) ** 2
-                r = 0.85 * rate
+                r = 1.15 * rate
                 ms.append(_ball(P(nx, ny, z), r, "water_bead", obj=47))
                 ms.append(lathe([(0, r * 0.9), (r * 2.4, 0.01)], P(nx, ny, z), (0, 0, 1), [mat("water_bead")], seg=10, obj=47))
             else:
                 ms.append(pl.ripples((nx, ny, -5.0), (q - 0.72) / 0.84, rmax=3.6))
-            ms.append(_ball(P(nx, ny, nz - 0.3), 0.5 * rate * min(1.0, q * 1.4), "water_bead", obj=48))
+            ms.append(_ball(P(nx, ny, nz - 0.3), 0.7 * rate * min(1.0, q * 1.4), "water_bead", obj=48))
         return group(ms)
 
     def draw(self, key, u, s, t):
@@ -629,8 +634,10 @@ class Tap(Job):
         ms = [self.room(valve)]
         H, T = self.HOME, self.TRAY
         if key == "intro":
-            ms += [self.assembled(), self.drips(t, 1.0), disc(P(0, 7.5, -4.95), 5.5, mat("puddle"), n=40, obj=49)]
-            say(0, -19, 27, "Dripping all night", "red", a)
+            ms += [self.assembled(), self.drips(t, 1.0), self.pool(0.3)]
+            say(0, -19, 27, "Dripping all night", "red", pulse(u, 0.56, 0.98, 0.06))
+            if u < 0.5:
+                say(3.0, 12.0, 1.0, "Drip... drip... drip", "red", pulse(u, 0.05, 0.48, 0.06))
         elif key == "s1":
             ms += [self.assembled(), self.drips(t, 1.0 - seg(u, 0.4, 0.8))]
             if 0.08 < u < 0.82:
@@ -665,9 +672,9 @@ class Tap(Job):
             if u < 0.64:
                 cart = H["cart"]
             elif u < 0.78:
-                cart = (0.0, -5.0, H["cart"][2] + 11.0 * seg(u, 0.64, 0.78))
+                cart = (0.0, -5.0, H["cart"][2] + 5.5 * seg(u, 0.64, 0.78))
             else:
-                cart = move((0.0, -5.0, 20.0), T["cart"], (u - 0.78) / 0.18, lift=4.0)
+                cart = move((0.0, -5.0, H["cart"][2] + 5.5), T["cart"], (u - 0.78) / 0.18, lift=4.0)
             ms += [self.part("cap", T["cap"]), self.part("screw", T["screw"]), self.part("handle", T["handle"]),
                    self.part("bonnet", bonnet, spin=spin), self.part("cart", cart)]
             if 0.05 < u < 0.42:
@@ -681,23 +688,25 @@ class Tap(Job):
             on = seg(u, 0.58, 0.8)
             ms += [self.part("cap", T["cap"]), self.part("screw", T["screw"]), self.part("handle", T["handle"]), self.part("bonnet", T["bonnet"])]
             if u < 0.5:
-                woff = (-3.6 * off, -4.6 * off, -1.6 * off)
+                woff = (-3.6 * off, -2.4 * off, -1.6 * off)
                 ms.append(self.part("cart", T["cart"], washer="washer_old", washer_off=woff))
-                if 0.18 < u < 0.47:
-                    ms.append(hand("grab", (19.0 + woff[0], -1.5 + woff[1], 3.2 + woff[2] * 0.3), (-0.82, -0.3, -0.49), obj=900))
-                say(19, -1.5, 8, "Worn and cracked", "red", a)
+                if 0.14 < u < 0.47:                                  # tua vít dẹt cạy ron cũ ra
+                    near = seg(u, 0.14, 0.24)
+                    tip = (18.6 + woff[0] - 3.0 * (1 - near), -1.5 + woff[1], 4.0 + woff[2] + 2.0 * (1 - near))
+                    ms.append(screwdriver(tip, lean=(-0.75, -0.15, 0.64), arm=(-1.0, -0.2, 0.3), scale=0.75))
+                say(19, -1.5, 7.0, "Worn and cracked", "red", a)
             else:
-                woff = (-4.0 * (1 - on), 6.0 * (1 - on), 3.0 * (1 - on))
+                woff = (-6.0 * (1 - on), 0.0, 0.0)
                 ms.append(self.part("cart", T["cart"], washer="washer_new", washer_off=woff))
-                ms.append(cyl((15.0, -6.1, 0.6), (15.8, -6.1, 0.6), 1.7, "washer_old", obj=42))
-                if u < 0.86:
-                    ms.append(hand("grab", (19.0 + woff[0], -1.5 + woff[1], 3.4 + woff[2]), (-0.82, -0.3, -0.49), obj=900))
+                ms.append(cyl((14.2, -4.4, 0.6), (15.0, -4.4, 0.6), 1.7, "washer_old", obj=42))
+                if u < 0.8:
+                    ov.append(("arrow", P(12.6, -1.5, 5.2), P(17.6, -1.5, 5.0), -0.25, max(0.05, seg(u, 0.52, 0.66))))
                 else:
-                    ov.append(("badge", P(19, -1.5, 8), "check", clamp01((u - 0.86) / 0.06)))
-                say(19, -1.5, 11, "New washer", "green", clamp01((u - 0.6) / 0.1))
+                    ov.append(("badge", P(22, -1.5, 6.5), "check", clamp01((u - 0.82) / 0.06)))
+                say(19, -1.5, 7.6, "Push the new one on", "green", clamp01((u - 0.56) / 0.1))
         elif key == "s6":
             # back together, in reverse
-            cart = move(T["cart"], (0, -5, 20.0), u / 0.14, lift=4.0) if u < 0.14 else (0.0, -5.0, 20.0 - 11.0 * seg(u, 0.14, 0.24))
+            cart = move(T["cart"], (0, -5, 14.5), u / 0.14, lift=4.0) if u < 0.14 else (0.0, -5.0, 14.5 - 5.5 * seg(u, 0.14, 0.24))
             ms.append(self.part("cart", cart, washer="washer_new"))
             bonnet = T["bonnet"] if u < 0.26 else move(T["bonnet"], (0, -5, 12.0), (u - 0.26) / 0.12, lift=8.0)
             spin = 0.0
@@ -729,9 +738,9 @@ class Tap(Job):
                 ms.append(pl.stream((nx, ny, nz - 0.4), level, t, r0=0.5 + 0.75 * on))
                 ms.append(pl.splash((nx, ny, level + 0.2), t, reach=3.4, up=2.6))
                 ms.append(pl.ripples((nx, ny, level + 0.1), t, rmax=5.0))
-            w = 7.6 * seg(u, 0.24, 0.66) * (1.0 - seg(u, 0.74, 0.98))
-            if w > 0.6:
-                ms.append(disc(P(0, 8.0, -4.98), w, mat("puddle"), n=40, obj=49))
+            w = seg(u, 0.24, 0.66) * (1.0 - seg(u, 0.74, 0.98))
+            if w > 0.05:
+                ms.append(self.pool(w))
             if 0.18 < u < 0.33 or 0.63 < u < 0.77:
                 e = (4.2 * math.cos(turn + 0.3), 4.2 * math.sin(turn + 0.3))
                 ms.append(hand("grab", (e[0] + 0.4, self.Y + e[1] + 0.5, 15.6), (-0.8, -0.35, -0.48), obj=900))
@@ -1075,7 +1084,9 @@ def build(tip):
         job.relight(light, b.key, u)
         objs, cam, ov = job.draw(b.key, u, s, t)
         if k and s < 0.7:                                   # glide from where the last step left the camera
-            cam = job.cam(beats[k - 1].key, 1.0).lerp(cam, ease(s / 0.7))
+            prev = job.cam(beats[k - 1].key, 1.0)
+            if np.linalg.norm(prev.target - job.cam(b.key, 0.0).target) < 18.0:      # nhảy xa thì cắt, khỏi lia qua chỗ trống
+                cam = prev.lerp(cam, ease(s / 0.7))
         low = 1790 if VERT else 1072                        # «You need» sits low, clear of the broken part
         top = [(*it[:3], low) if it[0] == "tools" else it for it in chrome(S, t, tip["n"], tip["title"], tip["tools"])]
         return [o for o in objs if o is not None], cam, top + ov
