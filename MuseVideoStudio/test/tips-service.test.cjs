@@ -97,3 +97,19 @@ test('Video mẹo: bộ vẽ đổi thì khúc cũ bị bỏ để vẽ lại, k
   assert.equal(fs.existsSync(path.join(work, 'chunks')), false);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('video Muse mới đọc các video đã làm trong thư mục: mẹo, ca sửa, câu mở đầu', async () => {
+  const os = require('node:os');
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-hist-'));
+  const dir = path.join(output, 'VideoMeo', '10-fixes-202612310622');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'outline.json'), JSON.stringify({ genre: 'plumbing', title: '10 Fixes', hook: ['Stop the leak.'], tips: [{ title: 'Unclog a Sink Trap', repair: 'trap' }, { title: 'Paper Wrap Square Cut' }] }));
+  let got;
+  const svc = T.createTipsService({ getSettings: () => ({ output }), resourcesPath: path.join(__dirname, '..'), writeTips: async ({ options }) => { got = options; throw Error('dừng ở đây'); } });
+  await svc.makeMuse({ options: { genre: 'plumbing', count: 10, avoid: ['Old Title'] } }).catch(() => {});
+  assert.deepEqual(got.avoid, ['Old Title', 'Unclog a Sink Trap', 'Paper Wrap Square Cut']);
+  assert.deepEqual(got.usedCases, ['trap']);
+  assert.deepEqual(got.past, ['10 Fixes — Stop the leak.']);
+  assert.equal(got.round, 1);
+  fs.rmSync(output, { recursive: true, force: true });
+});

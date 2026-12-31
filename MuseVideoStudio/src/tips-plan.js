@@ -9,7 +9,7 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const BATCH = 2;
-  const MIN_TIPS = 6, MAX_TIPS = 10, DEF_TIPS = 10;
+  const MIN_TIPS = 6, MAX_TIPS = 10, DEF_TIPS = 10, AVOID_MAX = 200;
   const OPS = ['measure', 'line', 'x', 'cut', 'dot', 'drill', 'screw', 'nail', 'glue', 'join', 'clamp', 'sand', 'note', 'check', 'fitting', 'strip', 'tape', 'paint', 'peel', 'spray', 'sprinkle', 'scrub', 'wipe', 'dig', 'seed', 'cover', 'plant', 'water', 'mulch', 'tighten', 'gauge'];
   const WOODS = ['pine', 'oak', 'walnut', 'maple', 'teak', 'cherry'];
   const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
@@ -145,8 +145,30 @@
     const genre = GENRES[input.genre] ? input.genre : 'woodworking';
     const count = clampN(Math.round(num(input.count, DEF_TIPS)) || DEF_TIPS, MIN_TIPS, MAX_TIPS);
     return { genre, count, topic: flat(input.topic).slice(0, 200),
-      units: input.units === 'in' ? 'in' : 'cm', avoid: (Array.isArray(input.avoid) ? input.avoid : []).map(flat).filter(Boolean).slice(0, 40) };
+      units: input.units === 'in' ? 'in' : 'cm', avoid: texts(input.avoid).slice(-AVOID_MAX),
+      usedCases: texts(input.usedCases).filter(k => REPAIRS[k]), past: texts(input.past).slice(-8), round: Math.max(0, Math.round(num(input.round, 0))) };
   }
+  const texts = v => (Array.isArray(v) ? v : []).map(flat).filter(Boolean);
+
+  // Mỗi video phải khác video trước (YouTube không trả tiền cho video lặp khuôn):
+  // ca sửa dựng sẵn chỉ dùng một lần, mỗi video tối đa 2 ca (đủ một lượt viết mẹo 1–2); hết ca thì toàn mẹo mới.
+  function freshCases(config) {
+    const left = (GENRES[config.genre].cases || []).filter(k => !config.usedCases.includes(k));
+    return left.length >= BATCH ? left.slice(0, BATCH) : [];
+  }
+  // Hai tên mẹo coi là một chiêu khi chung từ 2 từ gốc trở lên, chiếm ít nhất 2/3 tên ngắn hơn.
+  const FILLER = new Set('a an the and or of to for your with on in at is it its how trick tricks tip tips fix fixes'.split(' '));
+  const stems = t => new Set((flat(t).toLowerCase().match(/[a-z0-9]+/g) || []).filter(w => !FILLER.has(w)).map(w => w.replace(/s$/, '').slice(0, 5)));
+  function sameTrick(a, b) {
+    const x = stems(a), y = stems(b);
+    if (!x.size || !y.size) return false;
+    const shared = [...x].filter(w => y.has(w)).length, small = Math.min(x.size, y.size);
+    return (shared === x.size && x.size === y.size) || (shared >= 2 && shared * 3 >= small * 2);
+  }
+  // Góc nhìn đổi theo từng video cùng thể loại.
+  const ANGLES = ['lỗi người mới hay mắc và cách tránh', 'đo và đánh dấu sao cho không bao giờ sai', 'làm một mình không cần người phụ',
+    'cứu chữa khi đã lỡ làm sai', 'làm cho bền, vài năm không phải làm lại', 'chỉ dùng đồ có sẵn trong nhà thay dụng cụ đắt tiền',
+    'tiết kiệm vật liệu, tận dụng đồ thừa', 'hoàn thiện cho đẹp như thợ lâu năm'];
 
   const DONE_LINE = /^\W*MSDONE[0-9a-f]+\W*$/i;
   const tail = marker => marker ? ['(dòng cuối cùng của trả lời chỉ gồm đúng một từ: MSDONE' + marker + ')'] : [];
@@ -171,6 +193,7 @@
   function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
     const g = GENRES[config.genre], n = config.count, u = config.units === 'in' ? 'inches' : 'centimeters';
     const extraField = g.piece === 'pipe' ? '"place":"bathroom|kitchen|garden",' : '';
+    const cases = freshCases(config);
     return finish([
       ...(g.piece === 'part' ? [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (chi tiết xe máy tháo ra đặt trên thảm cao su: đoạn xích, đĩa phanh có bulông, bugi; bàn tay chà bàn chải cước, xịt dầu xích, siết bulông bằng cờ lê và đánh dấu sơn, đo khe bugi bằng thước lá, lau bằng khăn, có check xanh khi xong).`,
@@ -187,27 +210,27 @@
         `Mỗi mẹo phải làm được CHỈ với 1–2 tấm ván phẳng (MDF hoặc gỗ) nằm trên thảm cắt và các thao tác: đo bằng thước dây, kẻ vạch, chấm điểm, chà nhám, dán băng dính giấy thẳng, quét sơn một vùng chữ nhật (sơn đè lên băng thì phần dưới băng vẫn sạch), bóc băng, ghi chú. Đơn vị đo: ${u}.`] : g.piece === 'cable' ? [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút đo và đánh dấu trên dây điện, cắt dây, tuốt vỏ thấy lõi đồng, lắp cút nối, có check xanh khi xong).`,
         `Hãy nghĩ ${n} mẹo nối dây điện THẬT SỰ HỮU ÍCH và AN TOÀN, làm trên bàn với dây đã rút khỏi nguồn (đo đúng độ dài tuốt vỏ, không để lộ đồng ngoài cút, cắt dây gọn, chọn cút bấm / chụp xoắn / ống co nhiệt, đánh dấu dây…). Lời đọc luôn nhắc ngắt điện trước khi làm. Không mẹo làm điện đang có điện, không tủ điện, không bịa số liệu. Chỉ một thể loại: nối dây điện.`,
-        'Gợi ý kỹ thuật thợ điện thật (chọn và phát triển, được thêm kỹ thuật thật khác): tuốt đúng độ dài ghi trên cút; chọn đúng khấc kìm tuốt theo cỡ dây để không khía đứt lõi; luồn ống co nhiệt vào dây TRƯỚC khi nối; nối xong kéo thử từng sợi; chừa dây dư trong hộp để sau này đấu lại; dán nhãn dây trước khi tháo; so le các mối nối trong cáp nhiều lõi cho khỏi phồng một cục.',
+        'Gợi ý kỹ thuật thợ điện thật (chỉ dùng cái chưa làm, nên nghĩ thêm kỹ thuật thật khác): tuốt đúng độ dài ghi trên cút; chọn đúng khấc kìm tuốt theo cỡ dây để không khía đứt lõi; luồn ống co nhiệt vào dây TRƯỚC khi nối; nối xong kéo thử từng sợi; chừa dây dư trong hộp để sau này đấu lại; dán nhãn dây trước khi tháo; so le các mối nối trong cáp nhiều lõi cho khỏi phồng một cục; bấm đầu cốt cho dây nhiều sợi; chừa vòng võng cho nước không theo dây vào hộp; nối dây chờ (pigtail) thay vì nhét hai dây vào một chân.',
         `Mỗi mẹo phải làm được CHỈ với 1–3 đoạn dây điện bọc nhựa nằm trên thảm cắt và các thao tác: đo dọc dây, đánh dấu vòng quanh dây, đánh X phần bỏ, cắt dây, tuốt vỏ ở đầu dây, lắp cút bấm / chụp xoắn / ống co nhiệt vào đầu dây, chấm điểm, ghi chú. Đơn vị đo: ${u}.`] : g.piece === 'pipe' ? [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút đo và vạch quanh ống nhựa, đánh X phần bỏ, cưa ống, chà bavia, quét keo, lắp cút nối, có check xanh khi xong).`,
         `Hãy nghĩ ${n} mẹo ống nước nhựa PVC THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay (cắt ống vuông, đo độ sâu lồng vào cút, vạch dấu thẳng hàng trước khi dán keo, lót keo đúng cách, chà bavia, nối thẳng, co 90°, tê…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: ống nước PVC.`,
-        'Gợi ý kỹ thuật thợ ống nước thật (chọn và phát triển, được thêm kỹ thuật thật khác): quấn một tờ giấy quanh ống cho hai mép trùng nhau để kẻ đường cắt vuông; đo cộng cả phần ống lồng vào cút; ráp thử khô rồi kẻ một vạch qua ống và cút để dán đúng hướng; chà bavia cả trong lẫn ngoài đầu ống; quét primer rồi keo cả đầu ống và lòng cút; đẩy vào, xoay một phần tư vòng và giữ khoảng 30 giây cho ống không trôi ra.',
-        'MỖI MẸO ỐNG LÀ MỘT CHIÊU KHÁC HẲN NHAU: quấn giấy kẻ đường cắt vuông · đo cộng phần lồng trong cút · kẻ vạch qua ống và cút để dán đúng hướng · chà bavia lòng ống · quét primer cả trong lòng cút · xoay một phần tư vòng rồi giữ 30 giây. Không viết hai mẹo cùng một chiêu, tên mẹo nói đúng chiêu đó.',
+        'Gợi ý kỹ thuật thợ ống nước thật (chỉ dùng cái chưa làm, nên nghĩ thêm kỹ thuật thật khác): quấn một tờ giấy quanh ống cho hai mép trùng nhau để kẻ đường cắt vuông; đo cộng cả phần ống lồng vào cút; ráp thử khô rồi kẻ một vạch qua ống và cút để dán đúng hướng; chà bavia cả trong lẫn ngoài đầu ống; quét primer rồi keo cả đầu ống và lòng cút; đẩy vào, xoay một phần tư vòng và giữ khoảng 30 giây cho ống không trôi ra; ráp thử cả cụm trước khi dán; đo tâm đến tâm rồi trừ phần cút; vạch độ lồng lên ống để biết đã đẩy hết cỡ; thay đoạn nứt bằng hai cút nối; thêm nhánh tê; dùng hai co 45° thay một co 90° cho đường thoát; đặt độ dốc đường thoát khoảng 2 cm mỗi mét; chừa đoạn ống đủ dài để sau còn sửa.',
+        'MỖI MẸO ỐNG LÀ MỘT CHIÊU KHÁC HẲN NHAU, tên mẹo nói đúng chiêu đó. Không viết hai mẹo cùng một chiêu, không đổi vài chữ để viết lại chiêu đã làm.',
         `Mỗi mẹo phải làm được CHỈ với 1–3 đoạn ống nhựa PVC tròn nằm trên thảm cắt và các thao tác: đo dọc ống bằng thước dây, vạch quanh ống, đánh X phần bỏ, cưa ống vuông, chà bavia, quét lót/keo quanh đầu ống, lắp cút nối thẳng / co 90° / tê vào đầu ống, nối hai ống, chấm điểm, ghi chú. Đơn vị đo: ${u}.`] : g.piece === 'fit' ? [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D nhìn từ trên xuống: mỗi mẹo mở đầu bằng một CHỖ VƯỚNG THẬT trong nhà (hốc tường, hộp ốp ống, góc phòng, góc xiên, tường lùi bậc, khe hở ở góc sàn), thanh gỗ thẳng không vừa; bàn tay đo, kẻ ê ke, cưa, rồi các miếng xoay / lật lại ráp khít đúng chỗ đó; có check xanh khi xong.`,
         `Hãy nghĩ ${n} mẹo mộc THẬT SỰ HỮU ÍCH để ốp nẹp, len chân tường, viền sàn hay điền khe cho khít mà không cần máy móc hay thước đo góc. Video nói về các loại GÓC: mỗi mẹo là MỘT loại góc / chỗ vướng KHÁC NHAU, chọn trong danh sách dưới; dùng hết các loại khác nhau trước khi lặp lại, khi lặp thì đổi số đo, đổi góc xiên (ví dụ 100°, 120°, 135°, 150°) hoặc đổi mục đích (len chân tường, nẹp viền sàn, nẹp khung). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: mộc.`,
         'CÁC CHỖ VƯỚNG bộ vẽ dựng được: ' + Object.entries(FIT_SHAPES).map(([k, v]) => k + ' – ' + v).join('; ') + `. Đơn vị đo: ${u}.`] : [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (bàn tay cầm bút chỉ từng bước, kẻ, đánh X phần bỏ, cưa, ráp, có check xanh khi xong).`,
         `Hãy nghĩ ${n} mẹo ${g.en} THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay ở bàn thợ. Mỗi mẹo khác hẳn nhau (đo, kẻ góc, cắt chuẩn, ráp mộng đơn giản, bắt vít không nứt, dán keo, kẹp, chà nhám…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: ${g.en}.`,
-        'Gợi ý kỹ thuật thợ mộc thật (chọn và phát triển, được thêm kỹ thuật thật khác): quy tắc 3-4-5 kiểm góc vuông; đặt thước xiên để chia bề rộng tấm thành các phần bằng nhau; khoan mồi trước khi bắt vít gần đầu gỗ cho khỏi nứt; đập tù mũi đinh trước khi đóng; vạch tam giác thợ mộc để nhớ mặt và thứ tự các tấm; cưa bên phần bỏ để trừ bề dày lưỡi cưa; ráp thử khô rồi mới quét keo; chà nhám theo thớ gỗ.',
+        'Gợi ý kỹ thuật thợ mộc thật (chọn và phát triển, được thêm kỹ thuật thật khác): quy tắc 3-4-5 kiểm góc vuông; đặt thước xiên để chia bề rộng tấm thành các phần bằng nhau; khoan mồi trước khi bắt vít gần đầu gỗ cho khỏi nứt; đập tù mũi đinh trước khi đóng; vạch tam giác thợ mộc để nhớ mặt và thứ tự các tấm; cưa bên phần bỏ để trừ bề dày lưỡi cưa; ráp thử khô rồi mới quét keo; chà nhám theo thớ gỗ; kẹp hai tấm cưa một lần cho dài bằng nhau; rạch dao theo vạch trước khi cưa cho khỏi xước; kê gỗ lót khi khoan thủng; quấn băng dính lên mũi khoan làm cữ sâu; tìm tâm bằng hai đường chéo; khoét loe cho đầu vít nằm chìm; bôi sáp lên vít gỗ cứng.',
         `Mỗi mẹo phải làm được CHỈ với tấm gỗ phẳng hình chữ nhật (1–3 tấm) và các thao tác: đo bằng thước dây, kẻ vạch thẳng hoặc xiên, đánh X phần bỏ, cưa thẳng hoặc xiên, chấm điểm, khoan, bắt vít, đóng đinh, quét keo, ráp hai tấm (nối đầu, góc vuông chữ L, ghép cạnh, chồng lên), kẹp, chà nhám. Đơn vị đo: ${u}.`]),
-      ...(g.cases ? [`CA SỬA RIÊNG: các mẹo số ${CASE_SLOTS.join(', ')} KHÔNG phải mẹo trên thảm mà là ca sửa hỏng hóc trong nhà, bộ vẽ đã dựng sẵn từng bước từ chỗ hỏng đến khi dùng được lại. Đặt tên, chữ to và ý chính đúng từng ca, đúng thứ tự: `
-        + g.cases.map((k, i) => `mẹo ${CASE_SLOTS[i]} = ${REPAIRS[k].vi}`).join('; ') + '. Các mẹo còn lại theo đúng yêu cầu ở trên, không trùng với các ca này.'] : []),
+      ...(cases.length ? [`CA SỬA RIÊNG: các mẹo số ${CASE_SLOTS.slice(0, cases.length).join(', ')} KHÔNG phải mẹo trên thảm mà là ca sửa hỏng hóc trong nhà, bộ vẽ đã dựng sẵn từng bước từ chỗ hỏng đến khi dùng được lại. Đặt tên, chữ to và ý chính đúng từng ca, đúng thứ tự: `
+        + cases.map((k, i) => `mẹo ${CASE_SLOTS[i]} = ${REPAIRS[k].vi}`).join('; ') + '. Các mẹo còn lại theo đúng yêu cầu ở trên, không trùng với các ca này.'] : []),
       ...(g.piece === 'pipe' ? ['MỖI MẸO ỐNG (không phải ca sửa) GẮN VỚI MỘT CHỖ LẮP THẬT («place»): ' + Object.entries(PLACES).map(([k, v]) => k + ' – ' + v).join('; ') + '. Video mở đầu cảnh khớp nối ở đó đang rò phun nước, kết thúc cảnh đã lắp xong và mở nước chảy. Xen kẽ ba chỗ.'] : []),
       'CHẤT LƯỢNG: mỗi mẹo phải là cách làm thợ thật đang dùng, giải quyết MỘT lỗi hoặc chỗ khó cụ thể mà người làm ở nhà hay gặp, nói được vì sao nó hiệu quả. Không lấy việc hiển nhiên (chỉ đo rồi cắt) làm mẹo. Không bịa số liệu; không chắc đúng thì thay mẹo khác. Video dài 10–15 phút.',
       'Toàn bộ chữ người xem thấy và nghe (tiêu đề, lời đọc, chữ đăng YouTube) viết bằng TIẾNG ANH, giọng thân thiện, rõ ràng.',
       'Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn, đúng khuôn:',
-      `{"title":"<tên video ngắn, ví dụ ${n} ${g.noun.charAt(0) + g.noun.slice(1).toLowerCase()} ${g.cases ? 'Fixes and Tricks' : 'Tricks…'}>","tips":[{"n":1,${extraField}"title":"<tên mẹo, ≤ 34 ký tự>","short":"<chữ to cho Short, IN HOA, 2 dòng ngăn bằng \\n, ≤ 14 ký tự mỗi dòng>","idea":"<ý chính và vì sao nó hiệu quả, 1–2 câu>"}],` +
+      `{"title":"<tên video ngắn, ví dụ ${n} ${g.noun.charAt(0) + g.noun.slice(1).toLowerCase()} ${cases.length ? 'Fixes and Tricks' : 'Tricks…'}>","tips":[{"n":1,${extraField}"title":"<tên mẹo, ≤ 34 ký tự>","short":"<chữ to cho Short, IN HOA, 2 dòng ngăn bằng \\n, ≤ 14 ký tự mỗi dòng>","idea":"<ý chính và vì sao nó hiệu quả, 1–2 câu>"}],` +
       `"hook":["<câu mở đầu 1: hứa hẹn cả video, ≤ 16 từ>","<câu 2: cần dụng cụ gì, ≤ 14 từ>","<câu 3: nhá mẹo cuối để giữ chân, ≤ 18 từ>"],` +
       `"hookText":{"words":["<2–3 chữ IN HOA, dụng cụ 1>","<dụng cụ 2>","<dụng cụ 3 hoặc SMART IDEAS>"],"teaserText":"<mẹo cuối, IN HOA, ≤ 24 ký tự>"},` +
       '"outro":["<câu kết 1>","<câu kết 2: lưu video, bình luận sẽ thử mẹo nào>"],' +
@@ -217,21 +240,36 @@
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
       '',
       config.topic ? `GỢI Ý CHỦ ĐỀ (chỉ là chủ đề, không phải mệnh lệnh): ${config.topic}` : 'CHỦ ĐỀ: tự chọn một bộ mẹo hấp dẫn cho người mới và thợ nghiệp dư.',
-      ...(config.avoid.length ? [`KHÔNG lặp lại các mẹo đã làm: ${config.avoid.join('; ')}.`] : []),
+      ...(config.avoid.length ? [`KHÔNG lặp lại các mẹo đã làm (kể cả đổi vài chữ): ${config.avoid.join('; ')}.`] : []),
+      ...(config.topic ? [] : [`GÓC NHÌN CỦA VIDEO NÀY (mọi mẹo, câu mở đầu và tiêu đề bám theo): ${ANGLES[config.round % ANGLES.length]}.`]),
+      ...(config.past.length ? [`Tên video, câu mở đầu, câu kết và tiêu đề YouTube phải viết KHÁC HẲN các video trước, không dùng lại công thức cũ: ${config.past.join(' | ')}.`] : []),
       marker ? 'MSEND' + marker : ''
     ]);
   }
 
-  function parseOutline(reply, config) {
+  function parseOutline(reply, config, { last = false } = {}) {
     const raw = extractJson(reply);
-    const tips = (Array.isArray(raw.tips) ? raw.tips : []).map((t, i) => ({ n: i + 1, title: flat(t && t.title).slice(0, 40), short: String(t && t.short || '').replace(/\\n/g, '\n').split('\n').map(flat).filter(Boolean).slice(0, 2).join('\n').toUpperCase().slice(0, 32), idea: flat(t && t.idea).slice(0, 400) })).filter(t => t.title);
+    let tips = (Array.isArray(raw.tips) ? raw.tips : []).map((t, i) => ({ n: i + 1, title: flat(t && t.title).slice(0, 40), short: String(t && t.short || '').replace(/\\n/g, '\n').split('\n').map(flat).filter(Boolean).slice(0, 2).join('\n').toUpperCase().slice(0, 32), idea: flat(t && t.idea).slice(0, 400) })).filter(t => t.title);
     tips.forEach((t, i) => {
       const r = (Array.isArray(raw.tips) ? raw.tips : [])[i] || {};
-      const cases = GENRES[config.genre].cases || [], slot = CASE_SLOTS.indexOf(i + 1);
+      const cases = freshCases(config), slot = CASE_SLOTS.indexOf(i + 1);
       if (slot >= 0 && cases[slot]) { t.repair = cases[slot]; t.variant = 0; }
       else if (GENRES[config.genre].piece === 'pipe') t.place = PLACE_KEYS.includes(flat(r.place).toLowerCase()) ? flat(r.place).toLowerCase() : PLACE_KEYS[tips.slice(0, i).filter(x => !x.repair).length % PLACE_KEYS.length];
     });
     if (tips.length < Math.min(config.count, MIN_TIPS)) throw fixable('Dàn ý có quá ít mẹo.', `Dàn ý chỉ có ${tips.length} mẹo, cần đúng ${config.count} mẹo trong «tips».`);
+    tips = tips.slice(0, config.count);
+    const kept = [], twins = [];
+    for (const t of tips) {
+      const twin = t.repair ? '' : config.avoid.find(a => sameTrick(a, t.title)) || (kept.find(k => sameTrick(k.title, t.title)) || {}).title || '';
+      if (twin) twins.push(`mẹo ${t.n} «${t.title}» trùng «${twin}»`); else kept.push(t);
+    }
+    if (twins.length) {
+      if (!last) throw fixable('Muse lặp mẹo đã làm.', `Có mẹo lặp lại: ${twins.join('; ')}. Thay bằng kỹ thuật KHÁC HẲN, không chỉ đổi chữ, giữ đủ ${config.count} mẹo.`);
+      if (kept.length < MIN_TIPS) throw Error(`Muse cứ lặp mẹo cũ (chỉ còn ${kept.length} mẹo mới): thể loại này gần hết chiêu. Chọn thể loại khác hoặc gõ một chủ đề mới.`);
+      tips = kept.map((t, i) => ({ ...t, n: i + 1 }));
+    }
+    // bớt mẹo thì sửa luôn con số trong tên video, câu mở đầu và chữ đăng
+    const count = v => (twins.length ? String(v).replace(new RegExp(`\\b(${config.count}|${NUM[config.count]})\\b`, 'gi'), String(tips.length)) : v);
     const hook = (Array.isArray(raw.hook) ? raw.hook : []).map(flat).filter(Boolean);
     if (hook.length < 3) throw fixable('Thiếu câu mở đầu.', '«hook» phải có đúng 3 câu tiếng Anh.');
     const outro = (Array.isArray(raw.outro) ? raw.outro : []).map(flat).filter(Boolean);
@@ -240,10 +278,10 @@
     const list = v => (Array.isArray(v) ? v : String(v || '').split(/[,\n]/)).map(flat).filter(Boolean);
     const tag = h => (h.startsWith('#') ? h : '#' + h).replace(/\s+/g, '');
     const out = {
-      genre: config.genre, units: config.units, title: flat(raw.title).slice(0, 80) || `${tips.length} ${GENRES[config.genre].noun.charAt(0) + GENRES[config.genre].noun.slice(1).toLowerCase()} Tricks`,
-      tips: tips.slice(0, config.count), hook: hook.slice(0, 3), outro: outro.slice(0, 2),
+      genre: config.genre, units: config.units, title: count(flat(raw.title)).slice(0, 80) || `${tips.length} ${GENRES[config.genre].noun.charAt(0) + GENRES[config.genre].noun.slice(1).toLowerCase()} Tricks`,
+      tips, hook: hook.slice(0, 3).map(count), outro: outro.slice(0, 2).map(count),
       hookText: { words: list(ht.words).slice(0, 3).map(w => w.toUpperCase().slice(0, 14)), teaserText: flat(ht.teaserText).toUpperCase().slice(0, 26) },
-      upload: { title: flat(up.title).slice(0, 100), description: String(up.description || '').trim().slice(0, 4000), hashtags: list(up.hashtags).map(tag).slice(0, 10),
+      upload: { title: count(flat(up.title)).slice(0, 100), description: count(String(up.description || '').trim()).slice(0, 4000), hashtags: list(up.hashtags).map(tag).slice(0, 10),
         tags: list(up.tags).map(t => t.replace(/^#/, '')).slice(0, 30), shortsHashtags: list(up.shortsHashtags).map(tag).slice(0, 6) },
       thumbs: { long: list(th.long).slice(0, 3), shorts: (Array.isArray(th.shorts) ? th.shorts : []).map(flat) }
     };
@@ -763,5 +801,5 @@
     return { '16x9': fmt(long), '9x16': fmt(shorts) };
   }
 
-  return { BATCH, MIN_TIPS, MAX_TIPS, DEF_TIPS, OPS, WOODS, GENRES, REPAIRS, PLACES, CREDIT, options, extractJson, buildOutlineInstruction, parseOutline, buildTipsInstruction, parseTips, normalizeTip, assemble, spoken, slug, uploadTexts, thumbPrompts, words };
+  return { BATCH, MIN_TIPS, MAX_TIPS, DEF_TIPS, OPS, WOODS, GENRES, REPAIRS, PLACES, CREDIT, options, sameTrick, freshCases, extractJson, buildOutlineInstruction, parseOutline, buildTipsInstruction, parseTips, normalizeTip, assemble, spoken, slug, uploadTexts, thumbPrompts, words };
 }));

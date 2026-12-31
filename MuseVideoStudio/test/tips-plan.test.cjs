@@ -64,17 +64,17 @@ test('mộc tổng hợp (mặc định): tấm gỗ phẳng, tự thêm «Trick
   assert.ok(out.issues.some(x => /ngoài tấm/.test(x)));
 });
 
-test('nước và điện: mỗi video có 4 ca sửa riêng từng bước (mẹo 1, 2, 5, 6), còn lại là mẹo ống / dây', () => {
+test('nước và điện: mỗi video 2 ca sửa riêng từng bước (mẹo 1, 2), còn lại là mẹo ống / dây', () => {
   assert.equal(P.GENRES.craft, undefined);
   for (const [genre, cases, piece] of [['plumbing', ['trap', 'toilet', 'shower', 'tap'], 'pipe'], ['electrical', ['socket', 'light', 'plug', 'lamp'], 'cable']]) {
     const opts = P.options({ genre, count: 8 });
     assert.equal(opts.count, 8);
     const o = P.parseOutline(outlineReply(8), opts);
-    assert.deepEqual(o.tips.map(t => t.repair || ''), [cases[0], cases[1], '', '', cases[2], cases[3], '', '']);
-    if (piece === 'pipe') assert.deepEqual(o.tips.map(t => Boolean(t.place)), [false, false, true, true, false, false, true, true]);
+    assert.deepEqual(o.tips.map(t => t.repair || ''), [cases[0], cases[1], '', '', '', '', '', '']);
+    if (piece === 'pipe') assert.deepEqual(o.tips.map(t => Boolean(t.place)), [false, false, true, true, true, true, true, true]);
     assert.match(P.buildOutlineInstruction(opts), new RegExp('CA SỬA RIÊNG[^\\n]*mẹo 1 = ' + P.REPAIRS[cases[0]].vi.slice(0, 8)));
-    const fix = P.buildTipsInstruction(opts, o, { range: [5, 6] });
-    assert.match(fix, new RegExp(`Việc «${cases[2]}»`)); assert.match(fix, /ngắt cầu dao/); assert.doesNotMatch(fix, /"boards"|"op":/);
+    const fix = P.buildTipsInstruction(opts, o, { range: [1, 2] });
+    assert.match(fix, new RegExp(`Việc «${cases[0]}»`)); assert.match(fix, /ngắt cầu dao/); assert.doesNotMatch(fix, /"boards"|"op":/);
     const plain = P.buildTipsInstruction(opts, o, { range: [3, 4] });
     assert.doesNotMatch(plain, /Viết LỜI ĐỌC cho các ca sửa/); assert.match(plain, /"boards"/);
     const line = 'Hold each part steady and check that it sits flat before you move on to the next one.';
@@ -101,7 +101,7 @@ test('mọi ca sửa trong lời dặn đều được bộ vẽ dựng', () => 
 test('ống nước: mỗi mẹo có chỗ lắp thật, lời dặn bắt nói chỗ rò và nước chảy lại', () => {
   const opts = P.options({ genre: 'plumbing', count: 6 });
   const o = P.parseOutline(outlineReply(6), opts);
-  assert.deepEqual(o.tips.filter(t => !t.repair).map(t => t.place), ['bathroom', 'kitchen']);
+  assert.deepEqual(o.tips.filter(t => !t.repair).map(t => t.place), ['bathroom', 'kitchen', 'garden', 'bathroom']);
   assert.match(P.buildOutlineInstruction(opts), /CHỖ LẮP THẬT/);
   const req = P.buildTipsInstruction(opts, o, { range: [3, 4] });
   assert.match(req, /chỗ lắp: gầm bồn rửa/); assert.match(req, /nước chảy/);
@@ -306,4 +306,34 @@ test('thể loại xe máy: siết chỉ trên đĩa, đo khe chỉ trên bugi, 
   assert.equal(ops.filter(o => o.op === 'gauge').length, 1);
   assert.ok(r.issues.some(i => /dầu lên đĩa/.test(i)));
   assert.ok(r.issues.some(i => /tighten/.test(i)) && r.issues.some(i => /gauge/.test(i)));
+});
+
+const named = titles => JSON.stringify({ ...JSON.parse(outlineReply(titles.length)), title: `${titles.length} Plumbing Fixes`, tips: titles.map(title => ({ title, short: 'X', idea: 'Why.' })) });
+const DONE = ['Paper Wrap Square Cut', 'Add the Socket Depth', 'Mark Alignment First', 'Deburr Inside and Out', 'Prime and Glue Both', 'Quarter Turn and Hold'];
+
+test('video sau khác video trước: ca sửa đã dùng không lặp, mẹo cũ bị đòi đổi, cuối cùng thì bỏ', () => {
+  const next = P.options({ genre: 'plumbing', count: 10, avoid: DONE, usedCases: ['trap', 'toilet'], past: ['10 Plumbing Fixes — One.'], round: 1 });
+  assert.deepEqual(P.freshCases(next), ['shower', 'tap']);
+  assert.deepEqual(P.freshCases(P.options({ genre: 'plumbing', usedCases: ['trap', 'toilet', 'shower', 'tap'] })), []);
+  const ask = P.buildOutlineInstruction(next);
+  assert.match(ask, /KHÁC HẲN các video trước/); assert.match(ask, /GÓC NHÌN CỦA VIDEO NÀY/);
+  assert.notEqual(ask.match(/GÓC NHÌN[^\n]*/)[0], P.buildOutlineInstruction(P.options({ genre: 'plumbing' })).match(/GÓC NHÌN[^\n]*/)[0]);
+  assert.doesNotMatch(P.buildOutlineInstruction(P.options({ genre: 'plumbing', topic: 'x' })), /GÓC NHÌN/);
+  assert.doesNotMatch(P.buildOutlineInstruction(P.options({ genre: 'plumbing', usedCases: ['trap', 'toilet', 'shower', 'tap'] })), /CA SỬA RIÊNG/);
+
+  const reply = named(['Case one', 'Case two', 'Paper Wrap, Square Cut', 'Mark Alignment Before Glue', 'Prime and Glue Both Sides', 'Slope the Drain', 'Two Forty Fives', 'Dry Fit Run', 'Add a Tee Branch', 'Couplings Save Cracks']);
+  assert.throws(() => P.parseOutline(reply, next), e => e.fixable && /Paper Wrap/.test(e.fix) && /Mark Alignment/.test(e.fix) && /Prime and Glue/.test(e.fix));
+  const o = P.parseOutline(reply, next, { last: true });
+  assert.equal(o.tips.length, 7); assert.deepEqual(o.tips.map(t => t.n), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(o.tips.map(t => t.repair || ''), ['shower', 'tap', '', '', '', '', '']);
+  assert.equal(o.title, '7 Plumbing Fixes');
+  assert.throws(() => P.parseOutline(named(['A one', 'B two', ...DONE]), next, { last: true }), /gần hết chiêu/);
+});
+
+test('so tên mẹo: đổi vài chữ vẫn là một chiêu, chiêu khác thì không', () => {
+  assert.ok(P.sameTrick('Fix a Running Toilet', 'Stop a Toilet Running'));
+  assert.ok(P.sameTrick('Descale a Shower Head', 'Descale a Blocked Shower'));
+  assert.ok(!P.sameTrick('Size End Grain First', 'Sand End Grain Finest'));
+  assert.ok(!P.sameTrick('Cut Wire Ends Square', 'Label Both Wire Ends'));
+  assert.ok(!P.sameTrick('Trick title 1', 'Trick title 2'));
 });

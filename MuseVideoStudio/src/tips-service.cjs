@@ -140,6 +140,24 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
   }
 
   // Muse tự nghĩ: Muse viết mẹo (tips-write.cjs) → Chatterbox đọc lời → ảnh mẫu bìa → dựng như bộ làm sẵn.
+  // Mọi video mẹo Muse đã nghĩ (kể cả chưa dựng xong): mẹo, ca sửa, tên và câu mở đầu, để video sau không lặp.
+  async function history(base, options) {
+    const genre = Plan.options(options).genre, found = [];
+    for (const e of await fsp.readdir(base, { withFileTypes: true }).catch(() => [])) {
+      if (!e.isDirectory()) continue;
+      const o = await fsp.readFile(path.join(base, e.name, 'outline.json'), 'utf8').then(JSON.parse, () => null);
+      if (o && Array.isArray(o.tips)) found.push({ o, at: (e.name.match(/\d{12}$/) || [''])[0] });
+    }
+    found.sort((a, b) => a.at.localeCompare(b.at));
+    const same = found.filter(v => Plan.options({ genre: v.o.genre }).genre === genre);
+    const tips = same.flatMap(v => v.o.tips);
+    return { ...options,
+      avoid: [...new Set([...(options.avoid || []), ...tips.map(t => t && t.title)].filter(Boolean))],
+      usedCases: [...new Set(found.flatMap(v => v.o.tips.map(t => t && t.repair)).filter(Boolean))],
+      past: same.slice(-8).map(v => [v.o.upload?.title || v.o.title, (v.o.hook || [])[0]].filter(Boolean).join(' — ')),
+      round: same.length };
+  }
+
   async function makeMuse({ options = {}, long = true, shorts = true, workers = 0, again = false } = {}) {
     if (state.busy) throw Error('Đang dựng một video mẹo. Chờ xong hoặc bấm Dừng.');
     if (!writeTips) throw Error('Bản này chưa nối Muse nghĩ mẹo.');
@@ -155,6 +173,7 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
     const started = Date.now();
     try {
       await fsp.mkdir(base, { recursive: true });
+      options = await history(base, options);
       // Dựng tiếp video Muse đã nghĩ lần trước (chưa xong) thay vì nghĩ bộ mới.
       let out = again && lastMuse ? lastMuse() : '';
       let script = out ? await fsp.readFile(path.join(out, 'script.json'), 'utf8').then(JSON.parse, () => null) : null;

@@ -28,7 +28,7 @@ function createTipsWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       const marker = newMarker();
       const reply = await askOnce(muse, plan.buildOutlineInstruction(config, { marker, fix }), marker, signal, `Muse nghĩ ${config.count} mẹo`, attempt);
       if (reply == null) continue;
-      try { return plan.parseOutline(reply, config); }
+      try { return plan.parseOutline(reply, config, { last: attempt === ATTEMPTS - 1 }); }
       catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
     }
     throw last || Error('Muse chưa nghĩ được dàn ý mẹo. Bấm lại.');
