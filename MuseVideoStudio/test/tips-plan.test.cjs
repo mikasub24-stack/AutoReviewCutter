@@ -64,40 +64,48 @@ test('mộc tổng hợp (mặc định): tấm gỗ phẳng, tự thêm «Trick
   assert.ok(out.issues.some(x => /ngoài tấm/.test(x)));
 });
 
-test('sửa nhà: 6 việc xoay vòng gạch – vòi – công tắc, bước dựng cố định, chỉ lấy lời đọc, chữ to «HOME REPAIR JOBS»', () => {
-  const opts = P.options({ genre: 'craft', count: 10 });
-  assert.equal(opts.count, 6);
-  const o = P.parseOutline(outlineReply(6), opts);
-  assert.deepEqual(o.tips.map(t => t.repair), ['tile', 'tap', 'light', 'tile', 'tap', 'light']);
-  assert.deepEqual(o.tips.map(t => t.variant), [0, 0, 0, 1, 1, 1]);
-  assert.match(P.buildOutlineInstruction(opts), /SỬA NHÀ/);
-  const req = P.buildTipsInstruction(opts, o, { range: [3, 4] });
-  assert.match(req, /\[việc: light\]/); assert.match(req, /ngắt cầu dao/); assert.match(req, /Việc «tile»/); assert.doesNotMatch(req, /Việc «tap»|"op":"join"/);
-  const line = 'Hold each part steady and check that it sits flat before you move on to the next one.';
-  const raw = { steps: ['intro', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 'result'].map(key => ({ key, say: [line] })) };
-  const made = new Map(o.tips.map(t => [t.n, P.normalizeTip(raw, t, 'craft')]));
-  for (const r of made.values()) assert.deepEqual(r.issues, []);
-  const tile = made.get(1).tip, tap = made.get(2).tip;
-  assert.equal(tap.steps[0].say[0], 'Job number two.');
-  assert.deepEqual(tile.steps.map(s => s.key), ['intro', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 'result']);
-  assert.deepEqual(tap.steps.map(s => s.key), ['intro', 's1', 's2', 's3', 's4', 's5', 's6', 'result']);
-  assert.match(tap.steps[5].say[0], /^Step five, hold/);
-  assert.equal(made.get(4).tip.variant, 1);
-  assert.ok(P.normalizeTip({ steps: [] }, o.tips[2], 'craft').issues.some(x => /«s6»/.test(x)));
-  const script = P.assemble({ ...o, genre: 'craft' }, new Map([...made].map(([n, r]) => [n, r.tip])));
-  assert.equal(script.unit, 'JOB'); assert.equal(script.outroTitle, '6 HOME REPAIR JOBS'); assert.equal(script.hookText.big, '6 HOME REPAIR\nJOBS');
-  assert.match(P.uploadTexts({ ...o, genre: 'craft' }).long, /Jobs in this video:/);
-  assert.match(P.thumbPrompts({ ...o, genre: 'craft', thumbs: { long: [], shorts: [] } })['16x9'], /HOME REPAIR JOBS/);
+test('nước và điện: mỗi video có 4 ca sửa riêng từng bước (mẹo 1, 2, 5, 6), còn lại là mẹo ống / dây', () => {
+  assert.equal(P.GENRES.craft, undefined);
+  for (const [genre, cases, piece] of [['plumbing', ['trap', 'toilet', 'shower', 'tap'], 'pipe'], ['electrical', ['socket', 'light', 'plug', 'lamp'], 'cable']]) {
+    const opts = P.options({ genre, count: 8 });
+    assert.equal(opts.count, 8);
+    const o = P.parseOutline(outlineReply(8), opts);
+    assert.deepEqual(o.tips.map(t => t.repair || ''), [cases[0], cases[1], '', '', cases[2], cases[3], '', '']);
+    if (piece === 'pipe') assert.deepEqual(o.tips.map(t => Boolean(t.place)), [false, false, true, true, false, false, true, true]);
+    assert.match(P.buildOutlineInstruction(opts), new RegExp('CA SỬA RIÊNG[^\\n]*mẹo 1 = ' + P.REPAIRS[cases[0]].vi.slice(0, 8)));
+    const fix = P.buildTipsInstruction(opts, o, { range: [5, 6] });
+    assert.match(fix, new RegExp(`Việc «${cases[2]}»`)); assert.match(fix, /ngắt cầu dao/); assert.doesNotMatch(fix, /"boards"|"op":/);
+    const plain = P.buildTipsInstruction(opts, o, { range: [3, 4] });
+    assert.doesNotMatch(plain, /Viết LỜI ĐỌC cho các ca sửa/); assert.match(plain, /"boards"/);
+    const line = 'Hold each part steady and check that it sits flat before you move on to the next one.';
+    const raw = { steps: ['intro', 's1', 's2', 's3', 's4', 's5', 's6', 'result'].map(key => ({ key, say: [line] })) };
+    for (const t of o.tips.filter(x => x.repair)) {
+      const r = P.normalizeTip(raw, t, genre);
+      assert.deepEqual(r.issues, []);
+      assert.equal(r.tip.repair, t.repair);
+      assert.deepEqual(r.tip.steps.map(s => s.key), ['intro', 's1', 's2', 's3', 's4', 's5', 's6', 'result']);
+      assert.match(r.tip.steps[0].say[0], /^Trick number /);
+      assert.ok(r.tip.steps.slice(1, 7).every(s => s.label.length <= 26), t.repair);
+    }
+    assert.ok(P.normalizeTip({ steps: [] }, o.tips[0], genre).issues.some(x => /«s6»/.test(x)));
+    assert.match(P.uploadTexts({ ...o, genre }).long, /Tricks in this video:/);
+  }
+});
+
+test('mọi ca sửa trong lời dặn đều được bộ vẽ dựng', () => {
+  const dir = require('path').join(__dirname, '..', 'tips', 'woodworking-1', 'engine');
+  const src = ['repairs.py', 'repairs_water.py', 'repairs_power.py'].map(f => require('fs').readFileSync(require('path').join(dir, f), 'utf8')).join('\n');
+  for (const k of Object.values(P.GENRES).flatMap(g => g.cases || [])) assert.match(src, new RegExp(`"${k}": `), k);
 });
 
 test('ống nước: mỗi mẹo có chỗ lắp thật, lời dặn bắt nói chỗ rò và nước chảy lại', () => {
   const opts = P.options({ genre: 'plumbing', count: 6 });
   const o = P.parseOutline(outlineReply(6), opts);
-  assert.deepEqual(o.tips.slice(0, 4).map(t => t.place), ['bathroom', 'kitchen', 'garden', 'bathroom']);
+  assert.deepEqual(o.tips.filter(t => !t.repair).map(t => t.place), ['bathroom', 'kitchen']);
   assert.match(P.buildOutlineInstruction(opts), /CHỖ LẮP THẬT/);
-  const req = P.buildTipsInstruction(opts, o, { range: [1, 2] });
+  const req = P.buildTipsInstruction(opts, o, { range: [3, 4] });
   assert.match(req, /chỗ lắp: gầm bồn rửa/); assert.match(req, /nước chảy/);
-  assert.equal(P.normalizeTip({ boards: [{ id: 'A', length: 40 }], steps: [] }, o.tips[2], 'plumbing').tip.place, 'garden');
+  assert.equal(P.normalizeTip({ boards: [{ id: 'A', length: 40 }], steps: [] }, o.tips[2], 'plumbing').tip.place, 'bathroom');
 });
 
 test('thể loại mộc: mặc định là mẹo tổng hợp, «ốp nẹp góc» là mục riêng; ảnh bìa gỗ ấm, số to', () => {

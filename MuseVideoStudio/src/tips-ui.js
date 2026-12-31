@@ -12,7 +12,7 @@
   const FIELDS = ['Genre', 'Workers', 'Count', 'Units', 'Music', 'Note'], CHECKS = ['Long', 'Shorts', 'Thumbs', 'ShortThumbs'];
   let awaiting = false, current = {}, wood = {}, voice = {}, liveAt = 0, shown = '', woodWasBusy = false, thumbQueue = [], thumbPending = false;
   // Mộc, Ống nước, Điện dựng bằng bộ vẽ hôm qua (vmeo*); Lát gạch bằng cảnh 3D (tips*).
-  const OLD = { wood: 'woodworking', craft: 'craft', trim: 'trim', plumbing: 'plumbing', electrical: 'electrical', painting: 'painting', cleaning: 'cleaning', gardening: 'gardening', motorbike: 'motorbike' };
+  const OLD = { wood: 'woodworking', trim: 'trim', plumbing: 'plumbing', electrical: 'electrical', painting: 'painting', cleaning: 'cleaning', gardening: 'gardening', motorbike: 'motorbike' };
   const isWood = () => Boolean(OLD[$('meoGenre').value]);
   const options = () => ({
     genre: $('meoGenre').value, count: Number($('meoCount').value), note: $('meoNote').value, musicVolume: Number($('meoMusic').value), workers: Number($('meoWorkers').value) || 0,
@@ -69,7 +69,6 @@
   function renderWood(engineBusy) {
     const t = wood, active = awaiting || engineBusy, ready = Boolean(voice.ready && voice.ready.chatterbox);
     for (const k of [...FIELDS, ...CHECKS]) $('meo' + k).disabled = active;
-    if ($('meoGenre').value === 'craft') { $('meoCount').value = '6'; $('meoCount').disabled = true; }   // sửa nhà: đúng 6 việc
     $('meoStart').disabled = active || Boolean(voice.setupBusy);
     $('meoStop').hidden = !t.busy;
     const last = t.last || null;
@@ -104,6 +103,7 @@
     if (!first) { shown = ''; video.removeAttribute('src'); }
   }
 
+  if (saved.Genre === 'craft') saved.Genre = 'plumbing';   // «Sửa nhà» cũ đã tách thành Nước và Điện
   for (const k of FIELDS) if (typeof saved[k] === 'string' && saved[k] !== '') $('meo' + k).value = saved[k];
   for (const k of CHECKS) if (typeof saved[k] === 'boolean') $('meo' + k).checked = saved[k];
   for (const k of [...FIELDS, ...CHECKS]) $('meo' + k).addEventListener('input', remember);

@@ -23,12 +23,11 @@
   // Mỗi thể loại: chữ trong lời dặn Muse, loại phôi (board = tấm gỗ, pipe = ống tròn) và các thao tác bộ vẽ dựng được.
   const GENRES = {
     woodworking: { label: 'Mộc (woodworking)', en: 'woodworking', noun: 'WOODWORKING', piece: 'board', tag: '#woodworking', ops: null },
-    craft: { label: 'Sửa nhà: lát gạch, vòi nước, công tắc đèn', en: 'home repair', noun: 'HOME REPAIR', piece: 'board', tag: '#diy', ops: null, unit: 'JOB', repairs: true },
     trim: { label: 'Mộc: ốp nẹp góc (trim)', en: 'woodworking', noun: 'WOODWORKING', piece: 'fit', tag: '#woodworking',
       ops: ['measure', 'mark', 'cut', 'fit', 'fix', 'check'] },
-    plumbing: { label: 'Ống nước (plumbing)', en: 'plumbing (PVC pipe)', noun: 'PLUMBING', piece: 'pipe', tag: '#plumbing',
+    plumbing: { label: 'Nước (plumbing)', en: 'plumbing (PVC pipe)', noun: 'PLUMBING', piece: 'pipe', tag: '#plumbing', cases: ['trap', 'toilet', 'shower', 'tap'],
       ops: ['measure', 'line', 'x', 'cut', 'sand', 'glue', 'fitting', 'join', 'dot', 'note', 'check'] },
-    electrical: { label: 'Điện (nối dây)', en: 'electrical wiring', noun: 'WIRING', piece: 'cable', tag: '#electrical',
+    electrical: { label: 'Điện (electrical)', en: 'electrical wiring', noun: 'WIRING', piece: 'cable', tag: '#electrical', cases: ['socket', 'light', 'plug', 'lamp'],
       ops: ['measure', 'line', 'x', 'cut', 'strip', 'fitting', 'dot', 'note', 'check'] },
     painting: { label: 'Sơn (painting)', en: 'painting', noun: 'PAINTING', piece: 'panel', tag: '#painting',
       ops: ['measure', 'line', 'dot', 'sand', 'tape', 'paint', 'peel', 'note', 'check'] },
@@ -39,7 +38,7 @@
     motorbike: { label: 'Xe máy (motorbike)', en: 'motorbike maintenance', noun: 'MOTORBIKE', piece: 'part', tag: '#motorcycle',
       ops: ['measure', 'dot', 'tighten', 'gauge', 'spray', 'scrub', 'wipe', 'note', 'check'] }
   };
-  // Sửa nhà: bộ vẽ dựng sẵn từng việc từ chỗ hỏng đến khi xong (engine/repairs.py) nên Muse chỉ viết lời.
+  // Ca sửa: bộ vẽ dựng sẵn từng việc từ chỗ hỏng đến khi xong (engine/repairs*.py) nên Muse chỉ viết lời.
   // steps: [chữ trên màn hình, cảnh đang chiếu]; khóa s1, s2… phải khớp repairs.py.
   const REPAIRS = {
     tile: { vi: 'lát lại sàn gạch vỡ', tools: ['Trowel', 'Spacers', 'Mallet', 'Tile cutter', 'Grout'],
@@ -66,9 +65,58 @@
         ['Old switch out', 'tháo vít, kéo công tắc cũ ra'],
         ['Strip the wires', 'tuốt khoảng 1 cm vỏ mỗi dây'],
         ['Connect the wires', 'dây pha vào COM, dây ra đèn vào L1, dây tiếp địa vào chân Earth'],
-        ['Fit the new switch', 'ép công tắc mới vào hộp, bắt hai vít']] }
+        ['Fit the new switch', 'ép công tắc mới vào hộp, bắt hai vít']] },
+    trap: { vi: 'thông chậu rửa bị tắc (tháo ống xi phông)', tools: ['Bucket', 'Gloves', 'Wire hook', 'Brush', 'New seal'],
+      intro: 'chậu rửa đầy nước bẩn không thoát, rác kẹt trong ống xi phông', result: 'mở vòi, nước thoát nhanh, khớp nối không rỉ', steps: [
+        ['Bucket underneath', 'đặt xô hứng dưới ống xi phông'],
+        ['Loosen the nuts', 'vặn lỏng hai đai ốc nhựa bằng tay'],
+        ['Drop the trap', 'tháo đoạn ống chữ U xuống, nước bẩn đổ vào xô'],
+        ['Hook out the clog', 'dùng móc dây kéo búi rác ra'],
+        ['Brush and new seal', 'chà sạch trong ống, thay gioăng cao su mới'],
+        ['Refit hand tight', 'lắp ống lại, siết đai ốc bằng tay, không quá chặt']] },
+    shower: { vi: 'thông vòi sen nghẹt cặn vôi', tools: ['White vinegar', 'Bowl', 'Toothbrush', 'Toothpick', 'PTFE tape'],
+      intro: 'vòi sen phun yếu, tia xiên lung tung vì cặn vôi bít lỗ', result: 'lắp lại, mở nước, tia phun đều và mạnh', steps: [
+        ['Unscrew the head', 'vặn đầu vòi sen ra khỏi cần'],
+        ['Soak in vinegar', 'ngâm đầu vòi trong bát giấm trắng 30 đến 60 phút'],
+        ['Scrub with a brush', 'lấy bàn chải đánh răng chà mặt lỗ'],
+        ['Clear each hole', 'dùng tăm chọc từng lỗ còn bít'],
+        ['Tape the thread', 'quấn băng tan quanh ren theo chiều vặn'],
+        ['Screw it back on', 'vặn đầu vòi sen lại']] },
+    toilet: { vi: 'sửa bồn cầu chảy nước mãi (thay van xả)', tools: ['New flapper', 'Gloves', 'Cloth'],
+      intro: 'nước rỉ suốt từ két xuống bồn, tốn nước', result: 'xả thử, két đầy rồi tắt hẳn, không còn tiếng chảy', steps: [
+        ['Close the valve', 'khóa van cấp nước dưới két'],
+        ['Lift off the lid', 'nhấc nắp két đặt sang một bên'],
+        ['Flush it empty', 'nhấn gạt xả cho két cạn'],
+        ['Unhook the old flapper', 'tháo nắp đậy đáy két cũ đã nứt khỏi xích'],
+        ['Fit the new flapper', 'lắp nắp đậy mới, chừa xích hơi chùng'],
+        ['Refill and check', 'mở van lại, chỉnh mức nước thấp hơn ống tràn']] },
+    socket: { vi: 'thay ổ cắm bị cháy', tools: ['Tester', 'Screwdriver', 'Wire stripper', 'New socket'],
+      intro: 'ổ cắm trên tường cháy đen, nứt, nguy hiểm', result: 'bật lại cầu dao, cắm đèn bàn vào, đèn sáng', steps: [
+        ['Breaker off first', 'mở tủ điện, gạt cầu dao nhánh ổ cắm xuống OFF'],
+        ['Test: no power', 'bút thử điện kiểm tra ổ cắm đã mất điện'],
+        ['Old socket out', 'tháo vít, kéo ổ cắm cháy ra'],
+        ['Cut off burnt ends', 'cắt bỏ đầu dây cháy đen rồi tuốt đầu mới'],
+        ['L, N and Earth', 'dây nâu vào L, dây xanh dương vào N, dây xanh lá vào tiếp địa; siết chặt'],
+        ['Fit the new socket', 'ép ổ cắm mới vào hộp, bắt vít']] },
+    plug: { vi: 'thay phích cắm bị vỡ', tools: ['Screwdriver', 'Wire stripper', 'Cutters', 'New plug'],
+      intro: 'phích cắm nứt, quấn băng dính, dây lòi ra và tóe lửa', result: 'cắm phích mới, đèn sáng, dây được kẹp chắc', steps: [
+        ['Unplug it first', 'rút phích khỏi ổ'],
+        ['Cut off the old plug', 'kìm cắt bỏ phích cũ'],
+        ['Strip the outer sleeve', 'tuốt lớp vỏ ngoài của dây, không đứt ruột'],
+        ['Strip each core', 'tuốt đầu ba lõi nâu, xanh dương, xanh lá'],
+        ['Wire the new plug', 'nâu vào L, xanh dương vào N, xanh lá vào tiếp địa; siết vít'],
+        ['Clamp and close', 'bắt kẹp giữ dây, đậy nắp phích']] },
+    lamp: { vi: 'sửa đèn tường chập chờn (thay đế đèn)', tools: ['Screwdriver', 'Lever connectors', 'New light base'],
+      intro: 'đèn tường nhấp nháy vì cầu đấu bên trong bị cháy', result: 'bật lại điện, đèn sáng ổn định', steps: [
+        ['Breaker off first', 'gạt cầu dao đèn xuống OFF'],
+        ['Shade and bulb off', 'tháo chao đèn và bóng'],
+        ['Unscrew the base', 'tháo vít, kéo đế đèn ra khỏi tường'],
+        ['Release the old block', 'tháo dây khỏi cầu đấu cũ đã cháy'],
+        ['Lever connectors', 'cắm từng dây L, N, tiếp địa vào cút bấm mới, gạt cần xuống'],
+        ['Fit the new light', 'bắt đế đèn mới, lắp bóng và chao']] }
   };
   const REPAIR_KEYS = Object.keys(REPAIRS);
+  const CASE_SLOTS = [1, 2, 5, 6];   // số mục dành cho ca sửa: trùng đúng lượt viết 2 mẹo (1–2, 5–6)
   // Chỗ lắp ống thật (engine/places.py): mở đầu khớp nối đang rò, cuối cùng lắp xong và mở nước.
   const PLACES = { bathroom: 'nhà vệ sinh (ống cấp nước lên chậu rửa, cạnh bồn cầu)', kitchen: 'gầm bồn rửa bát trong bếp', garden: 'vòi nước ngoài vườn, hứng vào xô' };
   const PLACE_KEYS = Object.keys(PLACES);
@@ -95,8 +143,7 @@
 
   function options(input = {}) {
     const genre = GENRES[input.genre] ? input.genre : 'woodworking';
-    // sửa nhà: ba việc, mỗi việc hai ca khác màu (6 mục, khoảng 10 phút) - nhiều hơn là lặp
-    const count = GENRES[genre].repairs ? MIN_TIPS : clampN(Math.round(num(input.count, DEF_TIPS)) || DEF_TIPS, MIN_TIPS, MAX_TIPS);
+    const count = clampN(Math.round(num(input.count, DEF_TIPS)) || DEF_TIPS, MIN_TIPS, MAX_TIPS);
     return { genre, count, topic: flat(input.topic).slice(0, 200),
       units: input.units === 'in' ? 'in' : 'cm', avoid: (Array.isArray(input.avoid) ? input.avoid : []).map(flat).filter(Boolean).slice(0, 40) };
   }
@@ -123,11 +170,9 @@
 
   function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
     const g = GENRES[config.genre], n = config.count, u = config.units === 'in' ? 'inches' : 'centimeters';
-    const extraField = g.repairs ? '"repair":"tile|tap|light",' : g.piece === 'pipe' ? '"place":"bathroom|kitchen|garden",' : '';
+    const extraField = g.piece === 'pipe' ? '"place":"bathroom|kitchen|garden",' : '';
     return finish([
-      ...(g.repairs ? [
-        'Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video SỬA NHÀ dạng 3D: mỗi mục là một việc làm từ chỗ hỏng tới khi dùng được lại, hai bàn tay đeo găng làm từng bước.',
-        `Có đúng ${n} mục, theo đúng thứ tự «repair»: ` + Array.from({ length: n }, (_, i) => REPAIR_KEYS[i % REPAIR_KEYS.length]).join(', ') + '. Ba việc: ' + Object.entries(REPAIRS).map(([k, v]) => k + ' – ' + v.vi).join('; ') + '. Mục lặp lại là một ca khác (nhà khác, lỗi hay gặp khác) nên tên và ý chính phải khác.'] : g.piece === 'part' ? [
+      ...(g.piece === 'part' ? [
         `Bạn là biên kịch của một kênh YouTube tiếng Anh chuyên video MẸO ${g.noun} dạng 3D (chi tiết xe máy tháo ra đặt trên thảm cao su: đoạn xích, đĩa phanh có bulông, bugi; bàn tay chà bàn chải cước, xịt dầu xích, siết bulông bằng cờ lê và đánh dấu sơn, đo khe bugi bằng thước lá, lau bằng khăn, có check xanh khi xong).`,
         `Hãy nghĩ ${n} mẹo bảo dưỡng xe máy THẬT SỰ HỮU ÍCH, an toàn, người xem làm theo được ngay ở nhà (vệ sinh và tra dầu xích đúng cách, siết bulông đĩa phanh theo hình sao, đánh dấu bulông đã siết, đo và chỉnh khe hở bugi, làm sạch đầu bugi, không để dầu dính đĩa phanh…). Không bịa số liệu: chỉ nói khe hở hay lực siết theo sách hướng dẫn của xe nếu không chắc. Chỉ một thể loại: bảo dưỡng xe máy.`,
         `Mỗi mẹo phải làm được CHỈ với 1–3 chi tiết đặt trên thảm (đoạn xích, đĩa phanh 6 bulông, bugi) và các thao tác: đo, chấm điểm, siết bulông bằng cờ lê, đo khe bugi bằng thước lá, xịt (dầu xích hoặc dung dịch vệ sinh), chà bằng bàn chải cước, lau bằng khăn, ghi chú. Đơn vị đo: ${u}.`] : g.piece === 'bed' ? [
@@ -155,11 +200,13 @@
         `Hãy nghĩ ${n} mẹo ${g.en} THẬT SỰ HỮU ÍCH, đúng kỹ thuật, người xem làm theo được ngay ở bàn thợ. Mỗi mẹo khác hẳn nhau (đo, kẻ góc, cắt chuẩn, ráp mộng đơn giản, bắt vít không nứt, dán keo, kẹp, chà nhám…). Không mẹo nguy hiểm, không bịa số liệu sai. Chỉ một thể loại: ${g.en}.`,
         'Gợi ý kỹ thuật thợ mộc thật (chọn và phát triển, được thêm kỹ thuật thật khác): quy tắc 3-4-5 kiểm góc vuông; đặt thước xiên để chia bề rộng tấm thành các phần bằng nhau; khoan mồi trước khi bắt vít gần đầu gỗ cho khỏi nứt; đập tù mũi đinh trước khi đóng; vạch tam giác thợ mộc để nhớ mặt và thứ tự các tấm; cưa bên phần bỏ để trừ bề dày lưỡi cưa; ráp thử khô rồi mới quét keo; chà nhám theo thớ gỗ.',
         `Mỗi mẹo phải làm được CHỈ với tấm gỗ phẳng hình chữ nhật (1–3 tấm) và các thao tác: đo bằng thước dây, kẻ vạch thẳng hoặc xiên, đánh X phần bỏ, cưa thẳng hoặc xiên, chấm điểm, khoan, bắt vít, đóng đinh, quét keo, ráp hai tấm (nối đầu, góc vuông chữ L, ghép cạnh, chồng lên), kẹp, chà nhám. Đơn vị đo: ${u}.`]),
-      ...(g.piece === 'pipe' ? ['MỖI MẸO GẮN VỚI MỘT CHỖ LẮP THẬT («place»): ' + Object.entries(PLACES).map(([k, v]) => k + ' – ' + v).join('; ') + '. Video mở đầu cảnh khớp nối ở đó đang rò phun nước, kết thúc cảnh đã lắp xong và mở nước chảy. Xen kẽ ba chỗ.'] : []),
+      ...(g.cases ? [`CA SỬA RIÊNG: các mẹo số ${CASE_SLOTS.join(', ')} KHÔNG phải mẹo trên thảm mà là ca sửa hỏng hóc trong nhà, bộ vẽ đã dựng sẵn từng bước từ chỗ hỏng đến khi dùng được lại. Đặt tên, chữ to và ý chính đúng từng ca, đúng thứ tự: `
+        + g.cases.map((k, i) => `mẹo ${CASE_SLOTS[i]} = ${REPAIRS[k].vi}`).join('; ') + '. Các mẹo còn lại theo đúng yêu cầu ở trên, không trùng với các ca này.'] : []),
+      ...(g.piece === 'pipe' ? ['MỖI MẸO ỐNG (không phải ca sửa) GẮN VỚI MỘT CHỖ LẮP THẬT («place»): ' + Object.entries(PLACES).map(([k, v]) => k + ' – ' + v).join('; ') + '. Video mở đầu cảnh khớp nối ở đó đang rò phun nước, kết thúc cảnh đã lắp xong và mở nước chảy. Xen kẽ ba chỗ.'] : []),
       'CHẤT LƯỢNG: mỗi mẹo phải là cách làm thợ thật đang dùng, giải quyết MỘT lỗi hoặc chỗ khó cụ thể mà người làm ở nhà hay gặp, nói được vì sao nó hiệu quả. Không lấy việc hiển nhiên (chỉ đo rồi cắt) làm mẹo. Không bịa số liệu; không chắc đúng thì thay mẹo khác. Video dài 10–15 phút.',
       'Toàn bộ chữ người xem thấy và nghe (tiêu đề, lời đọc, chữ đăng YouTube) viết bằng TIẾNG ANH, giọng thân thiện, rõ ràng.',
       'Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn, đúng khuôn:',
-      `{"title":"<tên video ngắn, ví dụ ${n} ${g.noun.charAt(0) + g.noun.slice(1).toLowerCase()} ${g.repairs ? 'You Can Fix Yourself' : 'Tricks…'}>","tips":[{"n":1,${extraField}"title":"<tên mẹo, ≤ 34 ký tự>","short":"<chữ to cho Short, IN HOA, 2 dòng ngăn bằng \\n, ≤ 14 ký tự mỗi dòng>","idea":"<ý chính và vì sao nó hiệu quả, 1–2 câu>"}],` +
+      `{"title":"<tên video ngắn, ví dụ ${n} ${g.noun.charAt(0) + g.noun.slice(1).toLowerCase()} ${g.cases ? 'Fixes and Tricks' : 'Tricks…'}>","tips":[{"n":1,${extraField}"title":"<tên mẹo, ≤ 34 ký tự>","short":"<chữ to cho Short, IN HOA, 2 dòng ngăn bằng \\n, ≤ 14 ký tự mỗi dòng>","idea":"<ý chính và vì sao nó hiệu quả, 1–2 câu>"}],` +
       `"hook":["<câu mở đầu 1: hứa hẹn cả video, ≤ 16 từ>","<câu 2: cần dụng cụ gì, ≤ 14 từ>","<câu 3: nhá mẹo cuối để giữ chân, ≤ 18 từ>"],` +
       `"hookText":{"words":["<2–3 chữ IN HOA, dụng cụ 1>","<dụng cụ 2>","<dụng cụ 3 hoặc SMART IDEAS>"],"teaserText":"<mẹo cuối, IN HOA, ≤ 24 ký tự>"},` +
       '"outro":["<câu kết 1>","<câu kết 2: lưu video, bình luận sẽ thử mẹo nào>"],' +
@@ -179,11 +226,9 @@
     const tips = (Array.isArray(raw.tips) ? raw.tips : []).map((t, i) => ({ n: i + 1, title: flat(t && t.title).slice(0, 40), short: String(t && t.short || '').replace(/\\n/g, '\n').split('\n').map(flat).filter(Boolean).slice(0, 2).join('\n').toUpperCase().slice(0, 32), idea: flat(t && t.idea).slice(0, 400) })).filter(t => t.title);
     tips.forEach((t, i) => {
       const r = (Array.isArray(raw.tips) ? raw.tips : [])[i] || {};
-      if (GENRES[config.genre].repairs) {
-        t.repair = REPAIR_KEYS.includes(flat(r.repair).toLowerCase()) ? flat(r.repair).toLowerCase() : REPAIR_KEYS[i % REPAIR_KEYS.length];
-        t.variant = tips.slice(0, i).filter(x => x.repair === t.repair).length % 2;
-      }
-      if (GENRES[config.genre].piece === 'pipe') t.place = PLACE_KEYS.includes(flat(r.place).toLowerCase()) ? flat(r.place).toLowerCase() : PLACE_KEYS[i % PLACE_KEYS.length];
+      const cases = GENRES[config.genre].cases || [], slot = CASE_SLOTS.indexOf(i + 1);
+      if (slot >= 0 && cases[slot]) { t.repair = cases[slot]; t.variant = 0; }
+      else if (GENRES[config.genre].piece === 'pipe') t.place = PLACE_KEYS.includes(flat(r.place).toLowerCase()) ? flat(r.place).toLowerCase() : PLACE_KEYS[tips.slice(0, i).filter(x => !x.repair).length % PLACE_KEYS.length];
     });
     if (tips.length < Math.min(config.count, MIN_TIPS)) throw fixable('Dàn ý có quá ít mẹo.', `Dàn ý chỉ có ${tips.length} mẹo, cần đúng ${config.count} mẹo trong «tips».`);
     const hook = (Array.isArray(raw.hook) ? raw.hook : []).map(flat).filter(Boolean);
@@ -342,12 +387,12 @@
       'Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn:',
       '{"tips":[{"n":' + range[0] + ',"tools":["Trim board","Set square","Pencil","Saw"],"fit":{"shape":"niche","width":8,"a":30,"b":12,"wood":"cherry"},"steps":[{"key":"intro","say":["…","…"],"do":[]},{"label":"Measure the niche","say":["Step one, …"],"do":[{"op":"measure"}]},{"label":"Mark 45° lines","say":["Step two, …"],"do":[{"op":"mark"}]},{"label":"Cut on the lines","say":["Step three, …"],"do":[{"op":"cut"}]},{"label":"Flip and fit","say":["Step four, …"],"do":[{"op":"fit"}]},{"key":"result","say":["…","…"],"do":[{"op":"check","text":"…"}]}]}]}'
     ] : null;
-    const fix3 = g.repairs ? [
-      `Viết LỜI ĐỌC cho các việc số ${range[0]}–${range[1]} của video «${outline.title}» (kênh sửa nhà 3D, tiếng Anh). Video dài 10–15 phút: mỗi việc đi chậm, từ chỗ hỏng đến khi dùng được lại.`,
+    const fix3 = want.length && want.every(t => t.repair) ? [
+      `Viết LỜI ĐỌC cho các ca sửa số ${range[0]}–${range[1]} của video «${outline.title}» (kênh ${g.en} 3D, tiếng Anh). Video dài 10–15 phút: mỗi ca đi chậm, từ chỗ hỏng đến khi dùng được lại.`,
       'Bộ vẽ đã dựng sẵn hình cho từng bước; bạn CHỈ viết lời đọc "say" cho đúng các "key" dưới đây, đúng thứ tự, không thêm bớt bước, lời phải khớp cảnh đang chiếu:',
-      ...[...new Set(outline.tips.slice(range[0] - 1, range[1]).map(t => t.repair))].map(k => `- Việc «${k}» (${REPAIRS[k].vi}): "intro" = ${REPAIRS[k].intro}; ` + REPAIRS[k].steps.map((st, i) => `"s${i + 1}" = ${st[1]}`).join('; ') + `; "result" = ${REPAIRS[k].result}.`),
+      ...[...new Set(want.map(t => t.repair))].map(k => `- Việc «${k}» (${REPAIRS[k].vi}): "intro" = ${REPAIRS[k].intro}; ` + REPAIRS[k].steps.map((st, i) => `"s${i + 1}" = ${st[1]}`).join('; ') + `; "result" = ${REPAIRS[k].result}.`),
       'LUẬT: bước làm 2–3 câu, câu đầu bắt đầu «Step one, …», «Step two, …» theo thứ tự; nói cách làm thật và vì sao; có thể thêm "extra" (một câu tránh lỗi hay gặp); mỗi việc 200–260 từ; KHÔNG viết «Job number…» (app tự thêm). "intro": 2 câu, câu 1 nêu chỗ hỏng, câu 2 hứa cách sửa. "result": 2 câu.',
-      'AN TOÀN: việc «light» phải nhắc ngắt cầu dao và thử điện trước khi chạm dây, không chắc thì gọi thợ điện. Không bịa số liệu: thời gian chờ keo, vữa thì nói theo hướng dẫn trên bao.',
+      'AN TOÀN: việc về điện (light, socket, lamp) phải nhắc ngắt cầu dao và thử điện trước khi chạm dây, việc «plug» phải rút phích trước; không chắc thì gọi thợ điện. Việc về nước nhắc khóa van khi cần. Không bịa số liệu.',
       '"tools": 3–5 dụng cụ tiếng Anh ngắn.',
       'Chỉ trả lời DUY NHẤT một khối JSON, không giải thích, đúng khuôn (đủ mọi "key" của việc đó):',
       '{"tips":[{"n":' + range[0] + ',"tools":["Screwdriver","Wrench"],"steps":[{"key":"intro","say":["…","…"]},{"key":"s1","say":["Step one, …"]},{"key":"s2","say":["Step two, …"]},…,{"key":"result","say":["…","…"]}]}]}'
@@ -463,7 +508,7 @@
       fit, boards: [{ id: 'A', length: 60, width: fit.width, thick: 1.3, wood: fit.wood }], steps }, issues };
   }
 
-  // Một việc sửa nhà: khung bước cố định (bộ vẽ tự lo hình), chỉ nhận lời đọc của Muse.
+  // Một ca sửa: khung bước cố định (bộ vẽ tự lo hình), chỉ nhận lời đọc của Muse.
   function normalizeRepair(raw, outlineTip) {
     const issues = [], n = outlineTip.n, tag = `Mẹo ${n}`;
     const repair = REPAIRS[outlineTip.repair] ? outlineTip.repair : REPAIR_KEYS[(n - 1) % REPAIR_KEYS.length], job = REPAIRS[repair];
@@ -475,7 +520,7 @@
     const intro = said('intro'), result = said('result');
     if (!intro.say.length) issues.push(`${tag}: «intro» thiếu lời đọc.`);
     if (!result.say.length) issues.push(`${tag}: «result» thiếu lời đọc.`);
-    const steps = [{ key: 'intro', label: null, say: [`Job number ${NUM[n] || n}.`, ...intro.say.slice(0, 2)], do: [] }];
+    const steps = [{ key: 'intro', label: null, say: [`Trick number ${NUM[n] || n}.`, ...intro.say.slice(0, 2)], do: [] }];
     job.steps.forEach(([label], i) => {
       const key = 's' + (i + 1), { st, say } = said(key);
       if (!say.length) issues.push(`${tag}: thiếu lời đọc cho bước «${key}».`);
@@ -495,7 +540,7 @@
 
   function normalizeTip(raw, outlineTip, genre = 'woodworking') {
     if (GENRES[genreOf(genre)].piece === 'fit') return normalizeFit(raw, outlineTip);
-    if (GENRES[genreOf(genre)].repairs) return normalizeRepair(raw, outlineTip);
+    if (REPAIRS[outlineTip.repair]) return normalizeRepair(raw, outlineTip);
     const issues = [], n = outlineTip.n, tag = `Mẹo ${n}`;
     const piece = GENRES[genreOf(genre)].piece, pipe = piece === 'pipe' || piece === 'cable', allowed = opsOf(genre);
     const boards = (Array.isArray(raw && raw.boards) ? raw.boards : []).slice(0, 3).map((b, i) => {
@@ -691,15 +736,14 @@
 
   function uploadTexts(outline) {
     const u = outline.upload, chapters = outline.tips.map(t => `${t.n}. ${t.title}`).join('\n');
-    const long = [u.title, '', u.description, '', GENRES[genreOf(outline.genre)].repairs ? 'Jobs in this video:' : 'Tricks in this video:', chapters, '', u.hashtags.join(' '), '', 'Tags: ' + u.tags.join(', '), '', CREDIT].join('\n');
+    const long = [u.title, '', u.description, '', 'Tricks in this video:', chapters, '', u.hashtags.join(' '), '', 'Tags: ' + u.tags.join(', '), '', CREDIT].join('\n');
     const shorts = outline.tips.map(t => [`SHORT ${String(t.n).padStart(2, '0')}`, `${t.title} #shorts`, `${t.idea}`, `Full video: ${u.title}`, [...(u.shortsHashtags.length ? u.shortsHashtags : ['#shorts', GENRES[genreOf(outline.genre)].tag]), ...u.hashtags.slice(0, 3)].join(' '), CREDIT].join('\n')).join('\n\n');
     return { long, shorts };
   }
 
   // Ảnh bìa: bàn gỗ như ảnh chụp thật với số to được xem gấp đôi nền thảm xanh (số liệu kênh 31/12); gỗ bàn phải sẫm hẳn để miếng gỗ không lẫn vào.
   function thumbScene(g) {
-    return g.repairs ? { en: 'a bright home under renovation, tiled walls and daylight', vi: 'trong nhà đang sửa, sáng sủa' }
-      : g.piece === 'surface' ? { en: 'a bright warm kitchen counter', vi: 'mặt bếp sáng ấm' }
+    return g.piece === 'surface' ? { en: 'a bright warm kitchen counter', vi: 'mặt bếp sáng ấm' }
       : g.piece === 'bed' ? { en: 'a sunny garden with rich brown soil', vi: 'vườn nắng ấm, đất nâu' }
         : g.piece === 'part' ? { en: 'a black rubber workshop mat', vi: 'thảm cao su đen trong xưởng' }
           : { en: 'a very dark walnut wooden workbench, the pale pine pieces standing out sharply against it', vi: 'bàn thợ gỗ màu sẫm, miếng gỗ sáng nổi rõ' };
@@ -707,7 +751,7 @@
 
   function thumbPrompts(outline) {
     const g = GENRES[genreOf(outline.genre)], pc = g.piece, scene = thumbScene(g).en;
-    const thing = g.repairs ? 'a chrome kitchen tap leaking big water drops, a half laid checkered tile floor and a wrench' : pc === 'fit' ? 'a cherry wood trim wrapped perfectly around a wall niche with tight 45 degree joints' : pc === 'part' ? 'a shiny motorbike brake disc with a wrench on one bolt and a clean chain' : pc === 'bed' ? 'a young tomato plant, a trowel and a green watering can' : pc === 'surface' ? 'a yellow sponge and a spray bottle on a surface that is half greasy, half sparkling clean' : pc === 'panel' ? 'a paint brush and blue masking tape on a two-tone painted panel' : pc === 'pipe' ? 'a white PVC pipe joint spraying a jet of water, a grey coupling and a red hacksaw' : pc === 'cable' ? 'a wire stripper, a stripped red wire with bare copper and a lever connector' : 'a pencil, a steel ruler and a compass on a pine board';
+    const thing = pc === 'fit' ? 'a cherry wood trim wrapped perfectly around a wall niche with tight 45 degree joints' : pc === 'part' ? 'a shiny motorbike brake disc with a wrench on one bolt and a clean chain' : pc === 'bed' ? 'a young tomato plant, a trowel and a green watering can' : pc === 'surface' ? 'a yellow sponge and a spray bottle on a surface that is half greasy, half sparkling clean' : pc === 'panel' ? 'a paint brush and blue masking tape on a two-tone painted panel' : pc === 'pipe' ? 'a white PVC pipe joint spraying a jet of water, a grey coupling and a red hacksaw' : pc === 'cable' ? 'a wire stripper, a stripped red wire with bare copper and a lever connector' : 'a pencil, a steel ruler and a compass on a pine board';
     const kind = g.noun.toLowerCase();
     const style = `Style: photorealistic photo, not a 3D render, ${scene}, warm bright light, real human hands, high contrast. A reference image, if attached, only shows the technique: do not copy its background or rendering style.`;
     const long = outline.thumbs.long.length ? outline.thumbs.long : [`YouTube thumbnail, two hands with ${thing}, a huge yellow number "${outline.tips.length}" with a black outline, big bold text "${g.noun} ${g.unit || 'TRICK'}S", a green check mark`];

@@ -120,14 +120,15 @@ def move(p0, p1, u, lift=0.0):
     return tuple(a + (b - a) * u + (lift * math.sin(math.pi * u) if i == 2 else 0.0) for i, (a, b) in enumerate(zip(p0, p1)))
 
 
-def screwdriver(tip, spin=0.0, hold=True, obj=860, scale=1.0):
-    d = _n((0.45, 0.55, 0.70))
+def screwdriver(tip, spin=0.0, hold=True, obj=860, scale=1.0, lean=(0.45, 0.55, 0.70), arm=(1.0, 0.35, 0.15)):
+    """`lean`: which way the handle rises from the screw; `arm`: where the forearm goes, so it can keep off the work."""
+    d = _n(lean)
     t = np.array(tip, float)
     at = lambda s: tuple(t + d * s * scale)
     ms = [cyl(at(0), at(5.2), 0.34 * scale, "steel", obj=obj), cyl(at(5.2), at(11.5), 1.05 * scale, "grip_red", obj=obj + 1)]
     ms.append(cyl(at(6.0), at(10.6), 1.12 * scale, "grip_red", obj=obj + 1, seg_=6 + 2 * (int(spin * 4) % 2)))
     if hold:
-        ms.append(holding(at(9.0), d, (1.0, 0.35, 0.15), obj=obj + 2))
+        ms.append(holding(at(9.0), d, arm, obj=obj + 2))
     return merge(ms)
 
 
@@ -777,6 +778,12 @@ class Switch(Job):
     MIN = {"intro": 7.5, "s1": 5.5, "s2": 6.0, "s3": 7.0, "s4": 7.0, "s5": 8.5, "s6": 6.5, "result": 9.0}
     WIRES = (("wire_red", (-1.6, 0.4, 12.6), (-5.4, 5.0, 12.8), "COM"), ("wire_black", (0.2, 0.4, 8.2), (-4.6, 5.0, 7.4), "L1"),
              ("wire_green", (1.8, 0.4, 10.4), (5.0, 4.4, 9.4), "Earth"))
+    INTRO = "Dead switch. Sparking!"
+    STRIP = "Strip 1 cm of each wire"
+    DONE = "Let there be light!"
+    TEST_AT = (1.0, 2.8, 8.2)
+    TERMS = ((-6.2, 12.8), (-6.2, 7.4), (6.2, 9.6))       # (x, z) of the screw terminals, well clear of the body
+    ON_AT = 0.27                                          # part of the result beat at which it comes alive
 
     def cam(self, key, u):
         wide = _cam((0.0, 2.0, 19.0), 82.0, 104, 126)
@@ -796,7 +803,7 @@ class Switch(Job):
 
     def relight(self, light, key, u):
         if key == "result":
-            on = seg(u, 0.26, 0.29)
+            on = seg(u, self.ON_AT - 0.01, self.ON_AT + 0.02)
             light.exposure = 0.34 + 0.66 * on
             light.suncol = (1.55 + 0.35 * on, 1.56 + 0.12 * on, 1.62 - 0.34 * on)
         else:
@@ -855,11 +862,13 @@ class Switch(Job):
 
     def mech(self, y):
         """The new switch: the block behind the plate, with its terminals."""
-        ms = [B(-4.0, 4.0, y - 1.4, y + 0.4, 5.6, 15.0, "plate", bevel=0.35, obj=73),
-              B(-2.2, 2.2, y + 0.4, y + 1.2, 7.4, 13.2, "panel_grey", bevel=0.25, obj=74)]
-        for _, _, (tx, ty, tz), _ in self.WIRES[:2]:
-            ms.append(B(tx - 0.2, tx + 1.6, y - 1.0, y + 0.4, tz - 1.1, tz + 1.1, "brass_tap", bevel=0.2, obj=75))
-            ms.append(cyl((tx + 0.7, y + 0.4, tz), (tx + 0.7, y + 0.8, tz), 0.6, "steel", obj=76))
+        ms = [B(-2.8, 2.8, y - 1.4, y + 0.4, 5.6, 15.0, "plate", bevel=0.35, obj=73),
+              B(-1.8, 1.8, y + 0.4, y + 1.2, 7.4, 13.2, "panel_grey", bevel=0.25, obj=74)]
+        for tx, tz in self.TERMS:
+            x0, x1 = sorted((tx, -2.6 if tx < 0 else 2.6))
+            ms.append(B(x0, x1, y - 1.4, y - 1.0, tz - 0.35, tz + 0.35, "brass_tap", bevel=0.1, obj=75))       # strap, behind
+            ms.append(B(tx - 1.0, tx + 1.0, y - 1.0, y + 0.4, tz - 1.1, tz + 1.1, "brass_tap", bevel=0.2, obj=75))
+            ms.append(cyl((tx, y + 0.4, tz), (tx, y + 0.8, tz), 0.6, "steel", obj=76))
         return merge(ms)
 
     def plate(self, y, pressed):
@@ -892,14 +901,14 @@ class Switch(Job):
         return [w[2] for w in self.WIRES]
 
     def seated(self, y):
-        return [(tx + 0.7, y - 0.3, tz) for _, _, (tx, _, tz), _ in self.WIRES[:2]] + [(2.6, 0.4, 7.0)]
+        return [(tx + (0.8 if tx < 0 else -0.8), y - 0.3, tz) for tx, tz in self.TERMS]
 
     def draw(self, key, u, s, t):
         ov = []
         say = lambda x, y, z, text, style, a=1.0: ov.append(("pill", P(x, y, z), text, style, a))
         a = pulse(u, 0.04, 0.98, 0.08)
         off = {"intro": 0.0, "s1": seg(u, 0.45, 0.6), "result": 1.0 - seg(u, 0.1, 0.16)}.get(key, 1.0)
-        on = 1.0 if key == "result" and u > 0.27 else 0.0
+        on = 1.0 if key == "result" and u > self.ON_AT else 0.0
         ms = [self.room(), self.breaker(off), self.lamp(on)]
         if key == "intro":
             ms.append(self.old_switch((0.6, 0.3, 10.0), -0.24))
@@ -911,7 +920,7 @@ class Switch(Job):
                     d = _n((rng.uniform(-1, 1), rng.uniform(0.2, 1), rng.uniform(-1, 1)))
                     p0 = np.array((-2.8, 2.6, 14.6))
                     ms.append(cyl(tuple(p0 + d * 0.6), tuple(p0 + d * rng.uniform(1.8, 3.6)), 0.14, "spark", obj=78, seg_=6))
-            say(0, 3, 21, "Dead switch. Sparking!", "red", a)
+            say(0, 3, 21, self.INTRO, "red", a)
         elif key == "s1":
             ms.append(self.old_switch((0.6, 0.3, 10.0), -0.24))
             if 0.2 < u < 0.8:
@@ -922,7 +931,7 @@ class Switch(Job):
         elif key == "s2":
             ms.append(self.old_switch((0.6, 0.3, 10.0), -0.24))
             k = seg(u, 0.08, 0.35) * (1 - seg(u, 0.82, 0.95))
-            tip = np.array(move((9.0, 14.0, 18.0), (1.0, 2.8, 8.2), k))
+            tip = np.array(move((9.0, 14.0, 18.0), self.TEST_AT, k))
             d = _n((0.62, 0.55, 0.5))
             ms.append(cyl(tuple(tip), tuple(tip + d * 2.6), 0.22, "steel", obj=860))
             ms.append(cyl(tuple(tip + d * 2.6), tuple(tip + d * 15.0), 0.85, "cap_red", obj=861))
@@ -954,7 +963,7 @@ class Switch(Job):
                 jaw = end + np.array((-side * 1.4 + side * 3.0 * q, 0.2, 0.0))
                 ms.append(props.pliers(P(*jaw), back=tuple(_w((side * 0.55, 0.45, -0.7))), open_=max(0.0, 0.5 - seg(u, 0.14 + 0.24 * k, 0.21 + 0.24 * k)),
                                        arm=tuple(_w((side * 0.9, 0.5, -0.2)))))
-            say(0, 3, 21, "Strip 1 cm of each wire", "accent", a)
+            say(0, 3, 21, self.STRIP, "accent", a)
         elif key == "s5":
             m = seg(u, 0.04, 0.2)
             y = 5.0
@@ -967,17 +976,19 @@ class Switch(Job):
                 k = min(2, k)
                 e = ends[k]
                 ms.append(hand("grab", (e[0] + (-1.2 if k < 2 else 1.2), e[1] + 1.0, e[2] - 0.6), (0.7 if k < 2 else -0.7, -0.6, 0.3), obj=900))
-            if 0.74 < u < 0.95:
-                tz = self.WIRES[0][2][2] if u < 0.85 else self.WIRES[1][2][2]
-                ms.append(screwdriver((-4.7, y + 0.9, tz), spin=s * 3, scale=0.75))
-            for i, (_, _, (tx, _, tz), name) in enumerate(self.WIRES):
+            if 0.75 < u < 0.96:
+                tx, tz = self.TERMS[min(2, int((u - 0.75) / 0.07))]
+                out = -1.0 if tx < 0 else 1.0                       # the hand stays outside, off the wires
+                ms.append(screwdriver((tx, y + 0.9, tz), spin=s * 3, scale=0.7, lean=(0.8 * out, 0.1, 0.6), arm=(out, 0.3, 0.2)))
+            for i, (_, _, _, name) in enumerate(self.WIRES):
                 k_ = seg(u, 0.32 + 0.17 * i, 0.36 + 0.17 * i)
                 if k_ > 0:
-                    say(tx + (-5.0 if tx < 0 else 3.0), y + 1.0, tz + (1.6 if i == 0 else -1.6), name, "accent" if i < 2 else "green", k_)
+                    tx, tz = self.TERMS[i]
+                    say(tx + (-3.4 if tx < 0 else 3.4), y + 1.0, tz + (1.6 if i == 0 else -1.6), name, "accent" if i < 2 else "green", k_)
         elif key == "s6":
             y = 5.0 * (1 - seg(u, 0.06, 0.4))
             if u < 0.42:
-                ms.append(self.wires([(e[0], e[1] - 5.0 + y, e[2]) for e in self.seated(5.0)[:2]] + [self.seated(5.0)[2]], (1, 1, 1)))
+                ms.append(self.wires([(e[0], e[1] - 5.0 + y if e[1] > 1.0 else e[1], e[2]) for e in self.seated(5.0)], (1, 1, 1)))
                 ms.append(self.mech(y))
             py = 14.0 * (1 - seg(u, 0.4, 0.58)) if u > 0.4 else None
             if py is not None:
@@ -993,15 +1004,19 @@ class Switch(Job):
                 tip = move((-9.0, 14.0, 20.0), (-13.0, 4.1, 26.8 + 3.2 * (1 - off)), seg(u, 0.02, 0.1))
                 ms.append(hand("point", tip, (-0.35, -0.8, 0.45), back=(0, 0.3, 1), obj=900))
                 say(-13, 3, 40, "Power back on", "accent", pulse(u, 0.02, 0.2, 0.04))
-            elif u < 0.4:
-                press = seg(u, 0.2, 0.27) * (1 - seg(u, 0.31, 0.39))
-                tip = (0.4 + 3.0 * (1 - press), 2.4 + 9.0 * (1 - press), 11.4 - 3.0 * (1 - press))
-                ms.append(hand("point", tip, (-0.3, -0.85, 0.35), back=(0, 0.3, 1), obj=900))
-            if u > 0.42:
-                say(12, 8, 19, "Let there be light!", "green", clamp01((u - 0.42) / 0.05))
-            if u > 0.55:
-                ov.append(("badge", P(0, 4, 22), "check", clamp01((u - 0.55) / 0.05) * (1 - seg(u, 0.86, 0.92))))
+            self.use(ms, u)
+            if u > self.ON_AT + 0.15:
+                say(12, 8, 19, self.DONE, "green", clamp01((u - self.ON_AT - 0.15) / 0.05))
+            if u > self.ON_AT + 0.28:
+                ov.append(("badge", P(0, 4, 22), "check", clamp01((u - self.ON_AT - 0.28) / 0.05) * (1 - seg(u, 0.86, 0.92))))
         return ms, self.cam(key, u), ov
+
+    def use(self, ms, u):
+        """What the hand does once the power is back: here, press the switch."""
+        if 0.2 <= u < 0.4:
+            press = seg(u, 0.2, 0.27) * (1 - seg(u, 0.31, 0.39))
+            tip = (0.4 + 3.0 * (1 - press), 2.4 + 9.0 * (1 - press), 11.4 - 3.0 * (1 - press))
+            ms.append(hand("point", tip, (-0.3, -0.85, 0.35), back=(0, 0.3, 1), obj=900))
 
     def sounds(self, key, b, sfx):
         d = b.t1 - b.t0
@@ -1024,19 +1039,27 @@ class Switch(Job):
             sfx.append((b.t0 + d * 0.64, "drill", d * 0.27))
         elif key == "result":
             sfx.append((b.t0 + d * 0.13, "snap", 0.9))
-            sfx.append((b.t0 + d * 0.26, "snap", 1.0))
-            sfx.append((b.t0 + d * 0.42, "ding", 1.0))
+            sfx.append((b.t0 + d * (self.ON_AT - 0.01), "snap", 1.0))
+            sfx.append((b.t0 + d * (self.ON_AT + 0.15), "ding", 1.0))
 
 
 JOBS = {"tile": Tile, "tap": Tap, "light": Switch}
+
+
+def jobs():
+    """Every case the engine can stage: the three above plus the water and electric ones in their own files."""
+    import repairs_power
+    import repairs_water
+    return {**JOBS, **repairs_water.CASES, **repairs_power.CASES}
 
 
 def build(tip):
     setup()
     _materials()
     spec = tip["spec"]
-    kind = spec.get("repair") if spec.get("repair") in JOBS else "tile"
-    job = JOBS[kind](spec.get("variant") or 0)
+    every = jobs()
+    kind = spec.get("repair") if spec.get("repair") in every else "tile"
+    job = every[kind](spec.get("variant") or 0)
     S = Schedule(tip, minimum={key: job.MIN.get(key, 5.0) for key, _, _ in tip["beats"]})
     light = job.light()
     sfx = []
