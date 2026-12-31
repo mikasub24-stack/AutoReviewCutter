@@ -5475,7 +5475,7 @@ class Page(tk.Frame):
         Bam lan nua de dung. Khong co tieng nao thi chi chay hinh."""
         if self.play_start is not None or self.play_token is not None:
             self.on_hide();return "break"
-        if not self.p["clips"]:return "break"
+        if core.length(self.p)<=0:return "break"              # chi co tieng (chua co video) van nghe duoc
         if self.t>=core.length(self.p)-.05:self.t=0
         t0=self.t;token=self.play_token=threading.Event();self.play.set_icon("stop",tip="Dừng xem")
         p=copy.deepcopy(core.visible_project(self.p));self.play_proj=p          # ap dung an / tat tieng tung hang, giong luc xuat
@@ -5887,7 +5887,7 @@ class Page(tk.Frame):
                 try:im=edit_mask.apply(im,edit_mask.get(cur),black=True)
                 except Exception:pass
         if not self.p["clips"]:
-            c.create_text(x+w/2,y+h/2,text="Thêm video để bắt đầu",fill=MUTED,font=(UI,14))
+            c.create_text(x+w/2,y+h/2,text="Chưa có video · bấm ▶ để nghe âm thanh" if self.p["audio"] else "Thêm video để bắt đầu",fill=MUTED,font=(UI,14))
             if not self.p["layers"]:return
         show=lambda j,o:o["start"]<=self.t<o["end"] or (self.sel==("layers",j) and o["kind"]!="text")      # chu dang chon ma vach phat nam ngoai thoi gian cua no thi KHONG ve (khong de len cau sub dang chay, nhu CapCut)
         def put_layer(dst,pic,pos,l):             # lop co che do hoa tron: tron voi hinh video phia duoi (cung cong thuc voi ban xuat)

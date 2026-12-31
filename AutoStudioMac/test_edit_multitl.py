@@ -135,6 +135,22 @@ if CHILD:
             pg._global_key(self.ev("space", " "))
             self.assertEqual(calls, ["split", "split", "play"])
 
+        def test_play_works_with_audio_only(self):
+            pg = page()
+            pg.p["clips"], pg.p["layers"] = [], []
+            pg.p["audio"] = []
+            pg.play_token = pg.play_start = None
+            pg.t = 0.
+            pg.play, pg.message = mock.Mock(), mock.Mock()
+            pg.toggle_play()
+            self.assertIsNone(pg.play_token)                              # trong trơn: không làm gì
+            pg.p["audio"] = [dict(kind="audio", path="a.mp3", start=0., end=9., raw=9., gain=1., speed=1.)]
+            pg.ff = lambda: "ffmpeg"
+            with mock.patch.object(edit_tab.core, "mix_audio", lambda ff, p, dest, start=0., span=600., cancel=None: 9.):
+                pg.toggle_play()
+                self.assertIsNotNone(pg.play_token)
+            pg.on_hide()
+
         def test_canvas_keys_do_nothing_outside_the_canvases(self):
             pg = page()
             pg.focus_get = lambda: L.W("Button")
