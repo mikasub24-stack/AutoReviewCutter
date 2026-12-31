@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Dong co giong cho tab Ninh Don TTS: VieNeu-TTS (thu vien AI rat nang: torch...) KHONG dong goi duoc vao file exe -> chay trong TIEN TRINH RIENG
 bang Python cua moi truong .venv (tao 1 lan ngay trong tab). Tien trinh chinh chi trao doi cac dong JSON qua stdin/stdout:
-   -> {"cmd":"load","nano":false,"int8":false}                       <- {"ev":"loaded","sr":48000,"presets":[...]}
+   -> {"cmd":"load","nano":false,"int8":false,"device":"","threads":0}   <- {"ev":"loaded","sr":48000,"presets":[...],"backend":"onnx|pytorch|dml"}
+   -> {"cmd":"speak_many","items":[{"text":..,"out":..}],"kind":..,"val":..,"path":..}   <- {"ev":"done"}   (doc gop, card NVIDIA)
    -> {"cmd":"speak","id":1,"text":..,"kind":"custom|preset","val":..,"path":<tep WAV mau>,"out":<tep WAV ket qua>}   <- {"ev":"done","id":1,"sr":48000}
    -> {"cmd":"quit"}
 Loi -> {"ev":"error","msg":..}. Moi doan van ban la 1 lan goi => Dung / tien do / nghi do tien trinh chinh dieu khien."""
@@ -16,7 +17,7 @@ import os, sys, json, wave, traceback
 OUT = sys.stdout
 sys.stdout = sys.stderr            # thu vien in gi ra stdout cung khong lam hong giao thuc JSON
 
-tts, sr = None, 48000
+tts, sr, backend = None, 48000, "onnx"
 enrolled, bad = {}, set()                          # enrolled: ten giong -> (kich thuoc, mtime) cua file mau luc nap; file mau doi (ghi de / them lai cung ten) thi nap lai
 pid = {}                           # nhan hien thi (mo ta: "⭐ Adam bựa — Nam · Bắc…") -> TEN/ID that cua giong; thu vien chi tra cuu theo ID
 
@@ -26,13 +27,63 @@ def send(o):
     OUT.flush()
 
 
-def load(nano, int8):
-    global tts, sr
+def use_dml():
+    """Card AMD / Intel qua DirectML. Chi dua cac model lon len card; model chay tung buoc ti hon (decode_step, acoustic)
+    o lai CPU vi chep du lieu qua card o moi buoc con cham hon."""
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        return False
+    if "DmlExecutionProvider" not in ort.get_available_providers():
+        return False
+    base = ort.InferenceSession
+    if getattr(base, "_card", False):
+        return True
+
+    class Card(base):
+        _card = True
+
+        def __init__(self, path, sess_options=None, providers=None, **kw):
+            name = os.path.basename(str(path))
+            if "decode_step" not in name and "acoustic" not in name:
+                so = ort.SessionOptions()
+                so.enable_mem_pattern = False
+                so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+                try:
+                    base.__init__(self, path, so, providers=["DmlExecutionProvider", "CPUExecutionProvider"], **kw)
+                    return
+                except Exception as e:
+                    sys.stderr.write("Card khong chay duoc %s: %s\n" % (name, str(e)[:120]))
+            base.__init__(self, path, sess_options, providers=providers, **kw)
+
+    ort.InferenceSession = Card
+    return True
+
+
+def load(nano, int8, device="", threads=0):
+    """device: "" = thu vien tu chon, "cpu", "cuda" (NVIDIA), "dml" (AMD / Intel)."""
+    global tts, sr, backend
+    if device == "dml" and not use_dml():
+        sys.stderr.write("Chua co DirectML, doc bang CPU.\n")
+        device = "cpu"
     from vieneu import Vieneu
     kw = {"mode": "v3nano" if nano else "v3turbo"}
-    if int8 and not nano:
-        kw["precision"] = "int8"
-    tts = Vieneu(**kw)
+    if not nano:
+        if int8 and device != "dml":
+            kw["precision"] = "int8"
+        if device in ("cpu", "dml"):
+            kw["backend"] = "onnx"
+    if threads:
+        kw["threads"] = int(threads)
+    try:
+        tts = Vieneu(**kw)
+    except Exception:
+        if nano or kw.get("backend") == "onnx":
+            raise
+        sys.stderr.write(traceback.format_exc())
+        kw["backend"] = "onnx"                      # card loi -> van doc duoc bang CPU
+        tts = Vieneu(**kw)
+    backend = "dml" if device == "dml" else str(getattr(tts, "backend", "onnx"))
     sr = int(getattr(tts, "sample_rate", None) or (24000 if nano else 48000))
     enrolled.clear()
     bad.clear()
@@ -61,29 +112,56 @@ def preset_id(val):
     return best or val
 
 
+def enroll(val, path):
+    """Nap giong mau 1 lan. False = thu vien khong nap duoc, doc thang tu tep mau (ref_audio)."""
+    if val in bad:
+        return False
+    try:
+        try:
+            sig = (os.path.getsize(path), int(os.path.getmtime(path)))
+        except OSError:
+            sig = None
+        if enrolled.get(val, "-") != sig:
+            tts.add_voice(val, path)
+            enrolled[val] = sig
+        return True
+    except Exception as e:
+        bad.add(val)
+        sys.stderr.write("add_voice khong dung duoc (%s), chuyen sang ref_audio.\n" % str(e)[:80])
+        return False
+
+
 def synth(text, kind, val, path):
     import numpy as np
     if kind == "preset":
         a = tts.infer(text, voice=preset_id(val))
     else:
         a = None
-        if val not in bad:
+        if enroll(val, path):
             try:
-                try:
-                    sig = (os.path.getsize(path), int(os.path.getmtime(path)))
-                except OSError:
-                    sig = None
-                if enrolled.get(val, "-") != sig:
-                    tts.add_voice(val, path)
-                    enrolled[val] = sig
-                    bad.discard(val)
                 a = tts.infer(text, voice=val)
             except Exception as e:
                 bad.add(val)
-                sys.stderr.write("add_voice khong dung duoc (%s), chuyen sang ref_audio.\n" % str(e)[:80])
+                sys.stderr.write("Giong da nap khong doc duoc (%s), chuyen sang ref_audio.\n" % str(e)[:80])
         if a is None:
             a = tts.infer(text, ref_audio=path)
     return np.asarray(a, dtype=np.float32).reshape(-1)
+
+
+def synth_many(items, kind, val, path):
+    """Doc nhieu doan mot luot (card NVIDIA nhanh hon han khi gop)."""
+    import numpy as np
+    if not hasattr(tts, "infer_batch"):
+        for it in items:
+            write_wav(it["out"], synth(it["text"], kind, val, path))
+        return
+    if kind == "preset":
+        kw = {"voice": preset_id(val)}
+    else:
+        kw = {"voice": val} if enroll(val, path) else {"ref_audio": path}
+    out = tts.infer_batch([it["text"] for it in items], batch_size=len(items), **kw)
+    for it, a in zip(items, out):
+        write_wav(it["out"], np.asarray(a, dtype=np.float32).reshape(-1))
 
 
 def write_wav(path, a):
@@ -109,8 +187,13 @@ for line in sys.stdin:
         elif cmd == "ping":
             send({"ev": "pong"})
         elif cmd == "load":
-            presets = load(bool(c.get("nano")), bool(c.get("int8")))
-            send({"ev": "loaded", "sr": sr, "presets": presets})
+            presets = load(bool(c.get("nano")), bool(c.get("int8")), c.get("device") or "", c.get("threads") or 0)
+            send({"ev": "loaded", "sr": sr, "presets": presets, "backend": backend})
+        elif cmd == "speak_many":
+            if tts is None:
+                raise RuntimeError("Model chua duoc tai.")
+            synth_many(c["items"], c.get("kind", "custom"), c.get("val", ""), c.get("path", ""))
+            send({"ev": "done", "id": c.get("id"), "sr": sr})
         elif cmd == "speak":
             if tts is None:
                 raise RuntimeError("Model chua duoc tai.")
@@ -352,6 +435,7 @@ class Engine:
         self.tail = collections.deque(maxlen=40)
         self.on_stderr = on_stderr or (lambda s: None)
         self.sr, self.presets, self.key = 48000, [], None
+        self.device, self.backend = "", "onnx"
         self._id = 0
 
     # ------------------------------------------------------------ tien trinh
@@ -478,10 +562,16 @@ class Engine:
         t = "\n".join(list(self.tail)[-6:])
         return "Động cơ giọng đã dừng bất ngờ." + (("\n" + t) if t else "")
 
-    def load(self, nano, int8):
-        ev = self.call({"cmd": "load", "nano": bool(nano), "int8": bool(int8)})
+    def load(self, nano, int8, device="", threads=0):
+        ev = self.call({"cmd": "load", "nano": bool(nano), "int8": bool(int8), "device": device or "", "threads": int(threads or 0)})
         self.sr, self.presets, self.key = int(ev.get("sr") or 48000), list(ev.get("presets") or []), (bool(nano), bool(int8))
+        self.device, self.backend = device or "", str(ev.get("backend") or "onnx")
         return ev
+
+    def speak_many(self, pairs, kind, val, voice_path):
+        """pairs: [(chu, tep WAV ra)] - doc gop mot luot."""
+        self._id += 1
+        self.call({"cmd": "speak_many", "id": self._id, "items": [{"text": t, "out": o} for t, o in pairs], "kind": kind, "val": val, "path": voice_path})
 
     def speak(self, text, kind, val, voice_path, out_wav):
         """Doc 1 doan -> ghi WAV 16-bit mono vao out_wav. Tra ve sample rate."""

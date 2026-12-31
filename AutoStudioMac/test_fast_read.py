@@ -1,0 +1,229 @@
+# -*- coding: utf-8 -*-
+"""Doc nhanh giong ★: nhieu luong CPU, doc gop tren card, loi card quay ve CPU, luu doan da doc.
+Chay tien trinh dong co THAT voi thu vien 'vieneu' GIA (khong can model, khong can card)."""
+import json, os, shutil, sys, tempfile, threading, time, unittest, wave
+from unittest import mock
+
+import numpy as np
+
+from ninhdon import cloneproxy as CP, engine as E, fastread as F
+
+FAKE = r'''
+import os, time
+import numpy as np
+
+
+def note(s):
+    with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
+        f.write(s + "\n")
+
+
+class _T:
+    sample_rate = 48000
+
+    def __init__(self, kw):
+        self.backend = "onnx" if kw.get("backend") == "onnx" else os.environ.get("FAKE_BACKEND", "onnx")
+
+    def list_preset_voices(self):
+        return [("Giong A", "a")]
+
+    def add_voice(self, name, path):
+        pass
+
+    def _sound(self, text):
+        if self.backend == "pytorch" and os.environ.get("FAKE_CARD_BROKEN"):
+            raise RuntimeError("card hong")
+        time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
+        return np.full(24000, 0.3, np.float32)
+
+    def infer(self, text, voice=None, ref_audio=None):
+        a = self._sound(text)
+        note("infer %d %s" % (os.getpid(), text))
+        return a
+
+    def infer_batch(self, texts, voice=None, ref_audio=None, batch_size=None):
+        out = [self._sound(t) for t in texts]
+        note("batch %d %d" % (os.getpid(), len(texts)))
+        return out
+
+
+def Vieneu(**kw):
+    note("load %d %s" % (os.getpid(), ",".join("%s=%s" % kv for kv in sorted(kw.items()))))
+    return _T(kw)
+'''
+
+
+def decode(path, trim, af, cancel):
+    with wave.open(path, "rb") as w:
+        return np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").copy()
+
+
+class FastRead(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        lib = os.path.join(self.d, "lib", "vieneu")
+        os.makedirs(lib)
+        with open(os.path.join(lib, "__init__.py"), "w", encoding="utf-8") as f:
+            f.write(FAKE)
+        self.log = os.path.join(self.d, "calls.txt")
+        self.env = mock.patch.dict(os.environ, {"PYTHONPATH": os.path.dirname(lib), "FAKE_LOG": self.log, "PYTHONDONTWRITEBYTECODE": "1"})
+        self.env.start()
+        os.makedirs(os.path.join(self.d, "data", "ref"))
+        with wave.open(os.path.join(self.d, "data", "ref", "a.wav"), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(b"\x00\x00" * 24000)
+        self.put("voices.json", {"Phim": "a.wav"})
+        self.settings()
+        self.readers = []
+
+    def tearDown(self):
+        for r in self.readers:
+            r.close()
+        self.env.stop()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def put(self, name, obj):
+        with open(os.path.join(self.d, "data", name), "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False)
+
+    def settings(self, **kw):
+        self.put("settings.json", dict({"py": sys.executable}, **kw))
+
+    def reader(self):
+        r = CP.CloneVoices(os.path.join(self.d, "data"))
+        self.readers.append(r)
+        return r
+
+    def calls(self, kind):
+        try:
+            with open(self.log, encoding="utf-8") as f:
+                return [ln.split(" ", 2) for ln in f.read().splitlines() if ln.startswith(kind + " ")]
+        except OSError:
+            return []
+
+    def read(self, texts, cancel=lambda: False, workers=(1, 0), logs=None, reader=None):
+        prog = []
+        with mock.patch.object(F, "plan_workers", lambda *a: workers):
+            res, errs = (reader or self.reader()).synth_many(texts, "Phim", cancel, decode, progress=lambda d, n: prog.append((d, n)),
+                                                             log=(logs.append if logs is not None else (lambda s: None)))
+        return res, errs, prog
+
+    TEXTS = ["Đây là câu số %d của bài." % i for i in range(30)]
+
+    def test_workers_read_together_and_keep_order(self):
+        os.environ["FAKE_SLEEP"] = "0.25"
+        res, errs, prog = self.read(self.TEXTS, workers=(3, 2))
+        self.assertEqual(errs, {})
+        self.assertEqual(sorted(res), list(range(30)))
+        self.assertEqual(prog[-1], (30, 30))
+        self.assertEqual([p[0] for p in prog], list(range(1, 31)))
+        readers = {c[1] for c in self.calls("infer")}
+        self.assertEqual(len(readers), 3, "ca 3 tien trinh deu doc")
+        self.assertEqual(len(self.calls("infer")), 30, "moi doan doc dung 1 lan")
+        self.assertEqual(sum("threads=2" in c[2] and "backend=onnx" in c[2] for c in self.calls("load")), 2, "2 luong phu chay CPU, moi luong 2 nhan")
+
+    def test_stop_then_run_again_keeps_what_was_read(self):
+        os.environ["FAKE_SLEEP"] = "0.02"
+        stop = lambda: len(self.calls("infer")) >= 10
+        with self.assertRaises(E.EngineError):
+            self.read(self.TEXTS, cancel=stop)
+        first = len(self.calls("infer"))
+        self.assertTrue(10 <= first < 30, first)
+        logs = []
+        res, errs, prog = self.read(self.TEXTS, logs=logs)
+        self.assertEqual((len(res), errs), (30, {}))
+        self.assertLessEqual(len(self.calls("infer")), 31, "khong doc lai cac doan da xong")
+        self.assertTrue(any("Dùng lại" in s for s in logs))
+        loads = len(self.calls("load"))
+        res, errs, prog = self.read(self.TEXTS)
+        self.assertEqual((len(res), prog[-1]), (30, (30, 30)))
+        self.assertEqual(len(self.calls("load")), loads, "moi thu da luu: khong can nap model")
+
+    def test_few_lines_are_read_fresh_each_time(self):
+        self.read(self.TEXTS[:3]); self.read(self.TEXTS[:3])
+        self.assertEqual(len(self.calls("infer")), 6)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "data", "tts_cache")))
+
+    def test_nvidia_card_reads_in_batches(self):
+        os.environ["FAKE_BACKEND"] = "pytorch"
+        self.settings(gpu="cuda")
+        res, errs, prog = self.read(self.TEXTS, workers=(3, 2))
+        self.assertEqual((len(res), errs, prog[-1]), (30, {}, (30, 30)))
+        self.assertEqual([c[2] for c in self.calls("batch")], ["16", "14"])
+        self.assertEqual(len(self.calls("load")), 1, "doc bang card thi khong mo them luong CPU")
+
+    def test_broken_card_goes_back_to_cpu(self):
+        os.environ["FAKE_BACKEND"] = "pytorch"
+        os.environ["FAKE_CARD_BROKEN"] = "1"
+        self.settings(gpu="cuda")
+        logs = []
+        res, errs, prog = self.read(self.TEXTS, logs=logs)
+        self.assertEqual((len(res), errs, prog[-1]), (30, {}, (30, 30)))
+        self.assertTrue(any("CPU" in s for s in logs), logs)
+
+    def test_dead_extra_worker_gives_its_line_back(self):
+        main = object()
+        dead = mock.MagicMock()
+
+        def one(engine, part):
+            if engine is dead:
+                raise E.EngineError("chet")
+            time.sleep(0.01)
+            return part * 2
+        out, logs = {}, []
+        F.read(main, range(20), one, lambda: False, out, helpers=[dead], start=lambda x: None, log=logs.append)
+        self.assertEqual(out, {i: i * 2 for i in range(20)})
+
+    def test_pick_card_and_workers(self):
+        self.assertEqual(F.pick_card(["Intel(R) UHD Graphics", "NVIDIA GeForce RTX 3060"]), ("cuda", "NVIDIA GeForce RTX 3060"))
+        self.assertEqual(F.pick_card(["AMD Radeon RX 6600"])[0], "dml")
+        self.assertEqual(F.pick_card(["Intel(R) Iris(R) Xe Graphics"])[0], "dml")
+        self.assertEqual(F.pick_card(["Microsoft Basic Display Adapter"]), ("", ""))
+        self.assertEqual(F.plan_workers(12, 16), (3, 2))
+        self.assertEqual(F.plan_workers(16, 16), (4, 2))
+        self.assertEqual(F.plan_workers(4, 16), (1, 0))
+        self.assertEqual(F.plan_workers(16, 2.5), (1, 0))
+
+    def test_card_is_kept_only_when_it_is_faster(self):
+        os.environ["FAKE_SLEEP"] = "0.05"
+        os.environ["FAKE_BACKEND"] = "pytorch"
+        cpu, card, n = F.benchmark(sys.executable, os.path.join(self.d, "engine"), False, False, "cuda", lambda: False)
+        self.assertGreater(cpu, 0)
+        self.assertIsNotNone(card)
+        os.environ["FAKE_BACKEND"] = "onnx"
+        cpu, card, n = F.benchmark(sys.executable, os.path.join(self.d, "engine"), False, False, "cuda", lambda: False)
+        self.assertIsNone(card, "thu vien khong chay duoc tren card thi khong tinh la card")
+
+
+class SetupCard(unittest.TestCase):
+    """Cai thu vien cho card: khong chay pip that."""
+    def run_setup(self, kind, checks, rc=lambda args: 0):
+        cmds = []
+        it = iter(checks)
+
+        def stream(cmd, log, cancel=None):
+            cmds.append(" ".join(cmd[3:]))
+            return rc(cmd)
+        with mock.patch.object(E, "_stream", stream), mock.patch.object(F, "_check", lambda py, code: next(it)):
+            F.setup_card("python", kind, lambda s: None)
+        return cmds
+
+    def test_nvidia_already_ready_installs_nothing(self):
+        self.assertEqual(self.run_setup("cuda", [True]), [])
+
+    def test_nvidia_installs_cuda_torch(self):
+        cmds = self.run_setup("cuda", [False, True])
+        self.assertIn("uninstall -y torch torchaudio", cmds[0])
+        self.assertIn("cu128", cmds[1])
+
+    def test_amd_failure_puts_the_cpu_library_back(self):
+        with self.assertRaises(E.EngineError):
+            self.run_setup("dml", [False], rc=lambda cmd: 1 if "onnxruntime-directml" in cmd and "install" in cmd and "uninstall" not in cmd else 0)
+        cmds = []
+        with mock.patch.object(E, "_stream", lambda cmd, log, cancel=None: cmds.append(cmd[3:]) or 1), mock.patch.object(F, "_check", lambda py, code: False):
+            with self.assertRaises(E.EngineError):
+                F.setup_card("python", "dml", lambda s: None)
+        self.assertEqual(cmds[-1], ["install", "--force-reinstall", "--no-deps", "onnxruntime"])
+
+
+if __name__ == "__main__":
+    unittest.main()

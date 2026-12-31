@@ -3,12 +3,15 @@
 
 Dung chung du lieu cua tab: thu muc du lieu ninhdon (settings.json: moi truong Python / model, voices.json + ref/: giong mau).
 Khong dung Tk: nhan `engine` (E.Engine dang chay cua tab neu co, de khong nap model hai lan) hoac tu tao tien trinh rieng."""
-import json, os, tempfile, time
+import hashlib, json, os, shutil, tempfile, time
 
 from . import engine as E
+from . import fastread as F
 from .plan import DEFAULT_VOICES, ENGINES, build_plan
 
 SPOKEN_LIMIT = 320
+KEEP_MIN = 8              # tu chung nay cau tro len thi luu tung doan da doc: bam Dung / loi giua chung, chay lai khong mat
+KEEP_DAYS = 7
 
 
 def _read_json(path, default):
@@ -82,18 +85,24 @@ class CloneVoices:
         return ""
 
     # ------------------------------------------------------------ dong co
-    def _engine(self, log):
-        if self.eng is not None and getattr(self.eng, "alive", False):
-            return self.eng
+    def _engine(self, log, device=None):
+        """device None: dung dong co cua tab neu dang chay, khong thi khoi dong theo lua chon da do (settings "gpu")."""
+        if device is None:
+            if self.eng is not None and getattr(self.eng, "alive", False):
+                return self.eng
+            device = str(self.settings().get("gpu") or "")
         nano, int8 = self.model_flags()
         if self.owned is None:
             self.owned = E.Engine(on_stderr=lambda s: None)
-        if not (self.owned.alive and self.owned.key == (nano, int8)):
+        if not (self.owned.alive and self.owned.key == (nano, int8) and getattr(self.owned, "device", "") == device):
             log("Đang tải model giọng ★ (lần đầu có thể vài phút)…")
-            ff = self.find_ffmpeg() if self.find_ffmpeg else ""
-            self.owned.start(self.python(), self.p("engine"), extra_path=(os.path.dirname(ff) if ff else self.tools_dir) or None)
-            self.owned.load(nano, int8)
+            self.owned.start(self.python(), self.p("engine"), extra_path=self._extra_path())
+            self.owned.load(nano, int8, device)
         return self.owned
+
+    def _extra_path(self):
+        ff = self.find_ffmpeg() if self.find_ffmpeg else ""
+        return (os.path.dirname(ff) if ff else self.tools_dir) or None
 
     def close(self):
         """Tat tien trinh rieng (khong dong dong co cua tab, neu dung chung)."""
@@ -104,17 +113,33 @@ class CloneVoices:
                 pass
             self.owned = None
 
+    # ------------------------------------------------------------ doan da doc
+    def _store(self):
+        """Thu muc luu cac doan da doc (de chay lai khong phai doc lai); don tep cu hon 7 ngay."""
+        d = self.p("tts_cache")
+        try:
+            os.makedirs(d, exist_ok=True)
+            old = time.time() - KEEP_DAYS * 86400
+            for f in os.scandir(d):
+                if f.is_file() and f.stat().st_mtime < old:
+                    os.remove(f.path)
+        except OSError:
+            pass
+        return d if os.path.isdir(d) else ""
+
     # ------------------------------------------------------------ doc
     def synth_many(self, texts, name, cancel, decode, progress=None, log=lambda s: None, limit=SPOKEN_LIMIT, af=None, trim=True, comma=0.0, preset=False):
-        """texts: list chu. decode(path, trim, af, cancel) -> PCM (audio.decode). -> (res{k: PCM}, errs{k: Exception}); doc lan luot (mot tien trinh, mot model).
+        """texts: list chu. decode(path, trim, af, cancel) -> PCM (audio.decode). -> (res{k: PCM}, errs{k: Exception}).
         Moi cau chia theo cau / doan <= limit ky tu (cau tieng Anh co so thi doi so sang chu), cac doan noi bang 0,12 giay lang;
-        comma > 0: them nghi nhe o dau phay / dau cau trong cau (moi ve doc rieng)."""
+        comma > 0: them nghi nhe o dau phay / dau cau trong cau (moi ve doc rieng).
+        Nhieu cau: doc nhieu luong CPU cung luc, hoac doc gop tren card NVIDIA; doan da doc duoc luu lai."""
         import numpy as np, audio, textplan
         err = self.check_env("Giọng VieNeu") if preset else self.check([name])
         if err:
             raise CloneError(err)
-        eng = self._engine(log)
+        eng = None
         if preset:
+            eng = self._engine(log)
             have = [str(r[1]) for r in (getattr(eng, "presets", None) or []) if len(r) >= 2]
             if have and name not in have:
                 raise CloneError("bộ giọng trong máy chưa có «%s». Mở tab «Trình đọc văn bản» bấm «Cài đặt» để cập nhật, hoặc chọn giọng khác." % name)
@@ -125,43 +150,164 @@ class CloneVoices:
                 except OSError:
                     pass
         vpath = "" if preset else self.path_of(name)
-        res, errs = {}, {}
+        kind = "preset" if preset else "custom"
+        res, errs, plans, users, left = {}, {}, {}, {}, {}
+        total, t0 = len(texts), time.time()
+        for k, text in enumerate(texts):
+            try:
+                items = [(typ, v) for typ, v in build_plan(text, 0.0, 0.0, limit, keep_tags=True, en_numbers=True, comma_pause=comma) if typ == "pause" or textplan.speakable(v)]
+                if not any(typ == "text" for typ, _ in items):
+                    raise CloneError("không có chữ để đọc")
+            except Exception as e:
+                errs[k] = e
+                continue
+            plans[k] = items
+            need = {v for typ, v in items if typ == "text"}
+            left[k] = len(need)
+            for part in need:
+                users.setdefault(part, []).append(k)
+        parts = list(dict.fromkeys(v for k in plans for typ, v in plans[k] if typ == "text"))
+        count = [len(errs)]
+
+        def done(part):
+            for k in users.get(part, ()):
+                left[k] -= 1
+                if not left[k]:
+                    count[0] += 1
+                    if progress:
+                        progress(count[0], total)
+
+        if errs and progress:
+            progress(count[0], total)
         tmpd = tempfile.mkdtemp(prefix="autostudio_clone_")
-        wav = os.path.join(tmpd, "chunk.wav")
-        t0 = time.time()
+        store = self._store() if len(texts) >= KEEP_MIN else ""
+        sig = ""
+        if store:
+            try:
+                st = os.stat(vpath) if vpath else None
+                sig = json.dumps([kind, name, list(self.model_flags()), [st.st_size, int(st.st_mtime)] if st else 0], ensure_ascii=False)
+            except OSError:
+                sig = json.dumps([kind, name, list(self.model_flags())], ensure_ascii=False)
+
+        def saved(part):
+            return os.path.join(store, hashlib.sha1((sig + part).encode("utf-8")).hexdigest() + ".wav") if store else ""
+
+        def fresh():
+            fd, wav = tempfile.mkstemp(suffix=".tmp.wav", dir=store or tmpd)
+            os.close(fd)
+            return wav
+
+        def sound(part, wav):
+            """WAV vua doc (hoac da luu) -> PCM; doan hop le thi giu lai cho lan sau."""
+            keep = saved(part)
+            a = decode(wav, trim, af, cancel)
+            if len(a) < audio.SR * 0.05:
+                try:
+                    os.remove(wav)
+                except OSError:
+                    pass
+                raise CloneError("giọng ★ trả về âm thanh rỗng cho: " + part[:40])
+            if keep and wav != keep:
+                try:
+                    os.replace(wav, keep)
+                except OSError:
+                    pass
+            return a
+
+        def one(engine, part):
+            wav = fresh()
+            try:
+                engine.speak(part, kind, name, vpath, wav)
+                return sound(part, wav)
+            finally:
+                if wav.startswith(tmpd) is False and os.path.isfile(wav):
+                    try:
+                        os.remove(wav)                            # ban nhap con sot trong thu muc luu
+                    except OSError:
+                        pass
+
+        out = {}
+
+        def read_all(engine, todo):
+            if getattr(engine, "backend", "") == "pytorch" and len(todo) > 1:      # card NVIDIA: doc gop
+                for i in range(0, len(todo), F.BATCH):
+                    if cancel():
+                        raise E.EngineError("Đã dừng")
+                    group = [(part, fresh()) for part in todo[i:i + F.BATCH]]
+                    try:
+                        engine.speak_many(group, kind, name, vpath)
+                    except E.EngineError as ex:
+                        if cancel() or not engine.alive:
+                            raise
+                        log("Đọc gộp lỗi (%s), đọc từng câu…" % str(ex)[:80])
+                        F.read(engine, [part for part, _ in group], one, cancel, out, done=done)
+                        continue
+                    for part, wav in group:
+                        try:
+                            out[part] = sound(part, wav)
+                        except Exception as ex:
+                            out[part] = ex
+                        done(part)
+                return
+            helpers, start = [], None
+            if len(todo) >= F.POOL_MIN and getattr(engine, "backend", "onnx") == "onnx" and getattr(engine, "device", "") not in F.CARD and self.python():
+                n, threads = F.plan_workers()
+                if n > 1:
+                    nano, int8 = self.model_flags()
+                    py, extra = self.python(), self._extra_path()
+                    helpers = [E.Engine() for _ in range(n - 1)]
+
+                    def start(x):
+                        x.start(py, self.p("engine"), extra_path=extra)
+                        x.load(nano, int8, "cpu", threads)
+                    log("Đọc bằng %d luồng cùng lúc…" % n)
+            F.read(engine, todo, one, cancel, out, helpers=helpers, start=start, done=done, log=log)
+
         try:
-            for k, text in enumerate(texts):
+            todo = []
+            for part in parts:
+                keep = saved(part)
+                if keep and os.path.isfile(keep):
+                    try:
+                        out[part] = sound(part, keep)
+                        os.utime(keep)
+                        done(part)
+                        continue
+                    except CloneError:
+                        pass
+                todo.append(part)
+            if len(todo) < len(parts):
+                log("Dùng lại %d đoạn đã đọc lần trước." % (len(parts) - len(todo)))
+            if todo:
                 if cancel():
                     raise E.EngineError("Đã dừng")
-                items = [(typ, v) for typ, v in build_plan(text, 0.0, 0.0, limit, keep_tags=True, en_numbers=True, comma_pause=comma) if typ == "pause" or textplan.speakable(v)]
-                arrs, wait = [], None
+                eng = eng or self._engine(log)
                 try:
-                    if not any(typ == "text" for typ, _ in items):
-                        raise CloneError("không có chữ để đọc")
-                    for typ, part in items:
-                        if typ == "pause":
-                            wait = part                                  # nghi nhe o dau phay: dung cho doan chu ke tiep
-                            continue
-                        eng.speak(part, "preset" if preset else "custom", name, vpath, wav)
-                        a = decode(wav, trim, af, cancel)
-                        if len(a) < audio.SR * 0.05:
-                            raise CloneError("giọng ★ trả về âm thanh rỗng cho: " + part[:40])
-                        if arrs:
-                            arrs.append(audio.silence(0.12 if wait is None else wait))
-                        arrs.append(a)
-                        wait = None
-                    res[k] = np.concatenate(arrs)
+                    read_all(eng, todo)
                 except E.EngineError:
-                    raise
-                except Exception as e:                            # mot cau loi (khong phai dong co chet) thi bo qua cau do, doc tiep
-                    errs[k] = e
-                if progress:
-                    progress(k + 1, len(texts))
+                    if cancel() or getattr(eng, "device", "") not in F.CARD:
+                        raise
+                    log("Card đồ họa báo lỗi, đọc tiếp bằng CPU…")
+                    self.close()
+                    eng = self._engine(log, device="cpu")
+                    read_all(eng, [part for part in todo if part not in out])
+            for k, items in plans.items():
+                arrs, wait = [], None
+                for typ, v in items:
+                    if typ == "pause":
+                        wait = v                                  # nghi nhe o dau phay: dung cho doan chu ke tiep
+                        continue
+                    a = out[v]
+                    if isinstance(a, Exception):                  # mot cau loi (khong phai dong co chet) thi bo qua cau do
+                        errs[k] = a
+                        break
+                    if arrs:
+                        arrs.append(audio.silence(0.12 if wait is None else wait))
+                    arrs.append(a)
+                    wait = None
+                else:
+                    res[k] = np.concatenate(arrs)
         finally:
-            try:
-                import shutil
-                shutil.rmtree(tmpd, ignore_errors=True)
-            except Exception:
-                pass
+            shutil.rmtree(tmpd, ignore_errors=True)
         log("Đọc %d câu bằng giọng %s %s mất %.1f giây" % (len(texts), "VieNeu" if preset else "★", name, time.time() - t0))
         return res, errs

@@ -1,0 +1,5 @@
+Auto Studio 2.6.48
+
+- Giọng ★ clone / giọng VieNeu: đọc nhiều dòng thì tự chạy nhiều luồng cùng lúc (tab Tự động, Lồng tiếng SRT, Edit), số luồng theo CPU và RAM của máy.
+- Nút «⚡ Dùng card đồ họa» ở tab «Trình đọc văn bản»: NVIDIA đọc gộp trên card, AMD / Intel chạy qua DirectML. App đọc thử trên chính máy đó, card nhanh hơn mới dùng.
+- Đọc nhiều dòng mà bấm Dừng hoặc lỗi giữa chừng: chạy lại không phải đọc lại các đoạn đã xong.

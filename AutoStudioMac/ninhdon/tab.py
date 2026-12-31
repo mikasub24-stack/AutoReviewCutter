@@ -17,7 +17,7 @@ import appinfo, tools, tabs
 import theme as T
 from theme import Btn, Switch, Seg, Slider, Bar, VScroll, card, entry as t_entry, textbox
 
-from . import clonevoice as CV, engine as E, online as O, langs as L, rounded as R
+from . import clonevoice as CV, engine as E, fastread as F, online as O, langs as L, rounded as R
 from .plan import ENGINES, SOURCES, SRC_VIENEU, SRC_MS, SRC_AZ, DEFAULT_VOICES, BAD_FN, build_plan, first_sentence_name, unique_base, fmt_t
 
 KEY = "ninhdon"                                       # khoa tab / thu muc du lieu / giay phep: GIU NGUYEN du da doi ten hien thi
@@ -68,6 +68,7 @@ class Page(tk.Frame):
         self.q, self.errq, self.stop_ev = queue.Queue(), queue.Queue(), threading.Event()
         self.busy = self.loading = self.installing = self.netbusy = False
         self.py, self.installed, self.checked, self.preview_mode = "", False, False, False
+        self.card = ("", "")                               # card do hoa cua may: ("cuda" | "dml" | "", ten)
         self.vmap, self._last_progress = {}, ""
         self.cfg = {"source": SRC_VIENEU, "engine": ENGINES[0], "int8": False, "voice": "★ Ninh Đôn", "ms_voice": O.ms_label(O.MS_DEFAULT), "az_voice": "", "ms_lang": "", "az_lang": "",
                     "az_key": "", "az_region": "southeastasia", "sgap": "0.35", "gap": "0.8", "comma": "0.15", "speed": 100, "mp3": True, "auto": True, "name": "", "py": "",
@@ -274,6 +275,12 @@ class Page(tk.Frame):
         self.int8 = tk.BooleanVar(value=bool(self.cfg["int8"]))
         Switch(r, "int8 (nhanh ~1.6×, cần CPU có VNNI)", self.int8).pack(side="left", padx=6)
         tk.Label(self.pn_model, text="Đổi model / int8 sẽ có tác dụng ở lần đọc kế tiếp (tool tự tải lại model).", bg=PANEL, fg=MUTED, font=T.FONTS).pack(anchor="w", pady=(8, 0))
+        r = tk.Frame(self.pn_model, bg=PANEL)
+        r.pack(fill="x", pady=(8, 0))
+        self.b_gpu = R.RBtn(r, "⚡ Dùng card đồ họa", self.gpu_clicked, kind="soft", pady=4, font=T.FONT)
+        self.b_gpu.pack(side="left")
+        self.lbl_gpu = tk.Label(r, text="", bg=PANEL, fg=MUTED, font=T.FONTS, anchor="w", justify="left", wraplength=640)
+        self.lbl_gpu.pack(side="left", padx=12)
 
         # ---- 4. doc + luu
         c = R.rcard(body, 4, "Đọc & lưu")
@@ -539,6 +546,10 @@ class Page(tk.Frame):
         self.b_load.config(state=st(self.py and self.installed and not loaded))
         self.b_unload.config(state=st(loaded))
         self.b_env.config(state=st(True))
+        on = self.cfg.get("gpu") in F.CARD
+        self.b_gpu.config(text="Tắt card, đọc bằng CPU" if on else "⚡ Dùng card đồ họa", state=st(on or (self.py and self.installed and self.card[0])))
+        self.lbl_gpu.config(text=("✔ Đang đọc bằng card %s" % self.card[1]) if on else
+                            (("Card: %s (chưa dùng)" % self.card[1]) if self.card[0] else "Không thấy card đồ họa: đọc bằng CPU."), fg=GREEN if on else MUTED)
         self.go.config(state="normal" if not self.busy else "disabled")
         self.lbl_env.config(text=("Python đang dùng: %s" % self.py) if self.py else "")
         if self.busy or self.installing or self.loading:
@@ -558,6 +569,7 @@ class Page(tk.Frame):
         def work():
             py = self.env_python()
             self.q.put(("env", py, bool(py) and E.has_vieneu(py)))
+            self.q.put(("card",) + F.pick_card(F.gpu_names()))
         threading.Thread(target=work, daemon=True).start()
 
     def pick_env(self):
@@ -626,6 +638,50 @@ class Page(tk.Frame):
                 self.q.put(("setup", False, str(e)))
         threading.Thread(target=work, daemon=True).start()
 
+    def gpu_clicked(self):
+        """Bat: cai thu vien cho card roi do thu, nhanh hon CPU moi dung. Tat: ve CPU."""
+        if self.installing or self.busy or self.loading:
+            return
+        if self.cfg.get("gpu") in F.CARD:
+            self.cfg["gpu"] = "cpu"
+            self.save()
+            self.eng.stop()
+            self.set_status("Đã tắt card, đọc bằng CPU.")
+            self.update_engine_ui()
+            return
+        kind, name = self.card
+        if not (kind and self.py and self.installed):
+            return
+        size = "khoảng 3,5 GB" if kind == "cuda" else "vài chục MB"
+        if not messagebox.askyesno("Dùng card đồ họa", "Card: %s\n\nTool tải thêm %s (chỉ 1 lần), rồi đọc thử trên máy này. Card nhanh hơn CPU thì dùng, không thì giữ CPU.\n"
+                                   "Đừng đọc giọng ở tab khác trong lúc này.\n\nLàm ngay?" % (name, size), parent=self):
+            return
+        nano, int8 = "Nano" in self.eng_v.get(), bool(self.int8.get())
+        py = self.py
+        ff = tools.find_ffmpeg(appinfo.APP_DIR)
+        extra = os.path.dirname(ff) if ff else tools.TOOLS
+        self.eng.stop()                                    # pip khong thay duoc thu vien dang duoc nap
+        self.installing = True
+        self.stop_ev.clear()
+        self.update_engine_ui()
+        self.set_status("Đang chuẩn bị card đồ họa…")
+
+        def work():
+            log = lambda s: self.q.put(("log", s))
+            try:
+                F.setup_card(py, kind, log, self.stop_ev.is_set)
+                cpu, card, n = F.benchmark(py, self.p("engine"), nano, int8, kind, self.stop_ev.is_set, log, extra_path=extra)
+                if card is not None and card < cpu * 0.9:
+                    self.q.put(("gpu", kind))
+                    msg = "Đã bật card: đọc thử 12 câu hết %.0f giây, CPU (%d luồng) hết %.0f giây." % (card, n, cpu)
+                else:
+                    self.q.put(("gpu", "cpu"))
+                    msg = ("Giữ CPU: card hết %.0f giây, CPU (%d luồng) hết %.0f giây." % (card, n, cpu)) if card is not None else "Card này chưa chạy được, máy vẫn đọc bằng CPU."
+                self.q.put(("setup", True, msg))
+            except Exception as e:
+                self.q.put(("setup", False, str(e)))
+        threading.Thread(target=work, daemon=True).start()
+
     def load_clicked(self):
         if self.busy or self.loading or self.installing:
             return
@@ -647,11 +703,12 @@ class Page(tk.Frame):
         """Chay trong luong nen: khoi dong tien trinh dong co (neu chua) + tai model."""
         if not (self.py and self.installed):
             raise RuntimeError("Chưa cài đặt môi trường giọng nói.")
-        if self.eng.alive and self.eng.key == (nano, int8):
+        device = str(self.cfg.get("gpu") or "")
+        if self.eng.alive and self.eng.key == (nano, int8) and getattr(self.eng, "device", "") == device:
             return
         ff = tools.find_ffmpeg(appinfo.APP_DIR)
         self.eng.start(self.py, self.p("engine"), extra_path=os.path.dirname(ff) if ff else tools.TOOLS)
-        self.eng.load(nano, int8)
+        self.eng.load(nano, int8, device)
 
     def unload(self):
         if self.busy or self.loading:
@@ -1121,6 +1178,12 @@ class Page(tk.Frame):
                         if self.installed and not self.presets_cache and self.cur_src == SRC_VIENEU and not (self.busy or self.loading or self.installing):
                             self.log("Chưa có danh sách giọng có sẵn — tự tải model một lần để lấy đủ giọng.")
                             self.load_clicked()
+                elif k == "card":
+                    self.card = (ev[1], ev[2])
+                    self.update_engine_ui()
+                elif k == "gpu":
+                    self.cfg["gpu"] = ev[1]
+                    self.save()
                 elif k == "loading":
                     self.loading = bool(ev[1])
                     self.update_engine_ui()
