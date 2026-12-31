@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.48"
+VERSION = "2.6.49"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,11 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.49", [
+        "Giọng mới «Nữ Bắc Ấm» và «Nữ Thuyết Minh» (kiểu thuyết minh phim): ở «Trình đọc văn bản» bấm «Thêm giọng clone», chọn file mẫu của giọng là có cả hai; dùng được ở Lồng tiếng và Edit.",
+        "Hai giọng mới đọc bằng card đồ họa như các giọng khác khi bật «⚡ Dùng card đồ họa»: NVIDIA đọc gộp nhiều đoạn cùng lúc, AMD / Intel chạy qua DirectML.",
+        "SmartCut / Tự dựng: loại cả tấm bìa ghép nhiều ảnh có tiêu đề rất to.",
+    ]),
     ("2.6.48", [
         "Giọng ★ clone / giọng VieNeu: đọc nhiều dòng thì tự chạy nhiều luồng cùng lúc (tab Tự động, Lồng tiếng SRT, Edit), số luồng theo CPU và RAM của máy.",
         "Nút «⚡ Dùng card đồ họa» ở tab «Trình đọc văn bản»: NVIDIA đọc gộp trên card, AMD / Intel chạy qua DirectML. App đọc thử trên chính máy đó, card nhanh hơn mới dùng.",

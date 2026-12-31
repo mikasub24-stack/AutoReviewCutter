@@ -1,0 +1,5 @@
+Auto Studio 2.6.49
+
+- Giọng mới «Nữ Bắc Ấm» và «Nữ Thuyết Minh» (kiểu thuyết minh phim): ở «Trình đọc văn bản» bấm «Thêm giọng clone», chọn file mẫu của giọng là có cả hai; dùng được ở Lồng tiếng và Edit.
+- Hai giọng mới đọc bằng card đồ họa như các giọng khác khi bật «⚡ Dùng card đồ họa»: NVIDIA đọc gộp nhiều đoạn cùng lúc, AMD / Intel chạy qua DirectML.
+- SmartCut / Tự dựng: loại cả tấm bìa ghép nhiều ảnh có tiêu đề rất to.

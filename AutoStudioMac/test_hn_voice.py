@@ -27,7 +27,7 @@ def note(**kw):
 
 class Vieneu:
     sample_rate = 48000
-    backend = "onnx"
+    backend = os.environ.get("FAKE_BACKEND", "onnx")
 
     def __init__(self, **kw):
         pass
@@ -44,8 +44,9 @@ class Vieneu:
         return np.concatenate([np.zeros(14400, np.float32), tone, np.zeros(19200, np.float32)])      # 0,3 s lang dau, 0,4 s lang cuoi
 
     def infer_batch(self, texts, batch_size=1, **kw):
-        note(call="infer_batch", n=len(texts))
-        return [self.infer(t, **kw) for t in texts]
+        note(call="infer_batch", n=len(texts), **kw)
+        tone = (0.3 * np.sin(2 * np.pi * 220 * np.arange(48000) / 48000)).astype(np.float32)
+        return [np.concatenate([np.zeros(14400, np.float32), tone, np.zeros(19200, np.float32)]) for _ in texts]
 '''
 
 
@@ -157,6 +158,32 @@ class HnVoice(unittest.TestCase):
         tone(other, 24000, 24000 * 4, 150)
         eng.speak("Giọng khác.", "custom", "khác", other, out)
         self.assertEqual([c["call"] for c in calls()], ["add_voice", "infer"])
+
+    def test_card_batch_reads_both_voices_together(self):
+        ref, _ = self.add(self.new)
+        fake = os.path.join(self.d, "fake")
+        os.makedirs(fake)
+        with open(os.path.join(fake, "vieneu.py"), "w", encoding="utf-8") as fh:
+            fh.write(FAKE_VIENEU)
+        log = os.path.join(self.d, "log.jsonl")
+        eng = E.Engine()
+        self.addCleanup(eng.stop)
+        eng.start(sys.executable, os.path.join(self.d, "worker"), env_extra={"PYTHONPATH": fake, "FAKE_LOG": log, "FAKE_BACKEND": "pytorch"})
+        eng.load(False, False, "cuda")                                                  # card NVIDIA
+        self.assertEqual(eng.backend, "pytorch")
+        for name, want in ((CV.HN_NAME, (.72, 20, .92)), (CV.TM_NAME, (.8, 25, .95))):
+            path = os.path.join(self.ref, self.voices[name])
+            pairs = [("Một.", os.path.join(self.d, "a.wav")), ("Hai.", os.path.join(self.d, "b.wav"))]
+            eng.speak_many(pairs, "custom", name, path)
+            with open(log, encoding="utf-8") as fh:
+                got = [json.loads(x) for x in fh]
+            os.remove(log)
+            self.assertEqual([c["call"] for c in got], ["infer_batch"])                 # ca 2 doan doc gop 1 luot tren card
+            c = got[0]
+            self.assertEqual((c["n"], c["ref_audio"], c["denoise"], c["temperature"], c["top_k"], c["top_p"]), (2, path, False) + want)
+            for _, out in pairs:
+                self.assertEqual(pcm(out)[0], 48000)
+                self.assertLess(len(pcm(out)[1]) / 2 / 48000, 1.15)                     # van cat im lang nhu doc tung doan
 
 
 if __name__ == "__main__":

@@ -248,17 +248,29 @@ def hn_tempo(a, sr, rate):
     return np.frombuffer(r.stdout, dtype="<f4").astype(np.float32)
 
 
-def hn_synth(text, path, style):
-    import numpy as np
-    temperature, top_k, top_p = (.8, 25, .95) if style == "tm" else (.72, 20, .92)      # thuyet minh: len xuong giong nhieu hon
+def hn_args(path, style):
+    """Tham so doc chung cho 1 doan va cho doc gop, de hai cach ra cung mot kieu giong."""
     if sr != 48000:
         raise ValueError("Chọn VieNeu v3 Turbo 48 kHz cho giọng Nữ Bắc Ấm.")
+    temperature, top_k, top_p = (.8, 25, .95) if style == "tm" else (.72, 20, .92)      # thuyet minh: len xuong giong nhieu hon
+    return dict(ref_audio=path, denoise=False, temperature=temperature, top_k=top_k, top_p=top_p)
+
+
+def hn_synth(text, path, style):
+    import numpy as np
+    kw = hn_args(path, style)
     rng = np.random.get_state()
     try:
         np.random.seed(56)
-        a = tts.infer(text, ref_audio=path, denoise=False, temperature=temperature, top_k=top_k, top_p=top_p)
+        a = tts.infer(text, **kw)
     finally:
         np.random.set_state(rng)
+    return hn_finish(a, style)
+
+
+def hn_finish(a, style):
+    """Phan xu ly sau khi mo hinh doc xong 1 doan."""
+    import numpy as np
     a = np.asarray(a, dtype=np.float32).reshape(-1)
     if not a.size or not np.isfinite(a).all() or np.max(np.abs(a)) < 1e-5:
         raise ValueError("Giọng Nữ Bắc Ấm trả về âm thanh trống hoặc lỗi.")
@@ -291,8 +303,13 @@ def synth(text, kind, val, path):
 def synth_many(items, kind, val, path):
     """Doc nhieu doan mot luot (card NVIDIA nhanh hon han khi gop)."""
     import numpy as np
-    # Giữ cùng ngữ điệu ở cả nghe thử và đọc nhiều dòng trên card.
-    if is_hn(kind, path) is not None or not hasattr(tts, "infer_batch"):
+    style = is_hn(kind, path)
+    if style is not None and backend == "pytorch" and hasattr(tts, "infer_batch"):      # card NVIDIA: doc gop, cung tham so voi doc tung doan
+        out = tts.infer_batch([it["text"] for it in items], batch_size=len(items), **hn_args(path, style))
+        for it, a in zip(items, out):
+            write_wav(it["out"], hn_finish(a, style))
+        return
+    if style is not None or not hasattr(tts, "infer_batch"):
         for it in items:
             write_wav(it["out"], synth(it["text"], kind, val, path))
         return
