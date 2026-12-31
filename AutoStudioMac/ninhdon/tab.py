@@ -864,6 +864,8 @@ class Page(tk.Frame):
             return
         self.save_voices()
         notes = []
+        if is_hn and saved != CV.TM_NAME and CV.TM_NAME in self.voices:
+            notes.append("thêm cả giọng «%s»" % CV.TM_NAME)
         if self.cur_src != SRC_VIENEU:                                     # giong clone chi chay bang VieNeu -> TU chuyen sang, khong hoi
             self.src.set(SRC_VIENEU)                                       # trace «write» tu goi apply_source()
             notes.append("đã tự chuyển sang nguồn Ninh Đôn · VieNeu")

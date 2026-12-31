@@ -49,6 +49,8 @@ HN_NAME = "Nữ Bắc Ấm"
 HN_SOURCE = "0a2bc7a8e3572dcacd6b32bf8ae86f36807d279fecc6c38e4b9ed7d7d28e13ad"
 HN_REF = "2be2efcd609eeea38ef700918ed99425115cf30fd506f979ede297b3240069b6"
 HN_NEW = "8a56fd9a1863b1d05c6876acd54e5701bd4e6c702a8ff10fd16f5accd1c1b967"    # mau moi: 6,08 giay, 48 kHz, dung nguyen file
+TM_NAME = "Nữ Thuyết Minh"         # giong thu hai tu cung mau: kieu thuyet minh phim
+TM_PAD = bytes(7680)                # them 0,08 giay lang vao cuoi mau de tien trinh giong nhan ra kieu doc (thu vien tu cat lang khi doc mau)
 
 
 def hn_reference(src):
@@ -124,7 +126,20 @@ def add(voices, ref_dir, src, name, ffmpeg=None, overwrite=False, max_sec=MAX_SE
             except OSError:
                 pass
     voices[nm] = fn
+    if hn is not None and hn[0] == 48000 and nm != TM_NAME:
+        _add_narrator(voices, ref_dir, hn)
     return nm, (sec if sec is not None else 0.0)
+
+
+def _add_narrator(voices, ref_dir, hn):
+    """Tao them giong «Nữ Thuyết Minh» canh giong chinh (cung mau). Khong de len giong khac trung ten."""
+    fn = file_for(TM_NAME)
+    if voices.get(TM_NAME, fn) != fn or any(f == fn for o, f in voices.items() if o != TM_NAME):
+        return
+    with wave.open(os.path.join(ref_dir, fn), "wb") as w:
+        w.setparams((1, 2, hn[0], 0, "NONE", "not compressed"))
+        w.writeframes(hn[1] + TM_PAD)
+    voices[TM_NAME] = fn
 
 
 def rename(voices, ref_dir, old, new):

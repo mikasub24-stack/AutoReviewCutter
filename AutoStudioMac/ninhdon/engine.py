@@ -164,15 +164,16 @@ def enroll(val, path):
         return False
 
 
-# (tan so, so mau) -> (ma kiem PCM, co chinh do am hay khong). Mau moi da la am thanh mong muon nen khong chinh them.
+# (tan so, so mau) -> (ma kiem PCM, kieu doc). "goc": mau moi, da la am thanh mong muon; "am": mau cu, chinh do am; "tm": thuyet minh phim.
 HN_REFS = {
-    (48000, 291840): ("8a56fd9a1863b1d05c6876acd54e5701bd4e6c702a8ff10fd16f5accd1c1b967", False),
-    (24000, 171840): ("2be2efcd609eeea38ef700918ed99425115cf30fd506f979ede297b3240069b6", True),
+    (48000, 291840): ("8a56fd9a1863b1d05c6876acd54e5701bd4e6c702a8ff10fd16f5accd1c1b967", "goc"),
+    (48000, 295680): ("c5f5abed1302d2dcc5bb44af9688059f8af700515cd9c2417cc63ebe10c91c30", "tm"),
+    (24000, 171840): ("2be2efcd609eeea38ef700918ed99425115cf30fd506f979ede297b3240069b6", "am"),
 }
 
 
 def is_hn(kind, path):
-    """None neu khong phai mau cua giong Nữ Bắc Ấm; nguoc lai True / False = co chinh do am sau khi doc."""
+    """None neu khong phai mau cua giong Nữ Bắc Ấm; nguoc lai la kieu doc trong HN_REFS."""
     if kind != "custom" or not path:
         return None
     import hashlib
@@ -232,28 +233,46 @@ def hn_trim(a, sr):
     return out
 
 
-def hn_synth(text, path, warm):
+def hn_tempo(a, sr, rate):
+    """Doc nhanh hon ma giu cao do (ffmpeg atempo, app da co san); khong chay duoc ffmpeg thi giu nguyen toc do."""
+    import numpy as np, subprocess
+    pcm = ["-f", "f32le", "-ar", str(sr), "-ac", "1"]
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", *pcm, "-i", "pipe:0", "-filter:a", "atempo=%.3f" % rate, *pcm, "pipe:1"],
+                           input=a.astype("<f4").tobytes(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=0x08000000 if os.name == "nt" else 0)
+    except OSError:
+        sys.stderr.write("Khong thay ffmpeg, giu toc do doc binh thuong.\n")
+        return a
+    if r.returncode or not r.stdout:
+        return a
+    return np.frombuffer(r.stdout, dtype="<f4").astype(np.float32)
+
+
+def hn_synth(text, path, style):
     import numpy as np
+    temperature, top_k, top_p = (.8, 25, .95) if style == "tm" else (.72, 20, .92)      # thuyet minh: len xuong giong nhieu hon
     if sr != 48000:
         raise ValueError("Chọn VieNeu v3 Turbo 48 kHz cho giọng Nữ Bắc Ấm.")
     rng = np.random.get_state()
     try:
         np.random.seed(56)
-        a = tts.infer(text, ref_audio=path, denoise=False, temperature=.72, top_k=20, top_p=.92)
+        a = tts.infer(text, ref_audio=path, denoise=False, temperature=temperature, top_k=top_k, top_p=top_p)
     finally:
         np.random.set_state(rng)
     a = np.asarray(a, dtype=np.float32).reshape(-1)
     if not a.size or not np.isfinite(a).all() or np.max(np.abs(a)) < 1e-5:
         raise ValueError("Giọng Nữ Bắc Ấm trả về âm thanh trống hoặc lỗi.")
     a = hn_trim(a, sr)
-    return hn_body(a, sr) if warm else a
+    if style == "tm":
+        return hn_tempo(a, sr, 1.1)
+    return hn_body(a, sr) if style == "am" else a
 
 
 def synth(text, kind, val, path):
     import numpy as np
-    warm = is_hn(kind, path)
-    if warm is not None:
-        return hn_synth(text, path, warm)
+    style = is_hn(kind, path)
+    if style is not None:
+        return hn_synth(text, path, style)
     if kind == "preset":
         a = tts.infer(text, voice=preset_id(val))
     else:

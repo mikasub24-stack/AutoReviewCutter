@@ -76,10 +76,11 @@ class HnVoice(unittest.TestCase):
         new_data = tone(self.new, 48000, 291840, 230)
         old_data = tone(self.old, 24000, 240000, 210)
         cut = b"".join(old_data[round(a * 24000) * 2:round(b * 24000) * 2] for a, b in [(2.20, 3.77), (4.06, 7.09), (7.33, 9.89)])
+        real_tm = E.WORKER_SRC.split("(48000, 295680): (\"")[1][:64]
         keep = (CV.HN_NEW, CV.HN_SOURCE, CV.HN_REF, E.WORKER_SRC)
         self.addCleanup(lambda: [setattr(m, n, v) for m, n, v in zip((CV, CV, CV, E), ("HN_NEW", "HN_SOURCE", "HN_REF", "WORKER_SRC"), keep)])
         src = E.WORKER_SRC
-        for real, fake in ((CV.HN_NEW, digest(new_data)), (CV.HN_REF, digest(cut))):     # ban sao de thu: thay ma kiem bang ma cua mau gia
+        for real, fake in ((CV.HN_NEW, digest(new_data)), (CV.HN_REF, digest(cut)), (real_tm, digest(new_data + CV.TM_PAD))):     # ban sao de thu: thay ma kiem bang ma cua mau gia
             self.assertIn(real, src)                                                     # ma trong tien trinh giong phai trung ma khi them giong
             src = src.replace(real, fake)
         E.WORKER_SRC = src
@@ -94,6 +95,11 @@ class HnVoice(unittest.TestCase):
         path, sec = self.add(self.new)
         self.assertAlmostEqual(sec, 6.08, places=3)
         self.assertEqual(pcm(path), pcm(self.new))
+        tm = CV.TM_NAME                                                   # them giong thu hai: thuyet minh phim
+        self.assertEqual(sorted(self.voices), sorted([CV.HN_NAME, tm]))
+        self.assertEqual(pcm(os.path.join(self.ref, self.voices[tm])), (48000, pcm(self.new)[1] + CV.TM_PAD))
+        CV.remove(self.voices, self.ref, tm)
+        self.assertTrue(os.path.isfile(path))
 
     def test_old_sample_is_cut(self):
         path, sec = self.add(self.old)
@@ -133,6 +139,12 @@ class HnVoice(unittest.TestCase):
         self.assertEqual(rate, 48000)
         self.assertAlmostEqual(len(plain) / 2 / rate, 1.13, places=2)                    # im lang thua o hai dau da cat
         self.assertAlmostEqual(max(array.array("h", plain)) / 32767, 0.3, places=2)     # mau moi: khong chinh them
+        tm = CV.TM_NAME
+        eng.speak("Xin chào.", "custom", tm, os.path.join(self.ref, self.voices[tm]), out)
+        c, = calls()
+        self.assertEqual((c["temperature"], c["top_k"], c["top_p"]), (.8, 25, .95))
+        if shutil.which("ffmpeg"):
+            self.assertAlmostEqual(len(pcm(out)[1]) / 2 / 48000, 1.13 / 1.1, places=1)     # thuyet minh doc nhanh hon mot chut
         eng.speak("Xin chào.", "custom", "cũ", old_ref, out)
         calls()
         warm = array.array("h", pcm(out)[1])
