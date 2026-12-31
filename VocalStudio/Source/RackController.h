@@ -52,6 +52,7 @@ private:
     bool applying=false;
     int applyPhase=0;
     double applyStarted=0;
+    std::deque<std::pair<int,juce::MemoryBlock>> states;   // saved settings still to hand to the project host, one at a time
     // Saving
     std::set<int> stateful;                         // plug-ins whose own state is kept (the ones the user added or edited)
     std::map<int,juce::MemoryBlock> blobs;

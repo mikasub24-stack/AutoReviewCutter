@@ -684,8 +684,8 @@ bool Live2024Rack::run(Bus b,juce::AudioBuffer<float>& z,int n){
 void Live2024Rack::render(const float* mic,bool monitoring,float phoneGain,float balance,const juce::AudioBuffer<float>& beat,
                          float* const* output,int channels,int n){
     if(!checked||n<=0||n>maximum)return;
-    auto fail=[this]{checked=false;micPeak=0;mixPeak=0;fxPeak=0;};
-    micPeak=0;mixPeak=0;fxPeak=0;
+    auto fail=[this]{checked=false;micPeak=0;mixPeak=0;fxPeak=0;beatPeak=0;verbPeak=0;platePeak=0;echoPeak=0;};
+    micPeak=0;mixPeak=0;fxPeak=0;beatPeak=0;verbPeak=0;platePeak=0;echoPeak=0;
     for(int c=0;c<2;++c)for(int i=0;i<n;++i){
         const float x=mic&&monitoring&&std::isfinite(mic[i])?mic[i]*.70710678f:0.f;
         voice.setSample(c,i,x);beatWork.setSample(c,i,beat.getSample(c,i));
@@ -699,19 +699,20 @@ void Live2024Rack::render(const float* mic,bool monitoring,float phoneGain,float
         if(!run(static_cast<Bus>(Verb+j),returns[j],n)){fail();return;}
         returns[j].applyGain(0,n,fxGain[j]);
     }
+    verbPeak=returns[0].getMagnitude(0,n);platePeak=returns[1].getMagnitude(0,n);echoPeak=returns[2].getMagnitude(0,n);
     const auto align=[&](int path,int c,float x){
         auto& d=delay[path][c];const auto lag=phaseDelay-latencies[path];
         const float y=lag>0?d.tap(static_cast<std::size_t>(lag)):x;
         d.push(x);return y;
     };
-    float p=0,w=0;
+    float p=0,w=0,b=0;
     for(int i=0;i<n;++i){
       backingMix+=(balance-backingMix)*gainSmoothing;
       for(int c=0;c<2;++c){
         const auto v=align(0,c,voice.getSample(c,i));
         const auto m=align(1,c,beatWork.getSample(c,i)*beatGain*backingMix);
         float f=0;for(int j=0;j<3;++j)f+=align(j+2,c,returns[j].getSample(c,i));
-        p=std::max(p,std::abs(v));w=std::max(w,std::abs(f));
+        p=std::max(p,std::abs(v));w=std::max(w,std::abs(f));b=std::max(b,std::abs(m));
         result.setSample(c,i,m+v+f);
       }
     }
@@ -721,5 +722,5 @@ void Live2024Rack::render(const float* mic,bool monitoring,float phoneGain,float
         const float sample=std::clamp(result.getSample(c,i)*masterGain,-.995f,.995f);
         if(c<channels&&output[c])output[c][i]=sample;max=std::max(max,std::abs(sample));
     }
-    micPeak=p;fxPeak=w;mixPeak=max;
+    micPeak=p;fxPeak=w;mixPeak=max;beatPeak=b;
 }

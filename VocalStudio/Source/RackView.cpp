@@ -105,7 +105,7 @@ void RackView::timerCallback(){
     }
     const auto version=host->insertsVersion();
     if(version!=seen){seen=version;cache=host->inserts();}
-    const std::array<float,RackController::busTotal> now{host->micPeak.load(),0.f,host->fxPeak.load(),host->fxPeak.load(),host->fxPeak.load(),host->mixPeak.load()};
+    const std::array<float,RackController::busTotal> now{host->micPeak.load(),host->beatPeak.load(),host->verbPeak.load(),host->platePeak.load(),host->echoPeak.load(),host->mixPeak.load()};
     for(std::size_t i=0;i<level.size();++i)level[i]=std::max(now[i],level[i]*.86f);
     if(!vocalFader.isMouseButtonDown())vocalFader.setValue(engine.referenceVocalDb.load(),juce::dontSendNotification);
     if(!beatFader.isMouseButtonDown())beatFader.setValue(engine.referenceBeatBalance.load(),juce::dontSendNotification);

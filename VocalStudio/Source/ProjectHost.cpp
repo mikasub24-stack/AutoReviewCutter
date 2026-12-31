@@ -15,7 +15,7 @@ String tr(const char* s){return String::fromUTF8(s);}
 constexpr int capacity=12,limit=8192,stateLimit=512*1024;
 struct Packet {
     int n,monitor;
-    float gain,balance,voicePeak,wetPeak,masterPeak;
+    float gain,balance,voicePeak,wetPeak,masterPeak,beatPeak,verbPeak,platePeak,echoPeak;
     float mic[limit],music[2][limit],output[2][limit];
 };
 struct TableEntry {LONG id,bus,flags;char name[96];};
@@ -27,7 +27,7 @@ struct Shared {
     volatile LONG submitted,completed,reset,editor,key,ack;
     // The main process opens a plug-in's window on a second instance: it asks for a slot's state (exportReq), the project host answers in
     // stateOut and counts exportSeq; edits travel back through stateIn and importSeq.
-    volatile LONG exportReq,exportSeq,exportSize,importSeq,importSlot,importSize;
+    volatile LONG exportReq,exportSeq,exportSize,importSeq,importSlot,importSize,importDone;
     // The rack as it is now (the project host publishes it after every change; tableSeq is odd while it is being written), and one
     // command at a time from the main process: add / remove / bypass / move an insert while the project plays.
     volatile LONG tableSeq,tableCount;
@@ -94,11 +94,12 @@ void audio(Shared& s,HANDLE work,Live2024Rack* rack,std::mutex& uiLock){
             std::unique_lock<std::mutex> editorBusy(uiLock,std::try_to_lock);
             if(rack&&!editorBusy.owns_lock()){   // a plug-in window is being opened or closed: stay silent for these few blocks instead of processing at the same time
                 for(int c=0;c<2;++c)for(int i=0;i<b.n;++i)out[c][i]=0.f;
-                b.voicePeak=b.wetPeak=b.masterPeak=0.f;
+                b.voicePeak=b.wetPeak=b.masterPeak=b.beatPeak=b.verbPeak=b.platePeak=b.echoPeak=0.f;
             }else if(rack){
                 rack->render(b.mic,b.monitor!=0,b.gain,b.balance,beat,out,2,b.n);
                 if(!rack->ready()){put(s.phase,-2);return;}
                 b.voicePeak=rack->micPeak.load();b.wetPeak=rack->fxPeak.load();b.masterPeak=rack->mixPeak.load();
+                b.beatPeak=rack->beatPeak.load();b.verbPeak=rack->verbPeak.load();b.platePeak=rack->platePeak.load();b.echoPeak=rack->echoPeak.load();
             }else{
                 for(int c=0;c<2;++c)for(int i=0;i<b.n;++i)
                     out[c][i]=(b.monitor?b.mic[i]*b.gain:0.f)+in[c][i]*b.balance;
@@ -253,6 +254,7 @@ int worker(Shared& s,HANDLE work){
                     std::lock_guard<std::mutex> lock(uiLock);
                     if(rack->importSlot(slot,s.stateIn,std::size_t(size)))live2024::trace("  state of slot "+std::to_string(slot+1)+" updated from the plug-in window ("+std::to_string(size)+" bytes)");
                 }
+                put(s.importDone,arrived);
             }
         }
         if(rack){
@@ -467,9 +469,13 @@ int ProjectHost::pollState(juce::MemoryBlock& packed){
     packed.replaceAll(d.bus->stateOut,std::size_t(size));
     return 1;
 }
+bool ProjectHost::stateBusy() const{
+    auto& d=*impl;
+    return d.bus&&get(d.bus->importSeq)!=get(d.bus->importDone);
+}
 bool ProjectHost::sendState(int i,const void* data,std::size_t size){
     auto& d=*impl;
-    if(!ready()||!d.bus||i<0||i>=Live2024Rack::maxSlots||!data||!size||size>std::size_t(stateLimit))return false;
+    if(!ready()||!d.bus||i<0||i>=Live2024Rack::maxSlots||!data||!size||size>std::size_t(stateLimit)||stateBusy())return false;
     std::memcpy(d.bus->stateIn,data,size);
     put(d.bus->importSlot,i);put(d.bus->importSize,LONG(size));
     InterlockedIncrement(&d.bus->importSeq);
@@ -539,7 +545,7 @@ void ProjectHost::render(const float* mic,bool monitoring,float gain,float balan
     auto& d=*impl;
     if(!ready()||n<=0)return;
     auto& s=*d.bus;
-    auto fail=[&]{d.failed=true;live=false;micPeak=0;fxPeak=0;mixPeak=0;};
+    auto fail=[&]{d.failed=true;live=false;micPeak=0;fxPeak=0;mixPeak=0;beatPeak=0;verbPeak=0;platePeak=0;echoPeak=0;};
     const auto seq=uint32_t(get(s.submitted));
     if(n>s.block||n>limit||seq-d.read>=capacity){fail();return;}
     auto& b=s.queue[seq%capacity];
@@ -561,6 +567,7 @@ void ProjectHost::render(const float* mic,bool monitoring,float gain,float balan
             }
         }
         micPeak=pkt.voicePeak;fxPeak=pkt.wetPeak;mixPeak=pkt.masterPeak;
+        beatPeak=pkt.beatPeak;verbPeak=pkt.verbPeak;platePeak=pkt.platePeak;echoPeak=pkt.echoPeak;
         d.offset+=take;pos+=take;
         if(d.offset==pkt.n){d.offset=0;++d.read;}
     }

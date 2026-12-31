@@ -2,6 +2,13 @@
 
 Ứng dụng Windows x64 để hát trên beat, thu micro qua sound card và mix vocal tại máy. Dự án nằm trong `VocalStudio/`, nhánh `vocal-studio`, không sửa Chùa Việt Online.
 
+## 1.6.1 · HÁT LIVE: cửa sổ Auto-Tune theo tone và theo giọng như V3
+- Cửa sổ plugin mở từ PJ là một bản thứ hai của plugin. Trước đây bản này không nhận tiếng và không nhận Key dò được nên đứng im. Nay nó được cấp bản sao tiếng mic (tiếng ra bỏ đi) nên kim và đồng hồ chạy, và Key/Scale dò được hiện luôn trên cửa sổ Auto-Tune.
+- Gửi lại tone sau khi nạp PJ và sau khi áp rack đã lưu, để Key cũ trong rack không đè Key của bài.
+- Rack đã lưu được áp từng plugin một (trước đây gửi dồn, chỉ cấu hình cuối chắc chắn tới nơi).
+- Chỉ thay đổi do người dùng làm trong cửa sổ mới được đẩy ngược vào PJ.
+- NHẠC, VERB, PLATE, ECHO có đồng hồ mức riêng.
+
 ## 1.6.0 · Bàn làm việc: thêm, xóa, tắt/bật, kéo đổi thứ tự insert như Cubase
 - Nút **Bàn làm việc: insert và mixer** (trang HÁT LIVE, khi PJ đang chạy) mở một cửa sổ riêng: danh sách 6 track (MIC, NHẠC, VERB, PLATE, ECHO, MASTER), insert của track đang chọn ở giữa, mixer dọc nằm dưới.
 - Mỗi insert: nút tròn bật/tắt (bypass), **nhấp đúp hoặc nút Mở** để mở bảng plugin (luôn nổi trên cùng), mũi tên lên/xuống hoặc **kéo dòng** để đổi thứ tự, ✕ để xóa. Nút tròn ở đầu cột bật/tắt cả track.

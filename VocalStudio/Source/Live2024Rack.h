@@ -28,7 +28,7 @@ public:
     int delaySamples() const noexcept {return phaseDelay+masterLatency;}
     void render(const float* mic,bool monitoring,float phoneGain,float balance,const juce::AudioBuffer<float>& beat,
                 float* const* outputs,int channels,int frames);
-    std::atomic<float> micPeak{0.f},mixPeak{0.f},fxPeak{0.f};
+    std::atomic<float> micPeak{0.f},mixPeak{0.f},fxPeak{0.f},beatPeak{0.f},verbPeak{0.f},platePeak{0.f},echoPeak{0.f};
     // --- Editing the rack while it plays (project host UI thread only) ---
     static constexpr int maxSlots=31;     // ids 0..19 are the project's slots, the rest are plug-ins the user adds
     static constexpr int busTotal=6;      // MIC, BEAT, VERB, PLATE, DELAY, MASTER

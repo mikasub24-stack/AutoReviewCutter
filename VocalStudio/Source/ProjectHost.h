@@ -26,7 +26,8 @@ public:
     // [uint32 length][description XML][state bytes], -1 when it cannot be had. sendState puts an edited state back into the live plug-in.
     bool requestState(int);
     int pollState(juce::MemoryBlock& packed);
-    bool sendState(int,const void*,std::size_t);
+    bool sendState(int,const void*,std::size_t);   // false while the previous one is still waiting (there is room for one)
+    bool stateBusy() const;
     unsigned id() const noexcept{return identity;}
     bool exportBusy() const;
     juce::File projectFile() const;
@@ -43,7 +44,7 @@ public:
     // Valid once commandBusy() is false: the new id (add) or 0 (others) on success, below 0 on failure; -2 while still busy.
     int commandResult(juce::String& error) const;
     juce::Result sendSongKey(int,bool);
-    std::atomic<float> micPeak{0},fxPeak{0},mixPeak{0};
+    std::atomic<float> micPeak{0},fxPeak{0},mixPeak{0},beatPeak{0},verbPeak{0},platePeak{0},echoPeak{0};
 private:
     bool sendCommand(int kind,int a,int b,const void* data,std::size_t size);
     unsigned identity=0;

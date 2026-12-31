@@ -123,13 +123,14 @@ bool StudioEngine::activateProject(std::unique_ptr<ProjectHost> next){
         live2024Rack.swap(next);
         referenceEnabled=true;
     }
+    toneResend=true;
     return true;
 }
 bool StudioEngine::showProjectSlot(int i){
     auto* host=live2024Rack.get();
     if(!host||!host->slotEditable(i))return false;
     if(!slotEditors){
-        slotEditors=std::make_unique<SlotEditors>(pluginFormats,
+        slotEditors=std::make_unique<SlotEditors>(pluginFormats,micTap,
             [this]{return live2024Rack.get();},[this]{return parkedProject.get();},
             [this](const juce::String& text){if(slotMessage)slotMessage(text);});
         slotEditors->edited=[this](int slot){if(slotEdited)slotEdited(slot);};
@@ -263,6 +264,7 @@ void StudioEngine::processChunk(const float* input,float* const* output,int chan
         const float phones=referenceVocalDb.load();
         const float g=vocal::dbToGain(std::isfinite(phones)?std::clamp(phones,-18.f,18.f):0.f);
         const auto balance=referenceBeatBalance.load();
+        if(liveInput)micTap.push(input,count);
         live2024Rack->render(input,liveInput,g,std::isfinite(balance)?std::clamp(balance,0.f,1.5f):1.f,musicBus,output,channels,count);
         monitorVocalPeak=live2024Rack->micPeak.load();monitorEffectsPeak=live2024Rack->fxPeak.load();
         outputPeak=live2024Rack->mixPeak.load();

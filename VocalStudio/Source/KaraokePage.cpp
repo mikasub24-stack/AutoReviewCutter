@@ -435,6 +435,7 @@ KaraokePage::~KaraokePage(){stopTimer();auto* p=owner.settings();p->setValue("li
 void KaraokePage::change(int step){auto& m=*owner.engine.liveMusic;m.setSemitones(m.semitones()+step);sendKey();timerCallback();}
 void KaraokePage::sendKey(){
     auto& e=owner.engine;auto& music=*e.liveMusic;auto source=music.key();
+    if(e.toneResend.exchange(false))forceToneSend=true;
     const bool ad=browser.advertisement();
     const juce::URL address(browser.address());
     juce::String video;

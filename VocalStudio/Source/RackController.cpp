@@ -73,7 +73,7 @@ void RackController::forget(){
     }
 }
 void RackController::beginProject(ProjectHost& h){
-    plan.clear();idOf.clear();queue.clear();inFlight=false;applying=false;applyPhase=0;
+    plan.clear();idOf.clear();queue.clear();states.clear();inFlight=false;applying=false;applyPhase=0;
     stateful.clear();blobs.clear();exportIds.clear();saving=false;dirty=false;exporting=-1;
     const auto file=fileFor(h);
     const auto xml=file.existsAsFile()?juce::parseXML(file):nullptr;
@@ -155,13 +155,23 @@ void RackController::applyStep(ProjectHost& h){
             std::uint32_t length=0;
             std::memcpy(&length,bytes,4);
             if(std::size_t(length)+4>=s.blob.getSize())continue;
-            h.sendState(id,bytes+4+length,s.blob.getSize()-4-length);
+            states.emplace_back(id,juce::MemoryBlock(bytes+4+length,s.blob.getSize()-4-length));
         }
         for(const auto& s:plan){
             const int id=idFor(s);
             if(!s.removed&&id>=0&&s.bypass){Op op;op.kind=3;op.a=id;op.b=1;queue.push_back(op);}
         }
-        applyPhase=2;
+        applyPhase=2;applyStarted=now();
+        return;
+    }
+    if(h.stateBusy()){
+        if(now()-applyStarted>20000){applying=false;states.clear();say(u("PJ không nhận kịp cấu hình đã lưu."));}
+        return;
+    }
+    if(!states.empty()){
+        const auto& next=states.front();
+        h.sendState(next.first,next.second.getData(),next.second.getSize());
+        states.pop_front();applyStarted=now();
         return;
     }
     // Order, one move at a time, looking at the rack again after each.
@@ -183,6 +193,7 @@ void RackController::applyStep(ProjectHost& h){
         }
     }
     applying=false;
+    engine.toneResend=true;   // the saved settings may hold an older key
     say(u("Đã áp rack đã lưu: ")+juce::String(int(list.size()))+u(" insert."));
 }
 void RackController::saveStep(ProjectHost& h){

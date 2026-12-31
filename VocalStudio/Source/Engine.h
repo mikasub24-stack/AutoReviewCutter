@@ -42,6 +42,8 @@ public:
     juce::AudioPluginFormatManager pluginFormats;
     juce::String openDevice(const juce::String& savedXml={});
     bool loadLiveLevel();
+    // Set when the key has to be sent again although it did not change: a project was (re)loaded or its saved rack re-applied.
+    std::atomic<bool> toneResend{false};
     bool activateProject(std::unique_ptr<ProjectHost>);
     ProjectHost::State pollProject(){return live2024Rack?live2024Rack->poll():ProjectHost::State{};}
     // park=true keeps the loaded plug-in process so the next HÁT LIVE press resumes at once instead of loading 20 plug-ins again.
@@ -219,6 +221,7 @@ private:
     vocal::LiveFormant liveFormant;
     std::unique_ptr<ProjectHost> live2024Rack;
     std::unique_ptr<ProjectHost> parkedProject;
+    MicTap micTap;
     std::unique_ptr<SlotEditors> slotEditors;
     bool liveFormantWas=false;
     vocal::VocalChain v3RoomFx;
