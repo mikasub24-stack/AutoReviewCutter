@@ -53,6 +53,23 @@ async function listPacks(root) {
 // Danh sách khung cho tiến độ: dòng in ra của farm.py «(đã/tổng, …)» và shorts.py «chunk tipNN k done».
 const farmDone = line => { const m = /\((\d+)\/(\d+),/.exec(line); return m ? { done: +m[1], total: +m[2] } : null; };
 
+// Giờ còn lại tính theo tốc độ trong 10 phút gần nhất. Bỏ qua 15 giây đầu: khi làm tiếp, các khúc đã vẽ được đếm dồn ngay lúc đầu.
+function makeEta(now = Date.now) {
+  const start = now(), seen = [];
+  return (done, total) => {
+    const t = now();
+    if (t - start < 15000) return '';
+    seen.push({ t, done });
+    while (seen.length > 2 && t - seen[1].t > 600000) seen.shift();
+    const made = done - seen[0].done, took = t - seen[0].t;
+    if (made < 30 || took < 30000 || total <= done) return '';
+    const ms = (total - done) * took / made, left = Math.round(ms / 1000);
+    if (left < 60) return ` · còn khoảng ${left} giây`;
+    const at = new Date(t + ms), two = v => String(v).padStart(2, '0');
+    return ` · còn khoảng ${Math.round(left / 60)} phút (xong lúc ${two(at.getHours())}:${two(at.getMinutes())})`;
+  };
+}
+
 function createTipsService({ getSettings, notify = () => {}, resourcesPath = process.resourcesPath, spawnImpl = spawn, ffmpegDir = null, writeTips = null, cancelWrite = null, synth = null, lastMuse = null, rememberMuse = null } = {}) {
   let state = { busy: false, phase: '', progress: '', done: 0, total: 0, error: '', pack: '', output: '' };
   let controller = null, child = null;
@@ -176,6 +193,7 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
     const engine = path.join(pack.dir, 'engine'), python = findPython({ resourcesPath, configured: settings.tipsPython || '' });
     const ffdir = ffmpegDir ? await ffmpegDir() : '';
     const env = { ...process.env, PATH: [ffdir, process.env.PATH || process.env.Path || ''].filter(Boolean).join(path.delimiter), PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1',
+      OPENBLAS_NUM_THREADS: '1', OMP_NUM_THREADS: '1', MKL_NUM_THREADS: '1',   // mỗi tiến trình vẽ một nhân: nhiều tiến trình tự mở thêm luồng sẽ giẫm chân nhau
       VO_DIR: path.join(pack.dir, 'vo'), SCAN_ASSETS: path.join(pack.dir, 'assets', 'scan'), HAND_ASSETS: path.join(pack.dir, 'assets', 'hand'), FONT_DIR: path.join(pack.dir, 'fonts'), ...extra };
     delete env.VERTICAL;
     if (!extra.TIPS_SCRIPT) delete env.TIPS_SCRIPT;
@@ -198,15 +216,13 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
       const info = await new Promise((resolve, reject) => { let got = null; run(python, ['info.py', 'long'], opt(l => { try { got = JSON.parse(l); } catch { /* dòng khác */ } })).then(() => got ? resolve(got) : reject(Error('Bộ vẽ mẹo không trả số khung.')), reject); });
       const fps = info.fps, offset = {}; let acc = 0;
       for (const [name, frames] of info.segs) { offset[name] = acc; acc += frames; }
-      const speed = (done, total, t0) => { const s = (Date.now() - t0) / 1000; if (done < 30 || s < 20) return ''; const left = Math.round((total - done) / (done / s)); return left >= 60 ? ` · còn khoảng ${Math.round(left / 60)} phút` : ` · còn khoảng ${left} giây`; };
       // 1–3. video dài
       if (long) {
-        const t0 = Date.now(); let first = -1;
+        const eta = makeEta();
         set({ phase: 'render', progress: `Đang vẽ video dài 16:9 (${n} tiến trình vẽ)…`, done: 0, total: acc });
         await pooled(k => ['farm.py', path.join(work, 'chunks'), String(k)], () => opt(l => {
           const d = farmDone(l); if (!d) return;
-          if (first < 0) first = 0;
-          set({ done: d.done, total: d.total, progress: `Đang vẽ video dài 16:9: khung ${d.done}/${d.total} (${n} tiến trình vẽ)${speed(d.done, d.total, t0)}` });
+          set({ done: d.done, total: d.total, progress: `Đang vẽ video dài 16:9: khung ${d.done}/${d.total} (${n} tiến trình vẽ)${eta(d.done, d.total)}` });
         }));
       }
       set({ phase: 'audio', progress: 'Đang làm tiếng: lời đọc, tiếng thao tác, tiếng ting khi xong mẹo, nhạc nền…' });
@@ -226,14 +242,12 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
         await run(python, ['info.py', 'short', ...picked.map(t => t.id)], { ...opt(l => { try { sinfo = JSON.parse(l); } catch { /* dòng khác */ } }), env: { ...env, VERTICAL: '1' } });
         if (!sinfo || !sinfo.shorts) throw Error('Bộ vẽ mẹo không trả số khung của Shorts.');
         const total = picked.reduce((s, t) => s + sinfo.shorts[t.id].frames, 0);
-        let base = 0; const t0 = Date.now();
+        let base = 0; const eta = makeEta();
         await fsp.mkdir(path.join(out, 'shorts'), { recursive: true });
         for (const [k, t] of picked.entries()) {
           const si = sinfo.shorts[t.id], dir = path.join(work, 'shorts'), chunks = Math.ceil(si.frames / info.chunk);
           await fsp.mkdir(dir, { recursive: true });
-          const have = () => fs.readdirSync(dir).filter(f => f.startsWith(t.id + '_') && f.endsWith('.mp4')).length;
-          set({ phase: 'render', progress: `Đang vẽ Short ${k + 1}/${picked.length} (${t.title})…`, done: base, total });
-          await pooled(k => ['shorts.py', dir, String(k), t.id], () => ({ ...opt(l => { if (!/^chunk /.test(l)) return; const d = base + Math.min(si.frames, have() * info.chunk); set({ done: d, total, progress: `Đang vẽ Short ${k + 1}/${picked.length} (${t.title}): khúc ${have()}/${chunks}${speed(d, total, t0)}` }); }), env: { ...env, VERTICAL: '1' } }));
+          await pooled(k => ['shorts.py', dir, String(k), t.id], () => ({ ...opt(l => { const p = farmDone(l); if (!p) return; const d = base + p.done; set({ done: d, total, progress: `Đang vẽ Short ${k + 1}/${picked.length} (${t.title}): khung ${p.done}/${p.total}${eta(d, total)}` }); }), env: { ...env, VERTICAL: '1' } }));
           base += si.frames;
           // ghép khúc hình + đoạn tiếng đúng chỗ của mẹo này trong tiếng video dài (như mkshorts.py)
           const parts = fs.readdirSync(dir).filter(f => f.startsWith(t.id + '_') && f.endsWith('.mp4')).sort().map(f => path.join(dir, f));
@@ -285,4 +299,4 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
   return { make, makeMuse, cancel, status, packs: () => listPacks(findPackRoot({ resourcesPath })), get busy() { return state.busy; } };
 }
 
-module.exports = { createTipsService, listPacks, findPython, findPackRoot, defaultWorkers, isOutOfMemory, farmDone, FOLDER };
+module.exports = { createTipsService, listPacks, findPython, findPackRoot, defaultWorkers, isOutOfMemory, farmDone, makeEta, FOLDER };

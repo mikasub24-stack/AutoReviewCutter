@@ -24,6 +24,15 @@ static inline V3 cross(V3 a, V3 b) { return V3(a.y * b.z - a.z * b.y, a.z * b.x 
 static inline V3 norm(V3 a) { float l = std::sqrt(dot(a, a)); return l > 1e-12f ? a * (1.0f / l) : V3(0, 0, 1); }
 static inline float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
 static inline float sat(float v) { return clampf(v, 0.f, 1.f); }
+static inline float pow5(float v) { float v2 = v * v; return v2 * v2 * v; }
+// e^x, error under 0.01 %, without the slow maths library of MinGW
+static inline float fexp(float x) {
+    x = clampf(x * 1.4426950409f, -120.0f, 120.0f);
+    float w = std::floor(x), t = x - w;
+    union { uint32_t i; float f; } u;
+    u.i = (uint32_t)((int)w + 127) << 23;
+    return u.f * (1.0f + t * (0.6958035f + t * (0.2249940f + t * 0.0792025f)));
+}
 static inline float mixf(float a, float b, float t) { return a + (b - a) * t; }
 static inline V3 mix3(V3 a, V3 b, float t) { return a + (b - a) * t; }
 static inline float smooth(float a, float b, float x) { float t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); }
@@ -54,6 +63,7 @@ enum { M_WOOD = 0, M_PLASTER = 1, M_METAL = 2, M_PAINT = 3, M_MATTE = 4, M_CLEAR
 static const int MSTRIDE = 40;
 
 struct Frame {
+    unsigned id;  // which call of render() this is
     int W, H, SS;
     int ntri;
     const float *P, *L, *N, *VC;
@@ -73,7 +83,7 @@ struct Frame {
     // shadow map (heights cast along the sun onto z=0) and height map (seen from above)
     float sx0, sy0, sr;
     int SR;
-    std::vector<float> smap, smax, hmax;
+    std::vector<float> smap, smax, smin, hmax;
     int CS, CH;
     float hx0, hy0, hsize;
     int HR;
@@ -174,6 +184,32 @@ static void coarseMax(const std::vector<float>& src, int R, int block, int sprea
             }
 }
 
+// The same with the lowest value.
+static void coarseMin(const std::vector<float>& src, int R, int block, int spread, std::vector<float>& out, int& CR) {
+    CR = R / block + 1;
+    std::vector<float> m((size_t)CR * CR, 1e9f);
+    for (int y = 0; y < R; y++) {
+        const float* row = &src[(size_t)y * R];
+        float* dst = &m[(size_t)(y / block) * CR];
+        for (int x = 0; x < R; x++)
+            if (row[x] < dst[x / block]) dst[x / block] = row[x];
+    }
+    std::vector<float> h = m;
+    for (int y = 0; y < CR; y++)
+        for (int x = 0; x < CR; x++)
+            for (int k = -spread; k <= spread; k++) {
+                int xx = x + k;
+                if (xx >= 0 && xx < CR) h[(size_t)y * CR + x] = std::min(h[(size_t)y * CR + x], m[(size_t)y * CR + xx]);
+            }
+    out = h;
+    for (int y = 0; y < CR; y++)
+        for (int x = 0; x < CR; x++)
+            for (int k = -spread; k <= spread; k++) {
+                int yy = y + k;
+                if (yy >= 0 && yy < CR) out[(size_t)y * CR + x] = std::min(out[(size_t)y * CR + x], h[(size_t)yy * CR + x]);
+            }
+}
+
 static const float POISSON[24][2] = {
     {-0.613f, 0.617f}, {0.170f, -0.040f}, {-0.299f, -0.791f}, {0.645f, 0.493f},  {-0.651f, -0.217f}, {0.421f, -0.684f},
     {0.021f, 0.793f},  {0.870f, -0.147f}, {-0.229f, 0.258f},  {-0.893f, 0.223f}, {0.254f, 0.392f},   {-0.102f, -0.411f},
@@ -216,6 +252,7 @@ static float shadowAt(const Frame& f, V3 p, V3 n) {
     float ref = q.z + 0.04f + 0.10f * (1.0f - sat(ndl));
     int cx = (int)x / 16, cy = (int)y / 16;
     if (cx < 0 || cy < 0 || cx >= f.CS || cy >= f.CS || f.smax[(size_t)cy * f.CS + cx] <= ref) return 1.0f;
+    if (f.smin[(size_t)cy * f.CS + cx] > ref) return 0.0f;  // deep shadow: no need to sample
     float search = 1.6f * stex;  // cm -> texels
     float bsum = 0;
     int bn = 0;
@@ -276,6 +313,23 @@ static float occlusionAt(const Frame& f, V3 p, V3 n) {
     return 1.0f - f.aoStrength * total / 8.0f;
 }
 
+// Occlusion changes slowly across a surface, so a point right beside the last few computed ones reuses their value.
+static float occlusionCached(const Frame& f, V3 p, V3 n) {
+    struct Hit { V3 p, n; float v; unsigned frame; };
+    static Hit cache[4096];
+    float cell = 1.0f / (2.0f * f.hsize / f.HR + 0.04f);
+    unsigned h = (unsigned)(int)std::floor(p.x * cell) * 73856093u ^ (unsigned)(int)std::floor(p.y * cell) * 19349663u ^
+                 (unsigned)(int)std::floor(p.z * cell) * 83492791u;
+    Hit& c = cache[h & 4095u];
+    V3 d = p - c.p;
+    if (c.frame == f.id && dot(d, d) < 1.0f / (cell * cell) && dot(n, c.n) > 0.985f) return c.v;
+    c.p = p;
+    c.n = n;
+    c.frame = f.id;
+    c.v = occlusionAt(f, p, n);
+    return c.v;
+}
+
 // ---------------------------------------------------------------- shading
 static inline V3 envColor(V3 r, float rough) {
     float t = sat(r.z * 0.5f + 0.5f);
@@ -296,7 +350,7 @@ static inline float ggx(V3 n, V3 v, V3 l, float rough, float f0) {
     float a = rough * rough, a2 = a * a;
     float den = nh * nh * (a2 - 1) + 1;
     float D = a2 / (3.14159f * den * den + 1e-7f);
-    float F = f0 + (1 - f0) * std::pow(1 - vh, 5.0f);
+    float F = f0 + (1 - f0) * pow5(1 - vh);
     float k = a * 0.5f;
     float G = (nl / (nl * (1 - k) + k + 1e-6f)) * (nv / (nv * (1 - k) + k));
     return D * F * G / (4 * nv + 1e-4f);  // already multiplied by nl
@@ -362,8 +416,8 @@ static float roomAO(const Frame& f, V3 p, V3 n) {
     }
     float z = std::max(p.z, 0.0f);
     if (std::fabs(n.z) < 0.4f && best < 0.5f)                       // the wall's own face
-        return 1.0f - 0.34f * std::exp(-z / 4.5f) - 0.06f * std::exp(-z / 22.0f);
-    return 1.0f - (0.30f * std::exp(-best / 2.2f) + 0.14f * std::exp(-best / 11.0f)) * std::exp(-z / 6.0f);
+        return 1.0f - 0.34f * fexp(-z / 4.5f) - 0.06f * fexp(-z / 22.0f);
+    return 1.0f - (0.30f * fexp(-best / 2.2f) + 0.14f * fexp(-best / 11.0f)) * fexp(-z / 6.0f);
 }
 
 static V3 shade(const Frame& f, const Surf& s, float* alphaOut) {
@@ -457,7 +511,7 @@ static V3 shade(const Frame& f, const Surf& s, float* alphaOut) {
         V3 tc(0, 0, 0);
         if (tex >= 0 && std::fabs(s.ln.z) > 0.6f) tc = texSample(f, tex, (s.l.x - m[26]) * m[28], (s.l.y - m[27]) * m[29], ta);
         float nv = sat(dot(n, v));
-        float fres = std::pow(1 - nv, 3.0f);
+        float fres = ((1 - nv) * (1 - nv) * (1 - nv));
         alpha = sat(m[24] + fres * 0.5f + (std::fabs(s.ln.z) < 0.6f ? 0.35f : 0.0f));
         V3 r = n * (2 * dot(n, v)) - v;
         V3 col = A * (dot(n, f.sun) > 0 ? 0.8f : 0.45f) + envColor(r, 0.1f) * 0.10f +
@@ -480,7 +534,7 @@ static V3 shade(const Frame& f, const Surf& s, float* alphaOut) {
             base = mix3(base, base * V3(1.07f, 0.94f, 0.92f), nail);
             float ndl = dot(n, f.sun);
             float sh = 0.34f + 0.66f * shadowAt(f, s.p, n);
-            float ao = 0.55f + 0.45f * occlusionAt(f, s.p, n);
+            float ao = 0.55f + 0.45f * occlusionCached(f, s.p, n);
             float wrap = sat((ndl + 0.40f) / 1.40f);
             float lit = std::max(ndl, 0.0f);
             V3 amb = mix3(f.ground, f.sky, n.z * 0.5f + 0.5f) * (0.45f + 0.55f * ao);
@@ -492,7 +546,7 @@ static V3 shade(const Frame& f, const Surf& s, float* alphaOut) {
             float nv = sat(dot(n, v));
             V3 rr = n * (2 * dot(n, v)) - v;
             float rg = mixf(0.72f, 0.28f, nail), ff = mixf(0.018f, 0.040f, nail);
-            float F = ff + (1 - ff) * std::pow(1 - nv, 5.0f);
+            float F = ff + (1 - ff) * pow5(1 - nv);
             col = col + envColor(rr, rg) * (F * (1 - rg) * (1 - rg) * ao * 0.9f) +
                   f.suncol * (ggx(n, v, f.sun, rg, ff) * sh * mixf(0.40f, 1.0f, nail));
             if (alphaOut) *alphaOut = 1;
@@ -507,7 +561,7 @@ static V3 shade(const Frame& f, const Surf& s, float* alphaOut) {
         base = base * (1.0f - 0.07f * crease * (1.0f - nail));
         float ndl = dot(n, f.sun);
         float sh = shadowAt(f, s.p, n);
-        float ao = occlusionAt(f, s.p, n);
+        float ao = occlusionCached(f, s.p, n);
         float wrap = sat((ndl + 0.45f) / 1.45f);
         float lit = std::max(ndl, 0.0f);
         V3 amb = mix3(f.ground, f.sky, n.z * 0.5f + 0.5f) * (0.25f + 0.75f * ao);
@@ -517,7 +571,7 @@ static V3 shade(const Frame& f, const Surf& s, float* alphaOut) {
         float nv = sat(dot(n, v));
         V3 rr = n * (2 * dot(n, v)) - v;
         float rg = mixf(0.46f, 0.16f, nail), ff = mixf(0.030f, 0.055f, nail);
-        float F = ff + (1 - ff) * std::pow(1 - nv, 5.0f);
+        float F = ff + (1 - ff) * pow5(1 - nv);
         col = col + envColor(rr, rg) * (F * (1 - rg) * (1 - rg) * ao * 0.8f) + f.suncol * (ggx(n, v, f.sun, rg, ff) * sh);
         if (alphaOut) *alphaOut = 1;
         return col;
@@ -525,7 +579,7 @@ static V3 shade(const Frame& f, const Surf& s, float* alphaOut) {
 
     float ndl = dot(n, f.sun);
     float sh = ndl > 0 ? shadowAt(f, s.p, n) : 0.0f;
-    float ao = (s.flags & 4) ? 1.0f : occlusionAt(f, s.p, n);
+    float ao = (s.flags & 4) ? 1.0f : occlusionCached(f, s.p, n);
     V3 amb = mix3(f.ground, f.sky, n.z * 0.5f + 0.5f) * ao;
     V3 direct = f.suncol * (std::max(ndl, 0.0f) * sh * (0.75f + 0.25f * ao));
     V3 col = albedo * (amb + direct);
@@ -537,7 +591,7 @@ static V3 shade(const Frame& f, const Surf& s, float* alphaOut) {
                 metalTint * f.suncol * (ggx(n, v, f.sun, std::max(rough, 0.2f), 0.9f) * sh);
         col = mix3(col, mc, metal);
     } else if (f0 > 0) {
-        float F = f0 + (1 - f0) * std::pow(1 - nv, 5.0f);
+        float F = f0 + (1 - f0) * pow5(1 - nv);
         float gloss = sat(1.0f - rough);
         col = col + envColor(r, rough) * (F * gloss * gloss * ao) + f.suncol * (ggx(n, v, f.sun, rough, f0) * sh);
     }
@@ -708,6 +762,8 @@ extern "C" void render(int W, int H, int SS, int ntri, const float* P, const flo
                        const int* OBJ, const int* FL, const float* MATS, const float* CAM, const float* LIGHT,
                        const unsigned char* TEX, const int* TEXINFO, unsigned char* OUT, float* DEPTH) {
     Frame f;
+    static unsigned calls = 0;
+    f.id = ++calls;
     f.W = W;
     f.H = H;
     f.SS = SS;
@@ -758,6 +814,8 @@ extern "C" void render(int W, int H, int SS, int ntri, const float* P, const flo
     {
         float stex = f.SR / (2 * f.sr), htex = f.HR / f.hsize;
         coarseMax(f.smap, f.SR, 16, (int)(1.7f * stex / 16) + 1, f.smax, f.CS);
+        int cs;
+        coarseMin(f.smap, f.SR, 16, (int)(1.7f * stex / 16) + 1, f.smin, cs);
         coarseMax(f.hmap, f.HR, 16, (int)(3.4f * htex / 16) + 1, f.hmax, f.CH);
     }
 

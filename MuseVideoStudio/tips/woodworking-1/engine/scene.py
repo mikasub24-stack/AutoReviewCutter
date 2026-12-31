@@ -455,6 +455,9 @@ def _packed_textures():
     return _tex_cache[0], _tex_cache[1]
 
 
+_prev = [None, None, None]          # what went into the last picture, and the picture
+
+
 def render(meshes, cam, light=None, size=(W, H), ss=2):
     light = light or Light()
     meshes = [m for m in meshes if m is not None]
@@ -474,10 +477,17 @@ def render(meshes, cam, light=None, size=(W, H), ss=2):
     L = np.ascontiguousarray(m.L, np.float32)
     N = np.ascontiguousarray(m.N, np.float32)
     C = np.ascontiguousarray(m.C, np.float32)
+    M, O, F = (np.ascontiguousarray(a) for a in (m.M, m.O, m.F))
+    # a held moment: exactly the same geometry, camera and light as the frame before gives exactly the same picture
+    key = (size, ss, len(_textures))
+    now = (P, L, N, C, M, O, F, mats, camv, lv)
+    if _prev[0] == key and all(np.array_equal(a, b) for a, b in zip(now, _prev[1])):
+        return _prev[2].copy()
     lib.render(ctypes.c_int(size[0]), ctypes.c_int(size[1]), ctypes.c_int(ss), ctypes.c_int(len(P)), c(P), c(L), c(N), c(C),
-               c(np.ascontiguousarray(m.M)), c(np.ascontiguousarray(m.O)), c(np.ascontiguousarray(m.F)), c(mats),
-               c(camv), c(lv), c(tex), c(info), c(out), None)
-    return _grade(out)
+               c(M), c(O), c(F), c(mats), c(camv), c(lv), c(tex), c(info), c(out), None)
+    img = _grade(out)
+    _prev[:] = key, [a.copy() for a in now], img
+    return img.copy()
 
 
 # a gentle S curve and a little sharpening, so the picture reads as crisp on a phone

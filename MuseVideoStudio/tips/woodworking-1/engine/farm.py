@@ -11,7 +11,7 @@ import os
 import subprocess
 import sys
 import time
-from multiprocessing import Pool
+from multiprocessing import Pool, TimeoutError as NotYet, Value
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -139,10 +139,44 @@ def encoder(path, size="1920x1080"):
          "-color_trc", "bt709", "-color_range", "tv", "-f", "mp4", path], stdin=subprocess.PIPE)
 
 
+_done = None          # frames finished by all workers, shared so progress counts frames, not whole chunks
+
+
+def share(counter):
+    global _done
+    _done = counter
+
+
+def tick(frames=1):
+    if _done is not None:
+        with _done.get_lock():
+            _done.value += frames
+
+
+def run(workers, work, tasks, total, note):
+    """Run the chunks in a pool, printing "(done/total, ...)" every few seconds."""
+    counter = Value("l", 0)
+    t0, shown = time.time(), -1
+    with Pool(workers, initializer=share, initargs=(counter,)) as pool:
+        results = pool.imap_unordered(work, tasks, chunksize=1)
+        left = len(tasks)
+        while left:
+            try:
+                note(results.next(timeout=5))
+                left -= 1
+            except NotYet:
+                pass
+            done = min(total, counter.value)
+            if done != shown:
+                shown = done
+                print("progress  (%d/%d, %.0f min elapsed)" % (done, total, (time.time() - t0) / 60), flush=True)
+
+
 def chunk(task):
     name, k, start, end, n, out = task
     path = os.path.join(out, "%s_%03d.mp4" % (name, k))
     if os.path.exists(path):
+        tick(end - start)
         return name, k, 0, 0.0
     t = time.time()
     tmp = path + ".part"
@@ -157,6 +191,7 @@ def chunk(task):
         else:
             copied += 1
         p.stdin.write(data)
+        tick()
     old.close()
     p.stdin.close()
     if p.wait() != 0:
@@ -185,12 +220,11 @@ if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     tasks = plan(segs, out)
     total = sum(t[3] - t[2] for t in tasks)
-    done = 0
-    t0 = time.time()
-    with Pool(workers) as pool:
-        for name, k, frames, secs in pool.imap_unordered(chunk, tasks, chunksize=1):
-            done += next(t[3] - t[2] for t in tasks if t[0] == name and t[1] == k)
-            if frames:
-                print("chunk %s %d  %d frames  %.0fs  (%d/%d, %.0f min elapsed)" % (
-                    name, k, frames, secs, done, total, (time.time() - t0) / 60), flush=True)
+
+    def note(result):
+        name, k, frames, secs = result
+        if frames:
+            print("chunk %s %d  %d frames  %.0fs" % (name, k, frames, secs), flush=True)
+
+    run(workers, chunk, tasks, total, note)
     print("done", flush=True)

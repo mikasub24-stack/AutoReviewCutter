@@ -28,6 +28,15 @@ test('Video mẹo: đọc tiến độ của farm.py', () => {
   assert.ok(T.defaultWorkers() >= 1);
 });
 
+test('Video mẹo: giờ còn lại tính theo tốc độ gần đây, không bị thổi lên lúc mới chạy hay khi làm tiếp', () => {
+  let t = 0;
+  const eta = T.makeEta(() => t);
+  t = 5000; assert.equal(eta(3000, 25000), '');           // lúc đầu: khúc cũ được đếm dồn, chưa tính
+  t = 20000; assert.equal(eta(3000, 25000), '');
+  t = 80000; assert.match(eta(3120, 25000), /còn khoảng 182 phút \(xong lúc \d\d:\d\d\)/);   // 2 khung/giây, còn 21880 khung
+  assert.equal(eta(25000, 25000), '');
+});
+
 test('nối dây: tab «Mẹo mộc 3D» một nút, Mộc dùng bộ vẽ hôm qua (vmeo*), Lát gạch dùng cảnh 3D, đóng gói bộ vẽ trong bản cài Windows', () => {
   const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const html = src('src/index.html'), ui = src('src/tips-ui.js'), main = src('src/main.cjs'), pre = src('src/preload.cjs'), r = src('src/renderer.js');

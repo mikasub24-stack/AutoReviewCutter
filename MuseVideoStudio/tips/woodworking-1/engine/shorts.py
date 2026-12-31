@@ -6,7 +6,6 @@ back to the start while the same sentence is still being spoken.
 """
 import os
 import sys
-from multiprocessing import Pool
 
 os.environ["VERTICAL"] = "1"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -115,11 +114,13 @@ def chunk(task):
     name, k, start, end, n, out = task
     path = os.path.join(out, "%s_%03d.mp4" % (name, k))
     if os.path.exists(path):
+        farm.tick(end - start)
         return k
     tmp = path + ".part"
     p = farm.encoder(tmp, "1080x1920")
     for i in range(start, end):
         p.stdin.write(frame(name, i, n).tobytes())
+        farm.tick()
     p.stdin.close()
     if p.wait() != 0:
         raise RuntimeError("ffmpeg failed on " + path)
@@ -141,7 +142,6 @@ if __name__ == "__main__":
         sys.exit()
     os.makedirs(out, exist_ok=True)
     print("short", name, n, "frames", flush=True)
-    with Pool(workers) as pool:
-        pool.map(chunk, [(name, k, s, min(n, s + farm.CHUNK), n, out) for k, s in enumerate(range(0, n, farm.CHUNK))],
-                 chunksize=1)
+    farm.run(workers, chunk, [(name, k, s, min(n, s + farm.CHUNK), n, out) for k, s in enumerate(range(0, n, farm.CHUNK))], n,
+             lambda k: None)
     print("done", flush=True)
