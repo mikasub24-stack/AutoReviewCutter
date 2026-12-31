@@ -51,8 +51,8 @@ def setup():
     material("floor_grey", PLASTER, srgb(174, 167, 156), fiber=0.07, pore=0.11, rough=0.9, f0=0.0)
     material("wall_paint", PLASTER, srgb(238, 233, 222), fiber=0.025, pore=0.05, rough=0.95, f0=0.0)
     material("boxing", PLASTER, srgb(196, 188, 172), fiber=0.03, pore=0.05, rough=0.9, f0=0.0)     # painted pipe boxing
-    material("bench", WOOD, srgb(150, 122, 96), srgb(118, 92, 70), spacing=0.9, warp=1.6, fiber=0.45, pore=0.10,
-             rough=0.7, f0=0.02, seed=4.0)
+    # mặt bàn thợ: thảm xanh đậm, KHÔNG dùng vân gỗ (miếng gỗ đặt lên phải nổi hẳn)
+    material("bench", PLASTER, srgb(40, 84, 70), fiber=0.04, pore=0.06, rough=0.95, f0=0.0)
     material("mat_green", PLASTER, srgb(44, 92, 74), fiber=0.04, pore=0.06, rough=0.95, f0=0.0)
     material("box_paint", PAINT, srgb(150, 163, 156), rough=0.62, f0=0.035)
     material("line_faint", MATTE, srgb(150, 146, 138), rough=0.8, f0=0.0)

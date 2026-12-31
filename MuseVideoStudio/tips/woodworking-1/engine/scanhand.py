@@ -258,6 +258,14 @@ class ScanHand(Hand):
             flag = op(flag)
         return flag
 
+    def rest(self):
+        """Rest position per fine vertex (wrist at the origin, fingers toward +x, back of the hand +z)."""
+        ops, _ = self.subdiv()
+        V = self.V.copy()
+        for op in ops:
+            V = op(V)
+        return V
+
     def shades(self):
         """Brightness per fine vertex (breaks up the repeated forearm texture)."""
         ops, _ = self.subdiv()

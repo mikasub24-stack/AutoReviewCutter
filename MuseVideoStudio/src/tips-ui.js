@@ -69,6 +69,7 @@
   function renderWood(engineBusy) {
     const t = wood, active = awaiting || engineBusy, ready = Boolean(voice.ready && voice.ready.chatterbox);
     for (const k of [...FIELDS, ...CHECKS]) $('meo' + k).disabled = active;
+    if ($('meoGenre').value === 'craft') { $('meoCount').value = '6'; $('meoCount').disabled = true; }   // sửa nhà: đúng 6 việc
     $('meoStart').disabled = active || Boolean(voice.setupBusy);
     $('meoStop').hidden = !t.busy;
     const last = t.last || null;

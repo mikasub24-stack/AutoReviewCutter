@@ -272,6 +272,10 @@ def draw(frame, overlays, cam):
                 half = (sp[0].width - 2 * sp[1]) / 2
                 x = min(W - 24 - half, max(24 + half, x))
                 y = min(1440.0, max(300.0, y))
+            else:                                         # a label aimed past the edge is pulled back in
+                half = (sp[0].width - 2 * sp[1]) / 2
+                x = min(W - 24 - half, max(24 + half, x))
+                y = min(H - 60.0, max(64.0, y))
             _paste(canvas, sp, x, y, a, 0.85 + 0.15 * a)
         elif kind == "dim":
             _, p0, p1, text, a, off = it
@@ -343,9 +347,10 @@ def draw(frame, overlays, cam):
             else:
                 _paste(canvas, card_sprite(n, title), 48 - (1 - _ease(a)) * 120, 44, a, 0.55, "lt")
         elif kind == "tools":
-            _, tools, a = it
+            _, tools, a = it[:3]
             sp = tools_sprite(tuple(tools))
-            _paste(canvas, sp, W / 2, (1500 if VERT else H - 60) + (1 - _ease(a)) * 90, a, _fit(sp[0].width, 1040), "mb")
+            bottom = it[3] if len(it) > 3 else (1500 if VERT else H - 60)
+            _paste(canvas, sp, W / 2, bottom + (1 - _ease(a)) * 90, a, _fit(sp[0].width, 1040), "mb")
         elif kind == "big":
             _, text, y, size, color, a, sc = it
             sp = big_sprite(text, size, color)

@@ -172,6 +172,9 @@ def build_n(n):
     if spec.get("fit"):                                # mộc kiểu clip mẫu: chỗ vướng thật, miếng ráp vào đó
         import fit
         return fit.build(tip)
+    if spec.get("repair"):                             # sửa nhà từ hỏng đến xong: lát gạch, vòi rò, công tắc đèn
+        import repairs
+        return repairs.build(tip)
     steps = spec["steps"]
     minimum = {}
     for key, _, _ in tip["beats"]:
@@ -179,6 +182,12 @@ def build_n(n):
         ops = st["do"] if st else []
         minimum[key] = 1.4 + sum(DUR.get(o.get("op"), 2.5) for o in ops) + (4.5 if key == "intro" else 0.0) + \
                        (4.0 if key == "result" else 0.0)
+    place = str(spec.get("place") or "")             # ống nước: chỗ lắp thật (nhà vệ sinh, gầm bồn rửa, vòi vườn)
+    if place:
+        import places
+        place = place if place in places.PLACES else "bathroom"
+        minimum["intro"] = max(minimum.get("intro", 0.0), 7.5)
+        minimum["result"] = max(minimum.get("result", 0.0), 8.5)
     S = Schedule(tip, minimum=minimum)
     sfx = []
 
@@ -1344,4 +1353,24 @@ def build_n(n):
             objs.append(ch)
         return [o for o in objs if o is not None], cam.at(t), ov
 
-    return Scene(S, frame, sfx, Light(center=(0, 0, 0), radius=max(48.0, extent * 0.9)))
+    def head_low(t):                                  # thẻ «You need» nằm thấp, khỏi che chỗ rò
+        low = 1790 if props.VERT else 1072
+        return [(*it[:3], low) if it[0] == "tools" else it for it in chrome(S, t, n, tip["title"], tip["tools"])]
+
+    if not place:
+        return Scene(S, frame, sfx, Light(center=(0, 0, 0), radius=max(48.0, extent * 0.9)))
+
+    def frame_on_site(t):
+        """Mở đầu: chỗ lắp đang rò. Kết thúc: khớp mới đã lắp vào đúng chỗ, mở van cho nước chảy."""
+        for key, fixed in (("intro", False), ("result", True)):
+            b = S.beats.get(key)
+            if b is not None and (b.t0 <= t < b.t1 or (key == "intro" and t < b.t0) or (key == "result" and t >= b.t1)):
+                objs, c, ov = places.frame(place, fixed, t, b.t0, b.t1)
+                return objs, c, head_low(t) + ov
+        return frame(t)
+
+    res_ = S.beats.get("result")
+    if res_ is not None:                             # bàn thợ không còn cảnh «result»: bỏ tiếng ting cũ, ting khi nước chảy
+        sfx[:] = [x for x in sfx if not (x[1] == "ding" and res_.t0 <= x[0] < res_.t1)]
+        sfx.append((res_.t0 + 1.9, "ding", 1.0))
+    return Scene(S, frame_on_site, sfx, Light(center=(0, 0, 0), radius=max(66.0, extent * 0.9)))

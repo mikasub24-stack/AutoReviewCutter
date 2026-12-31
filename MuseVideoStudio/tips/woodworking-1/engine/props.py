@@ -14,6 +14,7 @@ _cache = {}
 
 
 _skin_size = 2048
+GLOVES = os.environ.get("TIPS_HANDS", "glove") != "skin"      # work gloves and a shirt sleeve
 
 
 def grain_photo():
@@ -25,6 +26,9 @@ def setup_materials():
     material("skin", SKIN, (1.0, 1.0, 1.0), tex=texture(skin_texture(_skin_size)))
     material("sleeve", PLASTER, srgb(58, 76, 102), fiber=0.05, pore=0.50, rough=0.9, f0=0.0)      # woven work shirt
     material("cuff", PLASTER, srgb(70, 90, 118), fiber=0.04, pore=0.50, rough=0.9, f0=0.0)
+    material("glove", PLASTER, srgb(236, 172, 44), fiber=0.02, pore=0.22, rough=0.75, f0=0.01)
+    material("glove_grip", PAINT, srgb(62, 66, 74), rough=0.6, f0=0.03)
+    material("glove_band", PAINT, srgb(46, 48, 54), rough=0.75, f0=0.02)
     material("pen_body", PAINT, srgb(74, 80, 90), rough=0.30, f0=0.05)
     material("pen_grip", PAINT, srgb(38, 40, 45), rough=0.55, f0=0.04)
     material("pen_cap", PAINT, srgb(20, 36, 70), rough=0.25, f0=0.05)
@@ -134,9 +138,31 @@ def posed_hand(name):
         C[:, :3] = h.shades()[:, None]
         C[:, 3] = h.nails()
         m = Mesh(P[tris], L=L, N=vn[tris], mat=mat("skin"), flags=SMOOTH, C=C[tris])
+        if GLOVES:
+            _dress(m, h, P, vn, tris)
         parts = [m]
         _cache[name] = (merge(parts), entry)
     return _cache[name]
+
+
+def _dress(m, h, P, vn, tris):
+    """A leather work glove, its ribbed cuff, then a shirt sleeve up the arm (chosen by place on the resting hand)."""
+    rest = h.rest()
+    rn = _smooth_normals(rest, tris)
+    x = rest[:, 0]
+    band = (x <= -0.6) & (x > -3.0)
+    arm = x <= -3.0
+    thick = np.where(arm, np.minimum(0.45 + 0.012 * (-3.0 - x), 0.9), np.where(band, 0.34, 0.10))
+    cloth = P + vn * thick[:, None]                          # cloth sits proud of the skin, with a step at each hem
+    m.P = cloth[tris].astype(np.float32)
+    m.L = rest[tris].astype(np.float32)                      # weave fixed to the hand
+    m.C[..., :] = 1.0
+    cx = x[tris].mean(axis=1)
+    palm = (rn[tris][..., 2].mean(axis=1) < -0.35) & (cx > -0.6)
+    m.M[:] = mat("glove")
+    m.M[palm] = mat("glove_grip")
+    m.M[cx <= -0.6] = mat("glove_band")
+    m.M[cx <= -3.0] = mat("sleeve")
 
 
 def pen_hand(tip, yaw=2.35, lift=0.0, tilt=0.0, obj=900, name="pen"):

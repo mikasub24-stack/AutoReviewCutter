@@ -64,16 +64,40 @@ test('mộc tổng hợp (mặc định): tấm gỗ phẳng, tự thêm «Trick
   assert.ok(out.issues.some(x => /ngoài tấm/.test(x)));
 });
 
-test('chế đồ: món từ tấm gỗ đến thành phẩm, đánh số «Project», chữ to «DIY PROJECTS»', () => {
-  const o = P.parseOutline(outlineReply(6), P.options({ genre: 'craft', count: 6 }));
-  assert.match(P.buildOutlineInstruction(P.options({ genre: 'craft' })), /CHẾ ĐỒ GỖ/);
-  const req = P.buildTipsInstruction(P.options({ genre: 'craft' }), { title: 'x', tips: [{ n: 1, title: 'a', idea: 'b' }] }, { range: [1, 1] });
-  assert.match(req, /THÀNH PHẨM/); assert.match(req, /"op":"join"/);
-  const made = new Map(o.tips.map(t => [t.n, P.normalizeTip(boardTip(t.n), t, 'craft').tip]));
-  assert.equal(made.get(2).steps[0].say[0], 'Project number two.');
-  const script = P.assemble({ ...o, genre: 'craft' }, made);
-  assert.equal(script.unit, 'PROJECT'); assert.equal(script.outroTitle, '6 DIY PROJECTS'); assert.equal(script.hookText.big, '6 DIY\nPROJECTS');
-  assert.match(P.thumbPrompts({ ...o, genre: 'craft', thumbs: { long: [], shorts: [] } })['16x9'], /DIY PROJECTS/);
+test('sửa nhà: 6 việc xoay vòng gạch – vòi – công tắc, bước dựng cố định, chỉ lấy lời đọc, chữ to «HOME REPAIR JOBS»', () => {
+  const opts = P.options({ genre: 'craft', count: 10 });
+  assert.equal(opts.count, 6);
+  const o = P.parseOutline(outlineReply(6), opts);
+  assert.deepEqual(o.tips.map(t => t.repair), ['tile', 'tap', 'light', 'tile', 'tap', 'light']);
+  assert.deepEqual(o.tips.map(t => t.variant), [0, 0, 0, 1, 1, 1]);
+  assert.match(P.buildOutlineInstruction(opts), /SỬA NHÀ/);
+  const req = P.buildTipsInstruction(opts, o, { range: [3, 4] });
+  assert.match(req, /\[việc: light\]/); assert.match(req, /ngắt cầu dao/); assert.match(req, /Việc «tile»/); assert.doesNotMatch(req, /Việc «tap»|"op":"join"/);
+  const line = 'Hold each part steady and check that it sits flat before you move on to the next one.';
+  const raw = { steps: ['intro', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 'result'].map(key => ({ key, say: [line] })) };
+  const made = new Map(o.tips.map(t => [t.n, P.normalizeTip(raw, t, 'craft')]));
+  for (const r of made.values()) assert.deepEqual(r.issues, []);
+  const tile = made.get(1).tip, tap = made.get(2).tip;
+  assert.equal(tap.steps[0].say[0], 'Job number two.');
+  assert.deepEqual(tile.steps.map(s => s.key), ['intro', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 'result']);
+  assert.deepEqual(tap.steps.map(s => s.key), ['intro', 's1', 's2', 's3', 's4', 's5', 's6', 'result']);
+  assert.match(tap.steps[5].say[0], /^Step five, hold/);
+  assert.equal(made.get(4).tip.variant, 1);
+  assert.ok(P.normalizeTip({ steps: [] }, o.tips[2], 'craft').issues.some(x => /«s6»/.test(x)));
+  const script = P.assemble({ ...o, genre: 'craft' }, new Map([...made].map(([n, r]) => [n, r.tip])));
+  assert.equal(script.unit, 'JOB'); assert.equal(script.outroTitle, '6 HOME REPAIR JOBS'); assert.equal(script.hookText.big, '6 HOME REPAIR\nJOBS');
+  assert.match(P.uploadTexts({ ...o, genre: 'craft' }).long, /Jobs in this video:/);
+  assert.match(P.thumbPrompts({ ...o, genre: 'craft', thumbs: { long: [], shorts: [] } })['16x9'], /HOME REPAIR JOBS/);
+});
+
+test('ống nước: mỗi mẹo có chỗ lắp thật, lời dặn bắt nói chỗ rò và nước chảy lại', () => {
+  const opts = P.options({ genre: 'plumbing', count: 6 });
+  const o = P.parseOutline(outlineReply(6), opts);
+  assert.deepEqual(o.tips.slice(0, 4).map(t => t.place), ['bathroom', 'kitchen', 'garden', 'bathroom']);
+  assert.match(P.buildOutlineInstruction(opts), /CHỖ LẮP THẬT/);
+  const req = P.buildTipsInstruction(opts, o, { range: [1, 2] });
+  assert.match(req, /chỗ lắp: gầm bồn rửa/); assert.match(req, /nước chảy/);
+  assert.equal(P.normalizeTip({ boards: [{ id: 'A', length: 40 }], steps: [] }, o.tips[2], 'plumbing').tip.place, 'garden');
 });
 
 test('thể loại mộc: mặc định là mẹo tổng hợp, «ốp nẹp góc» là mục riêng; ảnh bìa gỗ ấm, số to', () => {

@@ -29,6 +29,9 @@ if script.GEN is not None:                       # tricks Muse wrote: clips of t
     CLIPS = {"h1": [(1 + k % _n, "result", 2.2) for k in range(min(6, max(3, _n)))],
              "h2": [(1 + (k + 1) % _n, _mid(1 + (k + 1) % _n), 1.4) for k in range(4)],
              "h3": [(_n, "result", 1.2)]}
+    for _key in ("h1", "h3"):                    # sửa nhà / lắp ống: lấy đúng lúc đã xong, nước đang chảy, đèn đã sáng
+        CLIPS[_key] = [(i, beat, 5.0 if script.TIPS[i - 1]["spec"].get("repair") else 3.6 if script.TIPS[i - 1]["spec"].get("place") else off)
+                       for i, beat, off in CLIPS[_key]]
     TEXT.update({k: v for k, v in (script.GEN.get("hookText") or {}).items() if v})
 
     def _moment(word):                           # chữ nào thì quay đúng lúc đang làm việc đó
