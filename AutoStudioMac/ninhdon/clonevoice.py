@@ -45,6 +45,35 @@ def _convert(ffmpeg, src, dst, max_sec, af=""):
         raise ValueError("Không đọc được file mẫu này (%s)." % (r.stderr.decode("utf-8", "replace").strip().splitlines() or ["định dạng lạ"])[-1][:120])
 
 
+HN_NAME = "Nữ Bắc Ấm"
+HN_SOURCE = "0a2bc7a8e3572dcacd6b32bf8ae86f36807d279fecc6c38e4b9ed7d7d28e13ad"
+HN_REF = "2be2efcd609eeea38ef700918ed99425115cf30fd506f979ede297b3240069b6"
+
+
+def hn_reference(src):
+    """Chỉ cắt đúng mẫu Nữ Bắc Ấm đã biết. Không sửa hay ghi đè bản gốc."""
+    import hashlib
+    try:
+        with wave.open(str(src), "rb") as w:
+            if (w.getnchannels(), w.getsampwidth(), w.getframerate()) != (1, 2, 24000):
+                return None
+            if w.getnframes() not in (240000, 171840):
+                return None
+            data = w.readframes(w.getnframes())
+    except (OSError, wave.Error, EOFError):
+        return None
+    h = hashlib.sha256(data).hexdigest()
+    if h == HN_REF:
+        return data
+    if h != HN_SOURCE:
+        return None
+    cuts = [(2.20, 3.77), (4.06, 7.09), (7.33, 9.89)]
+    ref = b"".join(data[round(a*24000)*2:round(b*24000)*2] for a, b in cuts)
+    if hashlib.sha256(ref).hexdigest() != HN_REF:
+        raise ValueError("Sai đoạn giọng Nữ Bắc Ấm.")
+    return ref
+
+
 def add(voices, ref_dir, src, name, ffmpeg=None, overwrite=False, max_sec=MAX_SEC):
     """Them / ghi de 1 giong clone. voices: dict {ten: ten tep} (sua tai cho). -> (ten da luu, so giay mau). Loi -> ValueError voi cau tieng Viet de hien thang."""
     nm = clean_name(name)
@@ -52,6 +81,9 @@ def add(voices, ref_dir, src, name, ffmpeg=None, overwrite=False, max_sec=MAX_SE
         raise ValueError("Tên giọng đang trống.")
     if not src or not os.path.isfile(src):
         raise ValueError("Không thấy file mẫu.")
+    hn = hn_reference(src)
+    if nm == HN_NAME and hn is None:
+        raise ValueError("Nữ Bắc Ấm cần đúng mẫu WAV gốc 10 giây. Hãy chọn lại mẫu hoặc đặt tên khác.")
     if nm in voices and not overwrite:
         raise ValueError("Đã có giọng tên «%s»." % nm)
     os.makedirs(ref_dir, exist_ok=True)
@@ -62,7 +94,11 @@ def add(voices, ref_dir, src, name, ffmpeg=None, overwrite=False, max_sec=MAX_SE
     dst = os.path.join(ref_dir, fn)
     tmp = dst + ".tmp.wav"
     try:
-        if ffmpeg:
+        if hn is not None:
+            with wave.open(tmp, "wb") as w:
+                w.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+                w.writeframes(hn)
+        elif ffmpeg:
             try:
                 _convert(ffmpeg, src, tmp, max_sec, CLEAN)
                 cleaned = (wav_seconds(tmp) or 0) >= MIN_SEC

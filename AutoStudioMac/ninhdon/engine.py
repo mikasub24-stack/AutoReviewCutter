@@ -164,8 +164,64 @@ def enroll(val, path):
         return False
 
 
+def is_hn(kind, path):
+    if kind != "custom" or not path:
+        return False
+    import hashlib
+    try:
+        with wave.open(str(path), "rb") as w:
+            if (w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()) != (1, 2, 24000, 171840):
+                return False
+            return hashlib.sha256(w.readframes(171840)).hexdigest() == "2be2efcd609eeea38ef700918ed99425115cf30fd506f979ede297b3240069b6"
+    except (OSError, wave.Error, EOFError):
+        return False
+
+
+def hn_body(a,sr):
+    """Tăng độ đầy ở nguyên âm, giữ âm đầu và cao độ."""
+    import numpy as np
+    if len(a)<1024: return a
+    pad=512
+    u=np.pad(a,pad,mode='reflect')
+    n=1<<(len(u)-1).bit_length()
+    hz=np.fft.rfftfreq(n,d=1/sr)
+    def bell(center,width):
+        return np.exp(-.5*(np.log2(np.maximum(hz,1.)/center)/width)**2)
+    gain=1.25*bell(308,.62)+1.1*bell(555,.40)+2.55*bell(976,.51)+1.72*bell(1550,.48)-1.25*bell(2700,.35)+.72*bell(4400,.44)-.6*bell(6700,.4)
+    y=np.fft.irfft(np.fft.rfft(u,n=n)*10**(gain/20),n=n)[pad:pad+len(a)]
+    # Small gain rides on the body of each phrase, with a soft ceiling.
+    hop=sr//100
+    frames=np.pad(y,(0,(-len(y))%hop)).reshape(-1,hop)
+    power=np.mean(frames**2,axis=1)
+    win=np.hanning(25)
+    rms=np.sqrt(np.convolve(np.pad(power,12,mode='edge'),win/win.sum(),mode='valid'))
+    weight=np.clip((rms-.008)/.045,0,1)
+    level=weight*np.clip((-18.0-20*np.log10(rms+1e-7))*.22,-1.25,1.45)
+    y*=10**(np.interp(np.arange(len(y)),(np.arange(len(level))+.5)*hop,level)/20)
+    y*=min(1.32,.86/max(1e-7,abs(y).max()))
+    return y.astype(np.float32)
+
+
+def hn_synth(text, path):
+    import numpy as np
+    if sr != 48000:
+        raise ValueError("Chọn VieNeu v3 Turbo 48 kHz cho giọng Nữ Bắc Ấm.")
+    rng = np.random.get_state()
+    try:
+        np.random.seed(56)
+        a = tts.infer(text, ref_audio=path, denoise=False, temperature=.72, top_k=20, top_p=.92)
+    finally:
+        np.random.set_state(rng)
+    a = np.asarray(a, dtype=np.float32).reshape(-1)
+    if not a.size or not np.isfinite(a).all() or np.max(np.abs(a)) < 1e-5:
+        raise ValueError("Giọng Nữ Bắc Ấm trả về âm thanh trống hoặc lỗi.")
+    return hn_body(a, sr)
+
+
 def synth(text, kind, val, path):
     import numpy as np
+    if is_hn(kind, path):
+        return hn_synth(text, path)
     if kind == "preset":
         a = tts.infer(text, voice=preset_id(val))
     else:
@@ -184,7 +240,8 @@ def synth(text, kind, val, path):
 def synth_many(items, kind, val, path):
     """Doc nhieu doan mot luot (card NVIDIA nhanh hon han khi gop)."""
     import numpy as np
-    if not hasattr(tts, "infer_batch"):
+    # Giữ cùng ngữ điệu ở cả nghe thử và đọc nhiều dòng trên card.
+    if is_hn(kind, path) or not hasattr(tts, "infer_batch"):
         for it in items:
             write_wav(it["out"], synth(it["text"], kind, val, path))
         return

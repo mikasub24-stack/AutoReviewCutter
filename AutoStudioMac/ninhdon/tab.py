@@ -834,7 +834,8 @@ class Page(tk.Frame):
                                        filetypes=[("Âm thanh / video", "*.wav *.mp3 *.m4a *.flac *.ogg *.opus *.aac *.wma *.mp4 *.mov *.mkv *.webm"), ("Tất cả", "*.*")], parent=self)
         if not p:
             return
-        name = CV.clean_name(os.path.splitext(os.path.basename(p))[0])
+        is_hn = CV.hn_reference(p) is not None
+        name = CV.HN_NAME if is_hn else CV.clean_name(os.path.splitext(os.path.basename(p))[0])
         while True:
             name = simpledialog.askstring("Đặt tên giọng clone",
                                           "Đặt tên cho giọng này (tên hiện trong danh sách giọng, đổi lại được sau):\n\nChỉ dùng giọng của chính bạn hoặc người đã cho phép.",
@@ -872,7 +873,7 @@ class Page(tk.Frame):
         self.refresh_voice_list()
         if ("★ " + saved) in self.vmap:
             self.voice.set("★ " + saved)
-        self.log("Đã lưu giọng clone «%s»%s (từ %s)%s." % (saved, (" — mẫu %.1f giây%s" % (sec, ", đã lọc ồn" if ff else "")) if sec else "", os.path.basename(p), (" — " + "; ".join(notes)) if notes else ""))
+        self.log("Đã lưu giọng clone «%s»%s (từ %s)%s." % (saved, (" — mẫu %.1f giây%s" % (sec, (", mẫu Nữ Bắc Ấm · giữ cao độ" if is_hn else (", đã lọc ồn" if ff else "")))) if sec else "", os.path.basename(p), (" — " + "; ".join(notes)) if notes else ""))
 
     def _mine(self):
         v = self.voice.get()

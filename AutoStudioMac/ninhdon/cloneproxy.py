@@ -189,6 +189,11 @@ class CloneVoices:
             except OSError:
                 sig = json.dumps([kind, name, list(self.model_flags())], ensure_ascii=False)
 
+        if store and vpath:
+            from .clonevoice import hn_reference
+            if hn_reference(vpath) is not None:
+                sig += "|hn-warm-2"
+
         def saved(part):
             return os.path.join(store, hashlib.sha1((sig + part).encode("utf-8")).hexdigest() + ".wav") if store else ""
 
