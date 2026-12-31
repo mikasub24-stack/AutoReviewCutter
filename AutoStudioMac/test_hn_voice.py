@@ -1,0 +1,149 @@
+# -*- coding: utf-8 -*-
+"""Giong «Nữ Bắc Ấm»: nhan dung file mau, luu dung mau, tien trinh giong goi dung cach doc rieng.
+
+Dung mau gia (tieng sin) va thu vien vieneu gia: khong can mo hinh, khong dua giong that vao kho."""
+import array
+import hashlib
+import json
+import math
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import wave
+
+from ninhdon import clonevoice as CV
+from ninhdon import engine as E
+
+FAKE_VIENEU = '''import json, os
+import numpy as np
+
+
+def note(**kw):
+    with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(kw, ensure_ascii=False) + "\\n")
+
+
+class Vieneu:
+    sample_rate = 48000
+    backend = "onnx"
+
+    def __init__(self, **kw):
+        pass
+
+    def list_preset_voices(self):
+        return []
+
+    def add_voice(self, name, path):
+        note(call="add_voice", name=name)
+
+    def infer(self, text, **kw):
+        note(call="infer", text=text, **kw)
+        return (0.3 * np.sin(2 * np.pi * 220 * np.arange(48000) / 48000)).astype(np.float32)
+
+    def infer_batch(self, texts, batch_size=1, **kw):
+        note(call="infer_batch", n=len(texts))
+        return [self.infer(t, **kw) for t in texts]
+'''
+
+
+def tone(path, rate, frames, hz):
+    data = array.array("h", [int(6000 * math.sin(2 * math.pi * hz * i / rate)) for i in range(frames)]).tobytes()
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(data)
+    return data
+
+
+def pcm(path):
+    with wave.open(path, "rb") as w:
+        return w.getframerate(), w.readframes(w.getnframes())
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+class HnVoice(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="hn_")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.new, self.old = os.path.join(self.d, "new.wav"), os.path.join(self.d, "old.wav")
+        new_data = tone(self.new, 48000, 291840, 230)
+        old_data = tone(self.old, 24000, 240000, 210)
+        cut = b"".join(old_data[round(a * 24000) * 2:round(b * 24000) * 2] for a, b in [(2.20, 3.77), (4.06, 7.09), (7.33, 9.89)])
+        keep = (CV.HN_NEW, CV.HN_SOURCE, CV.HN_REF, E.WORKER_SRC)
+        self.addCleanup(lambda: [setattr(m, n, v) for m, n, v in zip((CV, CV, CV, E), ("HN_NEW", "HN_SOURCE", "HN_REF", "WORKER_SRC"), keep)])
+        src = E.WORKER_SRC
+        for real, fake in ((CV.HN_NEW, digest(new_data)), (CV.HN_REF, digest(cut))):     # ban sao de thu: thay ma kiem bang ma cua mau gia
+            self.assertIn(real, src)                                                     # ma trong tien trinh giong phai trung ma khi them giong
+            src = src.replace(real, fake)
+        E.WORKER_SRC = src
+        CV.HN_NEW, CV.HN_SOURCE, CV.HN_REF = digest(new_data), digest(old_data), digest(cut)
+        self.voices, self.ref = {}, os.path.join(self.d, "ref")
+
+    def add(self, src, name=CV.HN_NAME):
+        nm, sec = CV.add(self.voices, self.ref, src, name, ffmpeg="khong-duoc-goi")
+        return os.path.join(self.ref, self.voices[nm]), sec
+
+    def test_new_sample_is_kept_as_is(self):
+        path, sec = self.add(self.new)
+        self.assertAlmostEqual(sec, 6.08, places=3)
+        self.assertEqual(pcm(path), pcm(self.new))
+
+    def test_old_sample_is_cut(self):
+        path, sec = self.add(self.old)
+        self.assertAlmostEqual(sec, 7.16, places=3)
+        self.assertEqual(pcm(path)[0], 24000)
+
+    def test_other_file_cannot_take_the_name(self):
+        other = os.path.join(self.d, "other.wav")
+        tone(other, 24000, 24000 * 4, 150)
+        with self.assertRaises(ValueError):
+            CV.add(self.voices, self.ref, other, CV.HN_NAME)
+
+    def test_worker_reads_with_the_voice_settings(self):
+        new_ref, _ = self.add(self.new)
+        old_ref, _ = self.add(self.old, "cũ")
+        fake = os.path.join(self.d, "fake")
+        os.makedirs(fake)
+        with open(os.path.join(fake, "vieneu.py"), "w", encoding="utf-8") as fh:
+            fh.write(FAKE_VIENEU)
+        log = os.path.join(self.d, "log.jsonl")
+        eng = E.Engine()
+        self.addCleanup(eng.stop)
+        eng.start(sys.executable, os.path.join(self.d, "worker"), env_extra={"PYTHONPATH": fake, "FAKE_LOG": log})
+        eng.load(False, False, "cpu")
+
+        def calls():
+            with open(log, encoding="utf-8") as fh:
+                got = [json.loads(x) for x in fh]
+            os.remove(log)
+            return got
+
+        out = os.path.join(self.d, "out.wav")
+        eng.speak("Xin chào.", "custom", CV.HN_NAME, new_ref, out)
+        c, = calls()
+        self.assertEqual((c["ref_audio"], c["denoise"], c["temperature"], c["top_k"], c["top_p"]), (new_ref, False, .72, 20, .92))
+        rate, plain = pcm(out)
+        self.assertEqual(rate, 48000)
+        self.assertAlmostEqual(max(array.array("h", plain)) / 32767, 0.3, places=2)     # mau moi: khong chinh them
+        eng.speak("Xin chào.", "custom", "cũ", old_ref, out)
+        calls()
+        warm = array.array("h", pcm(out)[1])
+        self.assertNotEqual(warm.tobytes(), plain)                                     # mau cu: co chinh do am, khong vo tieng
+        self.assertLessEqual(max(abs(v) for v in warm) / 32767, 0.87)
+        pairs = [("Một.", os.path.join(self.d, "a.wav")), ("Hai.", os.path.join(self.d, "b.wav"))]
+        eng.speak_many(pairs, "custom", CV.HN_NAME, new_ref)
+        self.assertEqual([c["call"] for c in calls()], ["infer", "infer"])              # doc tung cau, khong gop
+        other = os.path.join(self.d, "other.wav")
+        tone(other, 24000, 24000 * 4, 150)
+        eng.speak("Giọng khác.", "custom", "khác", other, out)
+        self.assertEqual([c["call"] for c in calls()], ["add_voice", "infer"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -48,30 +48,31 @@ def _convert(ffmpeg, src, dst, max_sec, af=""):
 HN_NAME = "Nữ Bắc Ấm"
 HN_SOURCE = "0a2bc7a8e3572dcacd6b32bf8ae86f36807d279fecc6c38e4b9ed7d7d28e13ad"
 HN_REF = "2be2efcd609eeea38ef700918ed99425115cf30fd506f979ede297b3240069b6"
+HN_NEW = "8a56fd9a1863b1d05c6876acd54e5701bd4e6c702a8ff10fd16f5accd1c1b967"    # mau moi: 6,08 giay, 48 kHz, dung nguyen file
 
 
 def hn_reference(src):
-    """Chỉ cắt đúng mẫu Nữ Bắc Ấm đã biết. Không sửa hay ghi đè bản gốc."""
+    """Mau cua giong Nữ Bắc Ấm -> (tan so, PCM se luu lam mau), khong phai -> None. Mau moi (48 kHz) luu nguyen; mau 10 giay cu (24 kHz) cat
+    con 7,16 giay. Khong sua hay ghi de file goc."""
     import hashlib
     try:
         with wave.open(str(src), "rb") as w:
-            if (w.getnchannels(), w.getsampwidth(), w.getframerate()) != (1, 2, 24000):
+            ch, sw, sr, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+            if (ch, sw) != (1, 2) or (sr, n) not in ((48000, 291840), (24000, 240000), (24000, 171840)):
                 return None
-            if w.getnframes() not in (240000, 171840):
-                return None
-            data = w.readframes(w.getnframes())
+            data = w.readframes(n)
     except (OSError, wave.Error, EOFError):
         return None
     h = hashlib.sha256(data).hexdigest()
-    if h == HN_REF:
-        return data
-    if h != HN_SOURCE:
+    if (sr, h) in ((48000, HN_NEW), (24000, HN_REF)):
+        return sr, data
+    if (sr, h) != (24000, HN_SOURCE):
         return None
     cuts = [(2.20, 3.77), (4.06, 7.09), (7.33, 9.89)]
     ref = b"".join(data[round(a*24000)*2:round(b*24000)*2] for a, b in cuts)
     if hashlib.sha256(ref).hexdigest() != HN_REF:
         raise ValueError("Sai đoạn giọng Nữ Bắc Ấm.")
-    return ref
+    return sr, ref
 
 
 def add(voices, ref_dir, src, name, ffmpeg=None, overwrite=False, max_sec=MAX_SEC):
@@ -83,7 +84,7 @@ def add(voices, ref_dir, src, name, ffmpeg=None, overwrite=False, max_sec=MAX_SE
         raise ValueError("Không thấy file mẫu.")
     hn = hn_reference(src)
     if nm == HN_NAME and hn is None:
-        raise ValueError("Nữ Bắc Ấm cần đúng mẫu WAV gốc 10 giây. Hãy chọn lại mẫu hoặc đặt tên khác.")
+        raise ValueError("Nữ Bắc Ấm cần đúng file mẫu của giọng này. Hãy chọn lại mẫu hoặc đặt tên khác.")
     if nm in voices and not overwrite:
         raise ValueError("Đã có giọng tên «%s»." % nm)
     os.makedirs(ref_dir, exist_ok=True)
@@ -96,8 +97,8 @@ def add(voices, ref_dir, src, name, ffmpeg=None, overwrite=False, max_sec=MAX_SE
     try:
         if hn is not None:
             with wave.open(tmp, "wb") as w:
-                w.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
-                w.writeframes(hn)
+                w.setparams((1, 2, hn[0], 0, "NONE", "not compressed"))
+                w.writeframes(hn[1])
         elif ffmpeg:
             try:
                 _convert(ffmpeg, src, tmp, max_sec, CLEAN)

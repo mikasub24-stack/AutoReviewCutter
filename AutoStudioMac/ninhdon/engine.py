@@ -164,17 +164,28 @@ def enroll(val, path):
         return False
 
 
+# (tan so, so mau) -> (ma kiem PCM, co chinh do am hay khong). Mau moi da la am thanh mong muon nen khong chinh them.
+HN_REFS = {
+    (48000, 291840): ("8a56fd9a1863b1d05c6876acd54e5701bd4e6c702a8ff10fd16f5accd1c1b967", False),
+    (24000, 171840): ("2be2efcd609eeea38ef700918ed99425115cf30fd506f979ede297b3240069b6", True),
+}
+
+
 def is_hn(kind, path):
+    """None neu khong phai mau cua giong Nữ Bắc Ấm; nguoc lai True / False = co chinh do am sau khi doc."""
     if kind != "custom" or not path:
-        return False
+        return None
     import hashlib
     try:
         with wave.open(str(path), "rb") as w:
-            if (w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()) != (1, 2, 24000, 171840):
-                return False
-            return hashlib.sha256(w.readframes(171840)).hexdigest() == "2be2efcd609eeea38ef700918ed99425115cf30fd506f979ede297b3240069b6"
+            hit = HN_REFS.get((w.getframerate(), w.getnframes()))
+            if hit is None or (w.getnchannels(), w.getsampwidth()) != (1, 2):
+                return None
+            if hashlib.sha256(w.readframes(w.getnframes())).hexdigest() != hit[0]:
+                return None
+            return hit[1]
     except (OSError, wave.Error, EOFError):
-        return False
+        return None
 
 
 def hn_body(a,sr):
@@ -202,7 +213,7 @@ def hn_body(a,sr):
     return y.astype(np.float32)
 
 
-def hn_synth(text, path):
+def hn_synth(text, path, warm):
     import numpy as np
     if sr != 48000:
         raise ValueError("Chọn VieNeu v3 Turbo 48 kHz cho giọng Nữ Bắc Ấm.")
@@ -215,13 +226,14 @@ def hn_synth(text, path):
     a = np.asarray(a, dtype=np.float32).reshape(-1)
     if not a.size or not np.isfinite(a).all() or np.max(np.abs(a)) < 1e-5:
         raise ValueError("Giọng Nữ Bắc Ấm trả về âm thanh trống hoặc lỗi.")
-    return hn_body(a, sr)
+    return hn_body(a, sr) if warm else a
 
 
 def synth(text, kind, val, path):
     import numpy as np
-    if is_hn(kind, path):
-        return hn_synth(text, path)
+    warm = is_hn(kind, path)
+    if warm is not None:
+        return hn_synth(text, path, warm)
     if kind == "preset":
         a = tts.infer(text, voice=preset_id(val))
     else:
@@ -241,7 +253,7 @@ def synth_many(items, kind, val, path):
     """Doc nhieu doan mot luot (card NVIDIA nhanh hon han khi gop)."""
     import numpy as np
     # Giữ cùng ngữ điệu ở cả nghe thử và đọc nhiều dòng trên card.
-    if is_hn(kind, path) or not hasattr(tts, "infer_batch"):
+    if is_hn(kind, path) is not None or not hasattr(tts, "infer_batch"):
         for it in items:
             write_wav(it["out"], synth(it["text"], kind, val, path))
         return
