@@ -45,8 +45,8 @@ def plan_workers(cpus=None, free=None):
     """(so luong doc, so nhan moi luong). Moi luong them can khoang 1,5 GB RAM trong."""
     cpus = cpus or os.cpu_count() or 4
     free = free_ram_gb() if free is None else free
-    n = min(4, max(1, cpus // 4), 1 + int(max(0.0, free - 2.0) // 1.5))
-    return n, (max(1, cpus // 2 // n) if n > 1 else 0)
+    n = min(6 if cpus >= 16 else 4, max(1, cpus - 1), 1 + int(max(0.0, free - 2.0) // 1.5))
+    return n, (max(1, cpus // (2 * n)) if n > 1 else 0)
 
 
 def gpu_names():
@@ -106,10 +106,16 @@ def setup_card(py, kind, log, cancel=None):
         ok = pip("install", "onnxruntime-directml") == 0 and _check(py, DML_CHECK)
     finally:
         if not ok:                                              # tra lai ban CPU de van doc duoc
-            pip("uninstall", "-y", "onnxruntime-directml", stop=False)
-            pip("install", "--force-reinstall", "--no-deps", "onnxruntime", stop=False)
+            restore_cpu(py, log)
     if not ok:
         raise E.EngineError("Card này không dùng được DirectML. Máy vẫn đọc bằng CPU như cũ.")
+
+
+def restore_cpu(py, log):
+    """Go ban DirectML, cai lai onnxruntime thuong (khi card AMD / Intel khong nhanh hon hoac loi)."""
+    log("Trả lại thư viện CPU…")
+    E._stream([py, "-m", "pip", "uninstall", "-y", "onnxruntime-directml"], log, None)
+    E._stream([py, "-m", "pip", "install", "--force-reinstall", "--no-deps", "onnxruntime"], log, None)
 
 
 # ------------------------------------------------------------ doc song song

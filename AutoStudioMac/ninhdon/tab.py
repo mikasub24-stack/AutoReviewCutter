@@ -668,17 +668,23 @@ class Page(tk.Frame):
 
         def work():
             log = lambda s: self.q.put(("log", s))
+            added = False                                   # da doi thu vien CPU sang DirectML, phai tra lai neu khong dung
             try:
                 F.setup_card(py, kind, log, self.stop_ev.is_set)
+                added = kind == "dml"
                 cpu, card, n = F.benchmark(py, self.p("engine"), nano, int8, kind, self.stop_ev.is_set, log, extra_path=extra)
                 if card is not None and card < cpu * 0.9:
                     self.q.put(("gpu", kind))
                     msg = "Đã bật card: đọc thử 12 câu hết %.0f giây, CPU (%d luồng) hết %.0f giây." % (card, n, cpu)
                 else:
+                    if added:
+                        F.restore_cpu(py, log)
                     self.q.put(("gpu", "cpu"))
                     msg = ("Giữ CPU: card hết %.0f giây, CPU (%d luồng) hết %.0f giây." % (card, n, cpu)) if card is not None else "Card này chưa chạy được, máy vẫn đọc bằng CPU."
                 self.q.put(("setup", True, msg))
             except Exception as e:
+                if added:
+                    F.restore_cpu(py, log)
                 self.q.put(("setup", False, str(e)))
         threading.Thread(target=work, daemon=True).start()
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Doc nhanh giong ★: nhieu luong CPU, doc gop tren card, loi card quay ve CPU, luu doan da doc.
 Chay tien trinh dong co THAT voi thu vien 'vieneu' GIA (khong can model, khong can card)."""
-import json, os, shutil, sys, tempfile, threading, time, unittest, wave
+import glob, json, os, shutil, sys, tempfile, threading, time, unittest, wave
 from unittest import mock
 
 import numpy as np
@@ -13,8 +13,8 @@ import os, time
 import numpy as np
 
 
-def note(s):
-    with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
+def note(s):                       # moi tien trinh mot tep: Windows ghi chung mot tep cung luc co the mat dong
+    with open("%s.%d" % (os.environ["FAKE_LOG"], os.getpid()), "a", encoding="utf-8") as f:
         f.write(s + "\n")
 
 
@@ -94,11 +94,11 @@ class FastRead(unittest.TestCase):
         return r
 
     def calls(self, kind):
-        try:
-            with open(self.log, encoding="utf-8") as f:
-                return [ln.split(" ", 2) for ln in f.read().splitlines() if ln.startswith(kind + " ")]
-        except OSError:
-            return []
+        out = []
+        for path in sorted(glob.glob(self.log + ".*"), key=os.path.getmtime):
+            with open(path, encoding="utf-8") as f:
+                out += [ln.split(" ", 2) for ln in f.read().splitlines() if ln.startswith(kind + " ")]
+        return out
 
     def read(self, texts, cancel=lambda: False, workers=(1, 0), logs=None, reader=None):
         prog = []
@@ -110,7 +110,7 @@ class FastRead(unittest.TestCase):
     TEXTS = ["Đây là câu số %d của bài." % i for i in range(30)]
 
     def test_workers_read_together_and_keep_order(self):
-        os.environ["FAKE_SLEEP"] = "0.25"
+        os.environ["FAKE_SLEEP"] = "0.4"
         res, errs, prog = self.read(self.TEXTS, workers=(3, 2))
         self.assertEqual(errs, {})
         self.assertEqual(sorted(res), list(range(30)))
@@ -178,9 +178,10 @@ class FastRead(unittest.TestCase):
         self.assertEqual(F.pick_card(["AMD Radeon RX 6600"])[0], "dml")
         self.assertEqual(F.pick_card(["Intel(R) Iris(R) Xe Graphics"])[0], "dml")
         self.assertEqual(F.pick_card(["Microsoft Basic Display Adapter"]), ("", ""))
-        self.assertEqual(F.plan_workers(12, 16), (3, 2))
-        self.assertEqual(F.plan_workers(16, 16), (4, 2))
-        self.assertEqual(F.plan_workers(4, 16), (1, 0))
+        self.assertEqual(F.plan_workers(12, 16), (4, 1))
+        self.assertEqual(F.plan_workers(16, 16), (6, 1))
+        self.assertEqual(F.plan_workers(4, 16), (3, 1))
+        self.assertEqual(F.plan_workers(2, 16), (1, 0))
         self.assertEqual(F.plan_workers(16, 2.5), (1, 0))
 
     def test_card_is_kept_only_when_it_is_faster(self):
@@ -192,6 +193,29 @@ class FastRead(unittest.TestCase):
         os.environ["FAKE_BACKEND"] = "onnx"
         cpu, card, n = F.benchmark(sys.executable, os.path.join(self.d, "engine"), False, False, "cuda", lambda: False)
         self.assertIsNone(card, "thu vien khong chay duoc tren card thi khong tinh la card")
+
+
+class RealCopy(unittest.TestCase):
+    """Model trong cache la lien ket tuong trung: tien trinh giong phai doc duoc bang ban tep that."""
+    def test_symlinked_model_is_copied_as_real_files(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(os.path.join(d, "blobs")); os.makedirs(os.path.join(d, "snap"))
+        for name in ("m.onnx", "m.data"):
+            with open(os.path.join(d, "blobs", name + ".blob"), "wb") as f:
+                f.write(name.encode())
+            try:
+                os.symlink(os.path.join(d, "blobs", name + ".blob"), os.path.join(d, "snap", name))
+            except OSError:
+                self.skipTest("may nay khong tao duoc lien ket tuong trung")
+        ns = {"__file__": os.path.join(d, "engine", "worker.py"), "__name__": "w"}
+        src = E.WORKER_SRC
+        exec(src[src.index("def real_copy"):src.index("def patch_sessions")], dict(ns, os=os), ns)
+        got = ns["real_copy"](os.path.join(d, "snap", "m.onnx"))
+        for path in (got, os.path.join(os.path.dirname(got), "m.data")):
+            self.assertTrue(os.path.isfile(path) and not os.path.islink(path), path)
+        with open(got, "rb") as f:
+            self.assertEqual(f.read(), b"m.onnx")
 
 
 class SetupCard(unittest.TestCase):
