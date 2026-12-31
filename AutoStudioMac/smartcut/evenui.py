@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
-from . import core
+from . import core, textcard
 import theme as T
 from theme import Btn, Switch, Slider, entry as t_entry, tree as t_tree
 
@@ -318,7 +318,9 @@ class EvenView(tk.Frame):
                     def cb(f):
                         fr[p] = f
                         report()
-                    d = core.analyze(p, cb, lambda: self.cancel or abort.is_set())
+                    stop = lambda: self.cancel or abort.is_set()
+                    d = core.analyze(p, lambda f: cb(.7 * f), stop)
+                    textcard.attach(p, d, lambda f: cb(.7 + .3 * f), stop)      # loai canh chi co nen va chu
                     d["scenes"] = core.scenes_of(d)
                     d["_sig"] = sig
                     self.an[p] = d

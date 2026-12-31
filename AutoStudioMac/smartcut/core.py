@@ -679,8 +679,10 @@ def frame_flags(d):
     Vi du man hinh 'like comment share + subscribe' tren nen den: nen den phang >= 77%, chi ~6 muc xam."""
     n = len(d["mean"])
     black = d["mean"] < 14
+    tc = d.get("textcard")                                     # the chu tren nen mau / mo / chuyen mau (textcard.py doc chu)
+    cards = np.asarray(tc, bool) if tc is not None and len(tc) == n else np.zeros(n, bool)
     if not all(k in d and len(d[k]) == n for k in ("dflat", "pal", "flat")):
-        return black, screen_mask(d)
+        return black, screen_mask(d) | cards
     dflat, pal, flat = d["dflat"], d["pal"], d["flat"]
     black = black | (dflat >= 0.88)
     gfx = ((dflat >= 0.45) & (pal <= 24)) | (dflat >= 0.80) | ((pal <= 6) & (flat >= 0.80))
@@ -690,7 +692,7 @@ def frame_flags(d):
         # Chi dung cac so da luu trong cache (khong phan tich lai video): sang TB >= 224, >= 64% diem anh phang, gan nhu khong mau.
         # Canh that (bai bien, troi nhieu may, tuyet co nguoi) it khi vua sang vua phang vua xam nhu the.
         gfx = gfx | ((d["mean"] >= LIGHT_MEAN) & (flat >= LIGHT_FLAT) & (np.asarray(sat) <= LIGHT_SAT))
-    return black, gfx | screen_mask(d)
+    return black, gfx | screen_mask(d) | cards
 
 
 def quality(d):

@@ -87,6 +87,12 @@ def speech_pieces(text, limit, comma=0.0, join=0.12):
 def text_pcm(engine, text, voice, rate, limit, trim, cancel, join=0.12, pitch=0.0, link=False, voice_fx="", local_rate=True, comma=0.0):
     """Chu bat ky -> PCM (gom nhieu doan neu dai). pitch: doi cao do (ban cung), xu ly bang ffmpeg sau khi tai giong (cache giong khong doi).
     link: cao do doi theo toc do (xem voice_params)."""
+    import speakers
+    if speakers.is_clone(voice):
+        res, errs = _render_clone(engine, [text], speakers.clone_name(voice), rate if local_rate else min(2.0, rate), trim, cancel, pitch, link, None, voice_fx, _comma(comma))
+        if 0 not in res:
+            raise TtsError(str(errs.get(0) or "không tạo được câu này"))
+        return res[0]
     api_rate, paf = voice_params(rate, pitch, link, voice_fx, local_rate)
     arrs = []
     for p, wait in speech_pieces(text, limit, comma, join):
@@ -203,6 +209,9 @@ def render_groups(engine, groups, voice, rate, limit, trim, cancel, pitch=0.0, l
     Moi cau duoc chia thanh cac doan <= limit ky tu; TAT CA doan cua TAT CA cau duoc gui MOT LUOT (engine.synth_many tu chon gui theo lo hay tung cau song song, tu chinh
     so luong), audio duoc giai ma ngam song song ngay khi tai ve. Cau nao co doan loi thi thu lai bang cach cu (chia doi doan chu).
     progress(da_xong, tong, giai_doan)  giai_doan: 'net' | 'dec'  - chi goi tren luong goi ham."""
+    import speakers
+    if speakers.is_clone(voice):                  # giong ★ / VieNeu: doc offline, khong goi CapCut (toc do di qua ffmpeg atempo)
+        return _render_clone(engine, groups, speakers.clone_name(voice), rate if local_rate else min(2.0, rate), trim, cancel, pitch, link, progress, voice_fx, comma)
     api_rate, paf = voice_params(rate, pitch, link, voice_fx, local_rate)
     pieces = [speech_pieces(g, limit, comma, 0.12) for g in groups]            # moi cau -> cac ve (+ nghi sau ve): comma > 0 thi nghi nhe o dau phay / dau cau
     parts = [[t for t, _ in ps] for ps in pieces]
@@ -272,6 +281,32 @@ def _clone_af(rate, pitch, link, voice_fx=""):
     return voice_params(rate, pitch, link, voice_fx)[1]
 
 
+def _spec_name(v):
+    """Ten hien thi cua giong: ★ Ten (clone), VieNeu · Ten, hoac nguyen ma CapCut."""
+    import speakers
+    n = speakers.clone_name(v)
+    return (n if n.startswith("VieNeu · ") else "★ " + n) if n else v
+
+
+def _render_clone(engine, groups, name, rate, trim, cancel, pitch, link, progress, voice_fx, comma):
+    reader = getattr(engine, "dub_reader", None)
+    if reader is None:
+        raise TtsError("Giọng ★ chưa sẵn sàng (không có bộ đọc giọng clone).")
+    why = reader.check([name])
+    if why:
+        raise TtsError(why)
+    more = {"comma": comma} if comma > 0 else {}
+    try:
+        return reader.synth_many(list(groups), name, cancel, audio.decode, progress=(lambda d, n: progress(d, n, "net")) if progress else None, log=log,
+                                 af=_clone_af(rate, pitch, link, voice_fx), trim=trim, **more)
+    except Cancelled:
+        raise
+    except Exception as ex:
+        if cancel():
+            raise Cancelled("Đã dừng")
+        raise TtsError("%s: %s" % (_spec_name("clone:" + name), ex))
+
+
 def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=False, progress=None, o=None):
     """Nhu render_groups nhung MOI DONG co the dung giong rieng: cue['speaker'] ('nam' / 'nu') -> o['voices'][speaker], khong co thi dung `voice`.
     Giong la ma giong CapCut hoac 'clone:<ten>' (giong ★, doc bang VieNeu offline qua o['clone'] = ninhdon.cloneproxy.CloneVoices).
@@ -287,7 +322,7 @@ def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=
     uniq = list(dict.fromkeys(specs))
     if len(uniq) == 1 and not speakers.is_clone(uniq[0]):
         return render_groups(engine, texts, uniq[0], rate, limit, trim, cancel, pitch=pitch, link=link, progress=progress, voice_fx=voice_fx, local_rate=local_rate, **more)
-    clone = o.get("clone")
+    clone = o.get("clone") or getattr(engine, "dub_reader", None)
     names = [speakers.clone_name(sp) for sp in uniq if speakers.is_clone(sp)]
     if names:
         why = clone.check(names) if clone is not None else "Giọng ★ chưa sẵn sàng (không có bộ đọc giọng clone)."
@@ -406,8 +441,8 @@ def _voice_report(voice, o):
     import speakers
     vm = o.get("voices") or {}
     if not any(vm.values()):
-        return speakers.clone_name(voice) and ("★ " + speakers.clone_name(voice)) or voice
-    nice = lambda v: ("★ " + speakers.clone_name(v)) if speakers.is_clone(v) else v
+        return _spec_name(voice)
+    nice = _spec_name
     return "giọng chính %s; Nam %s; Nữ %s" % (nice(voice), nice(vm.get(speakers.NAM) or voice), nice(vm.get(speakers.NU) or voice))
 
 

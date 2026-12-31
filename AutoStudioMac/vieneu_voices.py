@@ -57,6 +57,31 @@ def catalog(data_dir=""):
     return [label(n) for n in ids]
 
 
+def voice_ids(data_dir=""):
+    """Ma giong VieNeu dang co (theo bo dang cai, chua biet thi theo ban 3.x)."""
+    return [name_of(lab) for lab in catalog(data_dir)]
+
+
+class DubReader:
+    """Bo doc cho tab Long tieng: nhan ca giong ★ (ten) va giong co san («VieNeu · ten»), dung chung mot CloneVoices."""
+    tag = "Giọng"
+
+    def __init__(self, voices):
+        self.voices = voices
+
+    def check(self, names):
+        stars = [n for n in names if not n.startswith(PREFIX)]
+        return self.voices.check(stars) if stars else self.voices.check_env("Giọng VieNeu")
+
+    def synth_many(self, texts, name, *args, **kwargs):
+        if name.startswith(PREFIX):
+            return self.voices.synth_many(texts, name[len(PREFIX):], *args, preset=True, **kwargs)
+        return self.voices.synth_many(texts, name, *args, **kwargs)
+
+    def close(self):
+        self.voices.close()
+
+
 class PresetReader:
     """Cho jobs.run_edit_tts doc giong co san nhu doc giong ★: cung bo CloneVoices, khong can file mau."""
     tag = "Giọng VieNeu"

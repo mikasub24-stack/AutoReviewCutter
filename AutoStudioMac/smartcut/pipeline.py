@@ -3,7 +3,7 @@
 import os, time, hashlib, threading
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-from . import core, asr, story, faces, vision
+from . import core, asr, story, faces, vision, textcard
 from .embed import Embedder
 
 DATA = os.path.join(os.path.expanduser("~"), "SmartCutData")
@@ -309,6 +309,8 @@ class Session:
             tasks, wts = {}, {}
             if d is None:
                 tasks["stats"] = (lambda can, cb: core.analyze(p, cb, can, info=info0)); wts["stats"] = 0.25
+            crop_i = info_i.get("crop") if info_i else None
+            tasks["text"] = (lambda can, cb: textcard.hits_for(p, d["dur"] if d is not None else dur0, crop_i, cb, can)); wts["text"] = 0.15
             if use_ppl:
                 tasks["ppl"] = (lambda can, cb: core.detect_people(p, dur0, info_i, cb, can)); wts["ppl"] = 0.15
             if be is not None:
@@ -317,7 +319,7 @@ class Session:
                 tasks["src"] = (lambda can, cb: transcribe(p, fast_model, None, False, cb, can)["segs"]); wts["src"] = 0.3
             if T is not None:
                 tasks["vis"] = (lambda can, cb: vision.sample_video(p, dur0, info_i, clip, cb, can)); wts["vis"] = 0.2
-            names = {"stats": "độ nét/cảnh", "ppl": "người", "face": "khuôn mặt", "src": "tiếng gốc", "vis": "hình ảnh"}
+            names = {"stats": "độ nét/cảnh", "ppl": "người", "face": "khuôn mặt", "src": "tiếng gốc", "vis": "hình ảnh", "text": "chữ trên nền"}
             log("Video %d/%d (%s): %s — chạy song song…" % (i + 1, n, nm, ", ".join(names[k] for k in tasks) or "đã có sẵn trong bộ nhớ đệm"))
             if "src" in tasks:
                 fast_model = pick_fast_model(c, log, announce=False)         # GPU co the vua loi (hoac vua thu lai duoc) o video truoc
@@ -366,6 +368,11 @@ class Session:
                 log("  → Giải mã video bằng GPU không được (%s) nên chuyển sang CPU — chậm hơn nhiều với video dài." % str(core.HW.get("why") or "không rõ lý do")[:120])
             if d is None:
                 d = res["stats"]
+            card_s = textcard.apply(d, res.get("text"))
+            if res.get("text") is None:
+                log("  → không đọc được chữ nên chưa lọc được cảnh nền màu + chữ (%s)" % str(errs.get("text") or textcard.NOTE[0] or "không rõ lý do")[:160])
+            elif card_s:
+                log("  → loại %d giây cảnh chỉ có nền và chữ." % int(round(card_s)))
             self.vinfo.append(info_i)
             pp = res.get("ppl")
             if "ppl" in errs:

@@ -1030,5 +1030,1253 @@
     "display_name": "Alex Đại Đế",
     "resource_id": "7483736167565758992",
     "captured_at": "2026-04-16T20:26:32.733998"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_wunai",
+    "display_name": "Anh Bao Dung",
+    "resource_id": "7702033089630915846",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_nengliang",
+    "display_name": "Anh Chàng Hoạt Bát",
+    "resource_id": "7702036936638385428",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_daku",
+    "display_name": "Anh Chàng U Uất",
+    "resource_id": "7703857407067262229",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_ku",
+    "display_name": "Anh Hùng Hào Sảng",
+    "resource_id": "7703850731509386504",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_wen",
+    "display_name": "Anh Ân Cần",
+    "resource_id": "7702035476135431445",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_yuenan8",
+    "display_name": "Anh Điềm Đạm",
+    "resource_id": "7675941550794247442",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_qisheng",
+    "display_name": "Bà Ngoại Hiền Hậu",
+    "resource_id": "7703849502758751540",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_kang",
+    "display_name": "Chàng Trai Hăng Hái",
+    "resource_id": "7702045321110605063",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_guguai",
+    "display_name": "Chàng Trai Khàn Giọng",
+    "resource_id": "7703858428816510229",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_lizhi",
+    "display_name": "Chàng Trai Lạc Quan",
+    "resource_id": "7703849962987130119",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_qiu",
+    "display_name": "Chàng Trai Máu Lửa",
+    "resource_id": "7703854277676059922",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_qianglie",
+    "display_name": "Chàng Trai Nhiệt Huyết",
+    "resource_id": "7703849483750165768",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_huoli",
+    "display_name": "Chàng Trai Năng Động",
+    "resource_id": "7702047178260221204",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_zhengzhi",
+    "display_name": "Chàng Trai Quyết Liệt",
+    "resource_id": "7702037892733881618",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_yuenan9",
+    "display_name": "Chàng Trai Sôi Nổi",
+    "resource_id": "7675963775794564373",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_kbpb",
+    "display_name": "Chàng Trai Trầm Lắng",
+    "resource_id": "7673045014242430215",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_bo",
+    "display_name": "Chàng Trai Tích Cực",
+    "resource_id": "7702037797925965076",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_ziran",
+    "display_name": "Chàng Trai Tự Tin",
+    "resource_id": "7702036179415338261",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_byns",
+    "display_name": "Chàng Trai U Sầu",
+    "resource_id": "7673064079883259156",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_pingjing",
+    "display_name": "Chàng Trai Ôn Hòa",
+    "resource_id": "7702027226702679297",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_nuyin",
+    "display_name": "Chú Hóm Hỉnh",
+    "resource_id": "7687477670296227092",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_gaoguai",
+    "display_name": "Chú Hề Tinh Nghịch",
+    "resource_id": "7702047820525669638",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_yuenan1",
+    "display_name": "Chị Dịu Dàng",
+    "resource_id": "7675984617253375253",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_wen",
+    "display_name": "Chị Dịu Hiền",
+    "resource_id": "7702049077688667412",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_yuenan2",
+    "display_name": "Chị Trưởng Thành",
+    "resource_id": "7675924436867927312",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_wenxin",
+    "display_name": "Chị Ân Cần",
+    "resource_id": "7702042690233322773",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_yuenan7",
+    "display_name": "Chị Điềm Đạm",
+    "resource_id": "7675973655645506823",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_qin",
+    "display_name": "Chị Ấm Áp",
+    "resource_id": "7702047270207786260",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_gushi",
+    "display_name": "Cô Gái Bí Ẩn",
+    "resource_id": "7703852975025933574",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_wnns",
+    "display_name": "Cô Gái Dịu Dàng",
+    "resource_id": "7673002097943629077",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_tianmeng",
+    "display_name": "Cô Gái Ngọt Ngào",
+    "resource_id": "7703851768140123410",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_daihuo",
+    "display_name": "Cô Gái Nhiệt Huyết",
+    "resource_id": "7703861596413529396",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_xfns",
+    "display_name": "Cô Gái Năng Động",
+    "resource_id": "7673039258290081045",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_xushu",
+    "display_name": "Cô Gái Sâu Lắng",
+    "resource_id": "7703857779659803910",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_kangfen",
+    "display_name": "Cô Gái Sôi Nổi",
+    "resource_id": "7702032841583922440",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_huanle",
+    "display_name": "Cô Nàng Hóm Hỉnh",
+    "resource_id": "7703852977735339316",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_tiaopi",
+    "display_name": "Cô Nàng Lém Lỉnh",
+    "resource_id": "7702018892973051188",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_sajiao",
+    "display_name": "Cô Nàng Nũng Nịu",
+    "resource_id": "7702028299068919041",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_genderless_yaoguai",
+    "display_name": "Cô Nàng Tinh Quái",
+    "resource_id": "7703857108743179540",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_daolan",
+    "display_name": "Cô Thanh Lịch",
+    "resource_id": "7703860010727574785",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_katong",
+    "display_name": "Cậu Bé Tinh Nghịch",
+    "resource_id": "7703857108835470613",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "1d5Bb0SMBPB10Gx6iQeu",
+    "display_name": "Duy Bắc",
+    "resource_id": "7491608109043945985",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_yuenan3",
+    "display_name": "Em Gái Ngọt Ngào",
+    "resource_id": "7675982579366956308",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_eryu",
+    "display_name": "Giọng Nam Thì Thầm",
+    "resource_id": "7703850800254127378",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_game",
+    "display_name": "Hiệp Sĩ Oai Phong",
+    "resource_id": "7703852241135947026",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "pGapy9MNHCukzJtjavF0",
+    "display_name": "Hà Nữ",
+    "resource_id": "7491607926562361857",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "7hsfEc7irDn6E8br0qfw",
+    "display_name": "Ly Nam",
+    "resource_id": "7491608014181372417",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_edujiyi",
+    "display_name": "Mẹ Kế Khó Tính",
+    "resource_id": "7668610635436969237",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "9EE00wK5qV6tPtpQIxvy",
+    "display_name": "Nam Trầm",
+    "resource_id": "7493478233703191041",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_lizhipangbai",
+    "display_name": "Người Kể Trầm Ấm",
+    "resource_id": "7668606416185265428",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_xinluyin",
+    "display_name": "Người Kể Điềm Tĩnh",
+    "resource_id": "7668606732947574036",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_shayazhiyu",
+    "display_name": "Nhám Thơ",
+    "resource_id": "7652257219190263056",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_cmns",
+    "display_name": "Nàng Cá Tính",
+    "resource_id": "7673043182887718165",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_qcns",
+    "display_name": "Nàng Tươi Tắn",
+    "resource_id": "7673047160434330900",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_yuenan4",
+    "display_name": "Nàng Điềm Tĩnh",
+    "resource_id": "7675974812837219592",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_xin",
+    "display_name": "Quý Ông Đĩnh Đạc",
+    "resource_id": "7702042068532710674",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_partner_uranus_bigtts",
+    "display_name": "Quản lý vững vàng",
+    "resource_id": "7654501692376993040",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "xPEfmymXC4WdBxGMznS7",
+    "display_name": "Sài Nữ",
+    "resource_id": "7491607853086544400",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_housangnvsheng",
+    "display_name": "Thiếu nữ dịu dàng",
+    "resource_id": "7659674297782258965",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_male_shenchendiyu",
+    "display_name": "Thánh nhân nhân hậu",
+    "resource_id": "7660409721450417428",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_gushinv",
+    "display_name": "Thẳm Ẩn Nữ",
+    "resource_id": "7652255965168897298",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_youxichuangzuozhe",
+    "display_name": "Thủ Lĩnh Sáng Suốt",
+    "resource_id": "7668610590360866069",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ICL_uranus_vi_female_sapo",
+    "display_name": "Tiểu Thư Đỏng Đảnh",
+    "resource_id": "7702040782294895892",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "ueSxRO0nLF1bj93J2hVt",
+    "display_name": "Trung Caha",
+    "resource_id": "7491607775621943824",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_excited-male-voice_uranus_bigtts",
+    "display_name": "Anh bạn cuồng nhiệt",
+    "resource_id": "7654488822570355989",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_youssef_uranus_bigtts",
+    "display_name": "Anh bạn rạng rỡ",
+    "resource_id": "7654485286457511184",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_jamie_uranus_bigtts",
+    "display_name": "Anh bạn thân thiện",
+    "resource_id": "7654494184786644245",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_m03_uranus_bigtts",
+    "display_name": "Anh bạn thư thái",
+    "resource_id": "7654502302455319828",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_alberto_uranus_bigtts",
+    "display_name": "Anh chàng alpha",
+    "resource_id": "7654484612453780753",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_bruce_uranus_bigtts",
+    "display_name": "Anh chàng dịu dàng",
+    "resource_id": "7654491679646321941",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_bv545_uranus_bigtts",
+    "display_name": "Anh chàng robot",
+    "resource_id": "7654500788936379668",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_rael_uranus_bigtts",
+    "display_name": "Anh chàng thông minh",
+    "resource_id": "7654505098399206657",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_hades_uranus_bigtts",
+    "display_name": "Anh chàng thư thái",
+    "resource_id": "7654492528267267349",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_bv531_uranus_bigtts",
+    "display_name": "Anh chàng điềm nhiên",
+    "resource_id": "7654504396000201985",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_fr_m29_uranus_bigtts",
+    "display_name": "Anh hùng trang nghiêm",
+    "resource_id": "7654496825554095377",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_evil-guy-oxley_uranus_bigtts",
+    "display_name": "Bóng tối hiểm ác",
+    "resource_id": "7654490473981021461",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_shane_uranus_bigtts",
+    "display_name": "Bản tin nhanh",
+    "resource_id": "7637456937948302613",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_bv172_uranus_bigtts",
+    "display_name": "Bậc thầy thông thái",
+    "resource_id": "7654500998991449360",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_authoritative-informative_uranus_bigtts",
+    "display_name": "Chuyên gia hướng dẫn",
+    "resource_id": "7654484676853222673",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_seven_uranus_bigtts",
+    "display_name": "Chuyên gia phân tích sắc bén",
+    "resource_id": "7637456089407278357",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_dani_uranus_bigtts",
+    "display_name": "Chàng trai dịu dàng",
+    "resource_id": "7654493979806813460",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_ham_uranus_bigtts",
+    "display_name": "Chàng trai quyết đoán",
+    "resource_id": "7654499409786457365",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_yangguangjieshuonan_uranus_bigtts",
+    "display_name": "Chàng trai rạng rỡ",
+    "resource_id": "7654497405202681105",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_bv160_uranus_bigtts",
+    "display_name": "Chàng trai tinh quái",
+    "resource_id": "7654498586306120968",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_naim_uranus_bigtts",
+    "display_name": "Chàng trai tinh tế",
+    "resource_id": "7654503404030627092",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv164_uranus_bigtts",
+    "display_name": "Chàng trai truyền cảm hứng",
+    "resource_id": "7654497854668524820",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_ht_mx_m012_uranus_bigtts",
+    "display_name": "Chàng trai tươi sáng",
+    "resource_id": "7654502811970850049",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_diyuwenrounan_uranus_bigtts",
+    "display_name": "Chàng trai vui tươi",
+    "resource_id": "7654486229165100308",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_michael_kevin_uranus_bigtts",
+    "display_name": "Chàng trai đáng mến",
+    "resource_id": "7654496450386119956",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_skye_uranus_bigtts",
+    "display_name": "Chị gái ấm áp",
+    "resource_id": "7654495838084795649",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_russell_uranus_bigtts",
+    "display_name": "Cáo ranh mãnh",
+    "resource_id": "7654497198154992913",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_f20_uranus_bigtts",
+    "display_name": "Cô gái sôi nổi",
+    "resource_id": "7654496037054303509",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_jenny_uranus_bigtts",
+    "display_name": "Cô nàng chu đáo",
+    "resource_id": "7654495092660604180",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_phulia_uranus_bigtts",
+    "display_name": "Cô nàng kịch tính",
+    "resource_id": "7654501288922615047",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_annika_uranus_bigtts",
+    "display_name": "Cô nàng lớn tiếng",
+    "resource_id": "7654501893695147265",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv521_uranus_bigtts",
+    "display_name": "Cô nàng ngọt dịu",
+    "resource_id": "7654499507559795986",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv520_uranus_bigtts",
+    "display_name": "Cô nàng ngọt ngào",
+    "resource_id": "7654497400865770773",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_mel_uranus_bigtts",
+    "display_name": "Cô nàng thanh lịch",
+    "resource_id": "7654493765251550485",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_allison_uranus_bigtts",
+    "display_name": "Cô nàng thông minh",
+    "resource_id": "7654488002315472144",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_shirou_uranus_bigtts",
+    "display_name": "Cô nàng đỏng đảnh",
+    "resource_id": "7654499113869872405",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_tutor_uranus_bigtts",
+    "display_name": "Cố vấn ấm áp",
+    "resource_id": "7637457700980378888",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_han_uranus_bigtts",
+    "display_name": "DJ chuyên nghiệp",
+    "resource_id": "7637449296350153985",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_dacey_uranus_bigtts",
+    "display_name": "Diva rực rỡ",
+    "resource_id": "7654486831475543312",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_motivational-coach_uranus_bigtts",
+    "display_name": "Diễn giả truyền lửa",
+    "resource_id": "7654495627698621716",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv084_uranus_bigtts",
+    "display_name": "Dì ấm áp",
+    "resource_id": "7654495639492922645",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_kelley_uranus_bigtts",
+    "display_name": "Giấc mơ tĩnh lặng",
+    "resource_id": "7637459963249462546",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_knightley_uranus_bigtts",
+    "display_name": "Gã bất kham bí ẩn",
+    "resource_id": "7654494015961779477",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_marcus_uranus_bigtts",
+    "display_name": "Gã ranh mãnh",
+    "resource_id": "7654492398659128596",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_bv524_uranus_bigtts",
+    "display_name": "Hoàng tử quyến rũ",
+    "resource_id": "7654501784848813333",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_m08_uranus_bigtts",
+    "display_name": "Hoàng tử rạng rỡ",
+    "resource_id": "7654499951686241554",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv546_uranus_bigtts",
+    "display_name": "Học sinh ưu tú",
+    "resource_id": "7654503046310792469",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_nadia_uranus_bigtts",
+    "display_name": "It-girl mộng mơ",
+    "resource_id": "7654495157244398849",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv173_uranus_bigtts",
+    "display_name": "Karen đanh đá",
+    "resource_id": "7654501365728759041",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_stokie_v2_uranus_bigtts",
+    "display_name": "Lạc đà kịch tính",
+    "resource_id": "7654494775495757076",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_alex_uranus_bigtts",
+    "display_name": "Ngôi sao biểu tượng",
+    "resource_id": "7654489616908651797",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_martins_uranus_bigtts",
+    "display_name": "Người bạn rạng rỡ",
+    "resource_id": "7637455195869351175",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_guillem_uranus_bigtts",
+    "display_name": "Người bạn ấm áp",
+    "resource_id": "7654499125408419093",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_pleasant-female_uranus_bigtts",
+    "display_name": "Người cố vấn tận tâm",
+    "resource_id": "7654496070294129940",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_wenrouzhishijieshuonv_uranus_bigtts",
+    "display_name": "Người hướng dẫn dịu dàng",
+    "resource_id": "7654495335049432321",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_kevin_uranus_bigtts",
+    "display_name": "Người livestream",
+    "resource_id": "7654493998907804949",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv530_uranus_bigtts",
+    "display_name": "Người phụ nữ hiểu biết",
+    "resource_id": "7654502794224749840",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_sven_uranus_bigtts",
+    "display_name": "Người suy tư điềm tĩnh",
+    "resource_id": "7654488345359207700",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_sharron_uranus_bigtts",
+    "display_name": "Người thì thầm",
+    "resource_id": "7654498127713471764",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_fatma_uranus_bigtts",
+    "display_name": "Người thì thầm ấm áp",
+    "resource_id": "7654483058560716048",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_linjianv_uranus_bigtts",
+    "display_name": "Người thương ấm áp",
+    "resource_id": "7637457275266911496",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_af07_uranus_bigtts",
+    "display_name": "Người điềm tĩnh",
+    "resource_id": "7654503887868562704",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_jidongchuanjiaoshi_uranus_bigtts",
+    "display_name": "Người đàn ông hung hăng",
+    "resource_id": "7654492890919472405",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_fernando-mmultitinez_uranus_bigtts",
+    "display_name": "Người đàn ông điềm tĩnh",
+    "resource_id": "7654491966251552016",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_joanne_uranus_bigtts",
+    "display_name": "Nhà lãnh đạo vững vàng",
+    "resource_id": "7654491945720417557",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_mari_uranus_bigtts",
+    "display_name": "Nhà phê bình gay gắt",
+    "resource_id": "7654502718190439681",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_sofia_uranus_bigtts",
+    "display_name": "Nhà tiên tri thông thái",
+    "resource_id": "7654503646696197393",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_michael-mouse_uranus_bigtts",
+    "display_name": "Nhân vật hoạt hình kỳ quặc",
+    "resource_id": "7654492361212349717",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_fr_bv078_uranus_bigtts",
+    "display_name": "Nàng thơ lạnh lùng",
+    "resource_id": "7654496170399567121",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv065_uranus_bigtts",
+    "display_name": "Nàng tiên điềm tĩnh",
+    "resource_id": "7654502404443901200",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_jane_uranus_bigtts",
+    "display_name": "Nàng đẹp dịu dàng",
+    "resource_id": "7654494437845830933",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_hayley_uranus_bigtts",
+    "display_name": "Nữ hoàng buôn chuyện",
+    "resource_id": "7654491043634760981",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv522_uranus_bigtts",
+    "display_name": "Nữ hoàng của lòng dân",
+    "resource_id": "7654500274391846164",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_authoritative-british_uranus_bigtts",
+    "display_name": "Nữ hoàng sang chảnh",
+    "resource_id": "7654490478435405073",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_dina_uranus_bigtts",
+    "display_name": "Nữ y sư dịu dàng",
+    "resource_id": "7654483806392569096",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_fr_f47_uranus_bigtts",
+    "display_name": "Quý bà điềm đạm",
+    "resource_id": "7654496914821647637",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv161_uranus_bigtts",
+    "display_name": "Quý cô cá tính",
+    "resource_id": "7654499654008130824",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_hervie_uranus_bigtts",
+    "display_name": "Quý cô dịu êm",
+    "resource_id": "7654506370468777217",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_leslie_uranus_bigtts",
+    "display_name": "Quý cô trong trẻo",
+    "resource_id": "7654501629105835280",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv081_uranus_bigtts",
+    "display_name": "Quý cô điềm tĩnh",
+    "resource_id": "7654484892947942676",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_luis_uranus_bigtts",
+    "display_name": "Quý ông cao quý",
+    "resource_id": "7654501825822870800",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_bv024_uranus_bigtts",
+    "display_name": "Sang trọng thầm lặng",
+    "resource_id": "7654498603309747474",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_female_tutor_ms-jmultiny_uranus_bigtts",
+    "display_name": "Sếp nữ",
+    "resource_id": "7654486274237123860",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_ht_mx_f6_uranus_bigtts",
+    "display_name": "Sếp nữ nghiêm khắc",
+    "resource_id": "7654495196549352705",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_female_thai_chengshunv_uranus_bigtts",
+    "display_name": "Thiên thần chữa lành",
+    "resource_id": "7654501893695130881",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_ronald_uranus_bigtts",
+    "display_name": "Thuyền trưởng trung thành",
+    "resource_id": "7654495503022886165",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_shaonianzixin_uranus_bigtts",
+    "display_name": "Tân binh hiền lành",
+    "resource_id": "7637455940014492948",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_marcelo_uranus_bigtts",
+    "display_name": "Tín đồ cuồng nhiệt",
+    "resource_id": "7654501615617019153",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_gollum_uranus_bigtts",
+    "display_name": "Yêu tinh rùng rợn",
+    "resource_id": "7654489910979742997",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_father-christmas_uranus_bigtts",
+    "display_name": "Ông già Noel vui vẻ",
+    "resource_id": "7654491789591661844",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_godfather_uranus_bigtts",
+    "display_name": "Ông lão thông thái",
+    "resource_id": "7654493928766360848",
+    "captured_at": "2026-12-31T16:00:00"
+  },
+  {
+    "lan": "vi",
+    "lang": "vi-VN",
+    "voice_type": "multi_male_david_uranus_bigtts",
+    "display_name": "Ông sếp nghiêm nghị",
+    "resource_id": "7654492264353287444",
+    "captured_at": "2026-12-31T16:00:00"
   }
 ]

@@ -4,7 +4,7 @@
 - Loi review duoc dich sang tieng Anh bang Whisper (task=translate) vi ban CLIP nay hieu tieng Anh.
 - Cu moi STEP giay lay 1 khung hinh cua moi video -> vec dac trung; moi doan video = trung binh cac khung cua no.
 Khong co thu vien / mo hinh / khong tai duoc -> make_clip() tra ve None, tool van chay (chi mat tinh nang nay)."""
-import os, math, hashlib, subprocess
+import os, re, math, hashlib, subprocess
 import numpy as np
 from . import core
 
@@ -225,14 +225,31 @@ def window_vectors(wins, vis, dim=512):
     return out
 
 
-def attach_english(sents, segs):
-    """Gan cau tieng Anh (s['en']) cho tung cau theo thoi gian: moi doan dich thuoc cau chua diem giua cua no."""
-    for s in sents:
-        s["en"] = ""
+def english_units(segs):
+    """Chia moi doan dich (thuong dai 20-30 giay) thanh tung ve cau, uoc luong moc thoi gian theo so ky tu."""
+    units = []
     for a, b, t in segs:
-        mid = (a + b) / 2
-        for s in sents:
-            if s["t0"] <= mid < s["t1"] or (s is sents[-1] and mid >= s["t0"]):
-                s["en"] = (s["en"] + " " + t.strip()).strip()
-                break
+        parts = [p.strip() for p in re.split(r"(?<=[.!?;,])\s+", str(t).strip()) if p.strip()]
+        total = float(sum(len(p) for p in parts))
+        x = float(a)
+        for p in parts:
+            d = (float(b) - float(a)) * len(p) / total
+            units.append((x, x + d, p))
+            x += d
+    return units
+
+
+def attach_english(sents, segs):
+    """Gan loi tieng Anh (s['en']) cho TUNG cau / cum loi: lay cac ve dich trung thoi gian voi cau do.
+    (Truoc 2.6.45 moi doan dich chi gan cho 1 cau nen cat theo nhip loi chi ~12% cau duoc so voi hinh.)"""
+    units = english_units(segs)
+    end = max([u[1] for u in units] or [0.0])
+    for i, s in enumerate(sents):
+        t0 = float(s["t0"])
+        t1 = max(float(s["t1"]), end) if i == len(sents) - 1 else float(s["t1"])
+        over = [(min(t1, u1) - max(t0, u0), u1 - u0, k) for k, (u0, u1, _) in enumerate(units) if min(t1, u1) - max(t0, u0) > 0.05]
+        keep = [k for ov, ul, k in over if ov >= 0.35 * min(ul, t1 - t0)]
+        if not keep and over:
+            keep = [max(over)[2]]
+        s["en"] = " ".join(units[k][2] for k in sorted(keep))
     return sum(1 for s in sents if s["en"])

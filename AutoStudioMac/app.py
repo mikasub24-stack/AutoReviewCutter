@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Auto Studio - doc van ban / tep SRT bang giong CapCut, chen vao project CapCut, tu can chinh video theo loi doc."""
-import os, sys, re, json, time, copy, shutil, queue, threading, tempfile, subprocess
+import os, sys, re, json, time, copy, shutil, queue, threading, tempfile, subprocess, collections
 import osx
 osx.install()                                   # macOS: PATH Homebrew + os.startfile (Windows giu nguyen)
 import hidewin
@@ -72,6 +72,7 @@ from ninhdon import cloneproxy as CLONEP                         # doc giong ★
 _boot(40, "Đang chuẩn bị cửa sổ…")
 
 APP_DIR = audio.APP_DIR
+LocalVoice = collections.namedtuple("LocalVoice", "voice_type display_name lang")      # muc ★ / VieNeu trong o «Giong»
 SETTINGS = os.path.join(DATA, "settings.json")
 LANG_NAMES = {"vi-VN": "Tiếng Việt", "en-US": "Tiếng Anh (Mỹ)", "ja-JP": "Tiếng Nhật", "zh-CN": "Tiếng Trung", "es-ES": "Tiếng Tây Ban Nha", "th-TH": "Tiếng Thái",
               "id-ID": "Tiếng Indonesia", "pt-BR": "Tiếng Bồ Đào Nha (Brazil)", "fr-FR": "Tiếng Pháp", "de-DE": "Tiếng Đức", "ko-KR": "Tiếng Hàn"}
@@ -266,6 +267,7 @@ class App(tk.Tk):
         self.after(2500, self.auto_update_check)
         self.after(15000, self.autosave)
         self.after(1500, self.nav_tick)
+        self.after(3000, self.clear_voice_samples)                    # xoa file nghe thu con lai tu lan truoc
         self._boot_done()
 
     def _boot_step(self, pct, text):
@@ -616,7 +618,7 @@ class App(tk.Tk):
         self.c_ttsmode.bind("<<ComboboxSelected>>", lambda e: self.apply_tts_cfg(True))
 
         # ---- giong chung
-        p = card(self.body, "♪", "Giọng đọc", "dùng cho cả hai mục bên dưới")
+        p = card(self.body, "♪", "Giọng đọc", "dùng cho cả hai mục bên dưới · chọn một giọng là nghe thử ngay")
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x")
         label(r, "Ngôn ngữ", MUTED).pack(side="left")
@@ -628,6 +630,7 @@ class App(tk.Tk):
         self.v_voice = tk.StringVar()
         self.c_voice = self.rcombo(r, self.v_voice, width=38)
         self.c_voice.pack(side="left", padx=8)
+        self.c_voice.bind("<<ComboboxSelected>>", lambda e: self.pick_preview(self.cur_voice()))
         self.btn_prev = Btn(r, "▶  Nghe thử", self.preview_voice, kind="soft", pady=5)
         self.btn_prev.pack(side="left", padx=(6, 6))
         self.btn_api = Btn(r, "🔌  Kiểm tra kết nối", self.check_api, kind="soft", pady=5)
@@ -773,7 +776,7 @@ class App(tk.Tk):
 
 
     # ------------------------------------------------------------ long tieng HAI NGUOI ([Nam] / [Nữ]) + giong ★ clone
-    DUO_AUTO = "(giọng CapCut đã chọn ở mục Giọng đọc)"
+    DUO_AUTO = "(giọng đã chọn ở mục Giọng đọc)"
     DUO_MAIN = "(giọng chính)"
 
     def clone_voices(self):
@@ -809,6 +812,7 @@ class App(tk.Tk):
         self.c_dmain = self.rcombo(r, self.v_dmain, width=44)
         self.c_dmain.pack(side="left", padx=(0, 8))
         label(r, "cho dòng không gắn thẻ", MUTED, FONTS).pack(side="left")
+        self.c_dmain.bind("<<ComboboxSelected>>", lambda e: self.pick_preview(self.duo_spec("main")))
         Btn(r, "↻", self.duo_refresh, kind="soft", pady=3, padx=10, font=FONTS).pack(side="left", padx=10)
         r = tk.Frame(self.duo_body, bg=PANEL)
         r.pack(fill="x", pady=(6, 0))
@@ -820,6 +824,8 @@ class App(tk.Tk):
         label(r, "Giọng [Nữ]", MUTED, width=11, anchor="w").pack(side="left")
         self.c_dnu = self.rcombo(r, self.v_dnu, width=44)
         self.c_dnu.pack(side="left", padx=(0, 8))
+        self.c_dnam.bind("<<ComboboxSelected>>", lambda e: self.pick_preview(self.duo_spec("nam")))
+        self.c_dnu.bind("<<ComboboxSelected>>", lambda e: self.pick_preview(self.duo_spec("nu")))
         label(self.duo_body, "Gắn thẻ [Nam] hoặc [Nữ] ở ĐẦU dòng SRT (ví dụ «[Nữ] Em về nhà.»; cũng nhận (Nam), Nam:, [F], [M]). Dòng không có thẻ đọc bằng giọng chính; thẻ được bỏ khỏi chữ đọc và phụ đề. "
                                 "Giọng ★ là giọng clone bạn đã thêm ở tab «Trình đọc văn bản» — đọc OFFLINE bằng VieNeu (cần đã bấm «Cài đặt» ở tab đó; chậm hơn giọng CapCut, và nạp thêm model vào RAM trong lúc đọc). "
                                 "Có thể chọn giọng ★ làm giọng chính hoặc cho riêng Nam / Nữ.",
@@ -849,8 +855,17 @@ class App(tk.Tk):
                 stars.append("★ " + n)
         except Exception as e:
             eng.log("duo_refresh: %r" % e)
+        try:
+            for n in vieneu_voices.voice_ids(self.clone_voices().dir):
+                lab = vieneu_voices.PREFIX + n
+                spec_of[lab] = speakers.spec_of_clone(lab)
+                stars.append(lab)
+        except Exception as e:
+            eng.log("duo_refresh VieNeu: %r" % e)
         caps = []
         for lab, v in getattr(self, "_voice_by_label", {}).items():
+            if speakers.is_clone(v.voice_type):
+                continue
             spec_of[lab] = v.voice_type
             caps.append(lab)
         self._duo_spec_of = spec_of
@@ -1326,15 +1341,108 @@ class App(tk.Tk):
         ok, unk, bad = self.engine.voice_state(lang)
         scanning = lang in self._scanning
         self.vlist = ok if ok else ([] if scanning else unk)
-        self._voice_by_label = {"%s  ·  %s" % (v.display_name.strip(), v.voice_type): v for v in self.vlist}
+        capcut = {"%s  ·  %s" % (v.display_name.strip(), v.voice_type): v for v in self.vlist}
+        local = self.local_voices(lang)                                  # giong ★ / VieNeu dung dau danh sach, mac dinh van la CapCut
+        self._voice_by_label = dict(local)
+        self._voice_by_label.update(capcut)
         labels = list(self._voice_by_label)
         self.c_voice.configure(values=labels)
-        if not labels:
+        want = self.cfg.get("voice", "") if first else (prev if keep else "")
+        if not capcut and not any(v.voice_type == want for v in local.values()):
             self.v_voice.set("⏳ Đang kiểm tra giọng CapCut…" if scanning else ("CapCut từ chối mọi giọng của ngôn ngữ này" if bad else "(không có giọng)"))
             return
-        want = self.cfg.get("voice", "") if first else (prev if keep else "")
-        self.v_voice.set(next((l for l, v in self._voice_by_label.items() if v.voice_type == want), labels[0]))
+        self.v_voice.set(next((l for l, v in self._voice_by_label.items() if v.voice_type == want), next(iter(capcut or local))))
         self.duo_refresh()
+
+    def local_voices(self, lang):
+        """{nhan: VoiceInfo gia} cua giong ★ clone (tieng Viet / Anh) va giong co san VieNeu (tieng Viet), doc offline."""
+        out, head = {}, str(lang or "")[:2].lower()
+        if head not in ("vi", "en"):
+            return out
+        try:
+            box = self.clone_voices()
+            items = [("★ " + n, n) for n in box.names()]
+            if head == "vi":
+                items += [(vieneu_voices.PREFIX + n, vieneu_voices.PREFIX + n) for n in vieneu_voices.voice_ids(box.dir)]
+            for lab, name in items:
+                out[lab] = LocalVoice(speakers.spec_of_clone(name), lab, lang)
+        except Exception as e:
+            eng.log("local_voices: %r" % e)
+        return out
+
+    # ------------------------------------------------------------ bam mot giong trong danh sach = nghe thu
+    def pick_preview(self, spec, lang=None):
+        self.stop_pick_preview()
+        if not spec:
+            return
+        lang = lang or self._lang_by_name.get(self.v_lang.get(), "vi-VN")
+        if speakers.is_clone(spec):
+            name = speakers.clone_name(spec)
+            label = vieneu_voices.label(name[len(vieneu_voices.PREFIX):]) if name.startswith(vieneu_voices.PREFIX) else "★ " + name
+            shown = name if name.startswith(vieneu_voices.PREFIX) else label
+        else:
+            v = next((x for x in getattr(self, "_voice_by_label", {}).values() if x.voice_type == spec), None)
+            shown = v.display_name.strip() if v else spec
+            label = "CapCut · %s (%s) · %s" % (shown, lang, spec)
+        pv = self._pick = dict(stop=None, proc=None, playing=False)
+        self.set_status("Đang tạo câu nghe thử: %s…" % shown, MUTED)
+
+        def done(path, why):
+            if getattr(self, "_pick", None) is not pv:
+                return
+            if why:
+                self.set_status("Chưa nghe thử được %s: %s" % (shown, why), ORANGE)
+                return
+            try:
+                self.play_sample(pv, path)
+                self.set_status("Đang nghe thử: %s" % shown, GREEN)
+            except Exception as e:
+                self.set_status("Chưa phát được câu nghe thử: %s" % e, ORANGE)
+        try:
+            pv["stop"] = self.voice_preview(label, done)
+        except Exception as e:
+            self.set_status("Chưa nghe thử được %s: %s" % (shown, e), ORANGE)
+
+    def play_sample(self, pv, path):
+        if sys.platform == "win32":
+            import winsound
+            winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+        else:
+            player = shutil.which("afplay") or shutil.which("ffplay")
+            if not player:
+                raise RuntimeError("chưa có trình phát âm thanh")
+            args = [player, str(path)] if player.endswith("afplay") else [player, "-nodisp", "-autoexit", "-loglevel", "error", str(path)]
+            pv["proc"] = subprocess.Popen(args)
+        pv["playing"] = True
+
+    def stop_pick_preview(self):
+        pv, self._pick = getattr(self, "_pick", None), None
+        if not pv:
+            return
+        if pv.get("stop") is not None:
+            pv["stop"].set()
+        if pv.get("playing"):
+            try:
+                if sys.platform == "win32":
+                    import winsound
+                    winsound.PlaySound(None, 0)
+                elif pv.get("proc") is not None and pv["proc"].poll() is None:
+                    pv["proc"].terminate()
+            except Exception:
+                pass
+
+    def clear_voice_samples(self):
+        """File nghe thu tu xoa (luc mo va luc dong app). Chi xoa file nghe thu, khong dung toi giong da long tieng."""
+        folder = os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "voice_preview")
+        try:
+            files = [os.path.join(folder, n) for n in os.listdir(folder) if n.lower().endswith(".wav")]
+        except OSError:
+            files = []
+        for f in files + [os.path.join(tempfile.gettempdir(), "autostudio_preview.wav")]:
+            try:
+                os.remove(f)
+            except OSError:
+                pass
 
     def cur_voice(self):
         v = getattr(self, "_voice_by_label", {}).get(self.v_voice.get())
@@ -1357,6 +1465,13 @@ class App(tk.Tk):
 
     def voice_ready(self):
         """Co giong CapCut dung duoc de chay khong? Khong -> noi ro ly do (khong tu chon giong khac)."""
+        if speakers.is_clone(self.cur_voice()):
+            why = vieneu_voices.DubReader(self.clone_voices()).check([speakers.clone_name(self.cur_voice())])
+            if not why:
+                return True
+            self.set_status(why, ORANGE)
+            messagebox.showinfo("Chưa đọc được giọng này", why, parent=self)
+            return False
         if self.cur_voice():
             return True
         lang = self._lang_by_name.get(self.v_lang.get(), "vi-VN")
@@ -1852,6 +1967,7 @@ class App(tk.Tk):
         try:
             if need_engine:
                 job.engine = eng.Engine(cancel=job.cancel)
+                job.engine.dub_reader = vieneu_voices.DubReader(self.clone_voices())      # giong ★ / VieNeu chon o o «Giong»
             fn(job)
             if not job.finished:
                 job.done(None, "Xong.")
@@ -1871,6 +1987,10 @@ class App(tk.Tk):
                 return
             eng.log("LOI [%s]: %r" % (job.title, e))
             job.done(None, "Lỗi: %s" % str(e)[:600])
+        finally:
+            reader = getattr(job.engine, "dub_reader", None) if need_engine else None
+            if reader is not None:
+                reader.close()                                                  # tha model giong ★ khoi RAM
 
     def refresh_tray(self):
         want = bool(self.pills)
@@ -2129,8 +2249,9 @@ class App(tk.Tk):
             pcm = jobs.text_pcm(job.engine, sample, c["voice"], c["rate"], c["limit"], c["trim"], job.cancel, pitch=c["pitch"], link=c["link"], local_rate=False, comma=c["comma"])
             out = os.path.join(tempfile.gettempdir(), "autostudio_preview.wav")
             audio.write_wav(out, pcm)
-            self.q.put(("api", "API CapCut · hoạt động", GREEN))
-            job.done(out, "Đang phát giọng thử (%s)." % c["voice"])
+            if not speakers.is_clone(c["voice"]):
+                self.q.put(("api", "API CapCut · hoạt động", GREEN))
+            job.done(out, "Đang phát giọng thử (%s)." % jobs._spec_name(c["voice"]))
         self.launch("voice", "Nghe thử giọng", fn, need_engine=True, preview=True, start_text="Đang tạo giọng thử…")
 
     def check_api(self):
@@ -2306,6 +2427,13 @@ class App(tk.Tk):
                     pass
         elif short is None:
             vtype = voice.rsplit(" · ", 1)[-1] if voice.startswith("CapCut · ") else c["voice"]
+            if speakers.is_clone(vtype):
+                cname = extra = speakers.clone_name(vtype)
+                clone = vieneu_voices.DubReader(self.clone_voices())
+                why = clone.check([cname])
+                if why:
+                    done("", why)
+                    return stop
             if not vtype:
                 done("", "chưa có giọng CapCut dùng được — bấm «Kiểm tra kết nối» ở tab Lồng tiếng.")
                 return stop
@@ -2372,11 +2500,14 @@ class App(tk.Tk):
             if why:
                 messagebox.showinfo("Giọng VieNeu" if preset else "Giọng ★", why, parent=self)
                 return None
-        elif not self.voice_ready():
+        elif not capcut_type and not self.voice_ready():
             return None
         c = self.common()
         if capcut_type:
             c["voice"] = capcut_type                                     # giong CapCut chon thang trong Edit (khong doi giong o tab Long tieng)
+        elif clone is None and speakers.is_clone(c["voice"]):            # giong chung o tab Long tieng la ★ / VieNeu
+            cname = speakers.clone_name(c["voice"])
+            clone = vieneu_voices.DubReader(self.clone_voices())
         folder = os.path.join(os.path.expanduser("~"), appinfo.DATA_DIR, "edit_tts")
 
         def fn(job):
@@ -2748,7 +2879,7 @@ class App(tk.Tk):
                     return
                 names = [speakers.clone_name(x) for x in used if speakers.is_clone(x)]
                 if names:
-                    clone = self.clone_voices()
+                    clone = vieneu_voices.DubReader(self.clone_voices())
                     why = clone.check(names)
                     if why:
                         messagebox.showwarning("Chưa đọc được giọng ★", why, parent=self)
@@ -3184,6 +3315,11 @@ class App(tk.Tk):
         wd = threading.Timer(12.0, lambda: os._exit(0))
         wd.daemon = True
         wd.start()
+        try:
+            self.stop_pick_preview()
+            self.clear_voice_samples()                              # file nghe thu khong giu lai sau khi dong app
+        except Exception as e:
+            eng.log("Thoat: xoa file nghe thu loi: %r" % e)
 
         def step(fn, *a):
             try:

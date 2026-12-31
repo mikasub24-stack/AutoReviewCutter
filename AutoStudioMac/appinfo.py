@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.44"
+VERSION = "2.6.45"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,13 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.45", [
+        "SmartCut / Tự dựng: loại cảnh chỉ có nền và chữ trên mọi màu nền (màu, chuyển màu, ảnh mờ), không chỉ nền đen / trắng; phụ đề trên cảnh phim vẫn giữ.",
+        "SmartCut / Tự dựng: sửa lỗi cắt theo nhịp lời chỉ có khoảng 1 phần 8 số câu được so với hình; giờ câu nào cũng được so để chọn cảnh khớp lời.",
+        "Lồng tiếng: thêm hơn 150 giọng CapCut đọc tiếng Việt (tổng 180 giọng).",
+        "Lồng tiếng: giọng ★ (clone) và giọng VieNeu (đọc trên máy, không cần mạng) chọn thẳng ở ô «Giọng», dùng cho cả lồng tiếng theo SRT và đọc văn bản.",
+        "Lồng tiếng: chọn một giọng là nghe thử ngay; file nghe thử tự xóa khi đóng app.",
+    ]),
     ("2.6.44", [
         "Ảnh khung hình, video xuất, phụ đề đặt tên ngắn theo bài thay vì theo giờ: bài n1, n2, n3… không lặp; ảnh trong bài là n1_01, n1_02…; ảnh khung nhớ thư mục lần trước.",
         "Edit: «Mẫu» — 12 mẫu dựng sẵn (mẹo hay, review, du lịch, tin nhanh, điện ảnh…): bấm là áp màu, chuyển cảnh, hiệu ứng, chữ mở đầu / kết thúc; lưu được mẫu của riêng bạn.",
