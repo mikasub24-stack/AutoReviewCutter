@@ -192,7 +192,7 @@ class CloneVoices:
         if store and vpath:
             from .clonevoice import hn_reference
             if hn_reference(vpath) is not None:
-                sig += "|hn-warm-2"
+                sig += "|hn-warm-3"
 
         def saved(part):
             return os.path.join(store, hashlib.sha1((sig + part).encode("utf-8")).hexdigest() + ".wav") if store else ""

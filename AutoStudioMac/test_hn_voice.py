@@ -40,7 +40,8 @@ class Vieneu:
 
     def infer(self, text, **kw):
         note(call="infer", text=text, **kw)
-        return (0.3 * np.sin(2 * np.pi * 220 * np.arange(48000) / 48000)).astype(np.float32)
+        tone = (0.3 * np.sin(2 * np.pi * 220 * np.arange(48000) / 48000)).astype(np.float32)
+        return np.concatenate([np.zeros(14400, np.float32), tone, np.zeros(19200, np.float32)])      # 0,3 s lang dau, 0,4 s lang cuoi
 
     def infer_batch(self, texts, batch_size=1, **kw):
         note(call="infer_batch", n=len(texts))
@@ -130,6 +131,7 @@ class HnVoice(unittest.TestCase):
         self.assertEqual((c["ref_audio"], c["denoise"], c["temperature"], c["top_k"], c["top_p"]), (new_ref, False, .72, 20, .92))
         rate, plain = pcm(out)
         self.assertEqual(rate, 48000)
+        self.assertAlmostEqual(len(plain) / 2 / rate, 1.13, places=2)                    # im lang thua o hai dau da cat
         self.assertAlmostEqual(max(array.array("h", plain)) / 32767, 0.3, places=2)     # mau moi: khong chinh them
         eng.speak("Xin chào.", "custom", "cũ", old_ref, out)
         calls()

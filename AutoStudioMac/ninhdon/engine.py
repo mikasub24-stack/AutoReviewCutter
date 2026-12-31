@@ -213,6 +213,25 @@ def hn_body(a,sr):
     return y.astype(np.float32)
 
 
+def hn_trim(a, sr):
+    """Cat im lang thua o dau / cuoi moi doan, de khoang nghi giua cac cau dung bang muc da dat (khong cong them duoi im cua mo hinh)."""
+    import numpy as np
+    hop = sr // 100
+    env = np.sqrt(np.mean(a[:len(a) // hop * hop].reshape(-1, hop) ** 2, axis=1))
+    if not env.size:
+        return a
+    loud = np.flatnonzero(env > env.max() * .012)                  # nguong -38 dB so voi cho to nhat
+    if not loud.size:
+        return a
+    out = a[max(0, loud[0] * hop - sr // 25):min(len(a), (loud[-1] + 1) * hop + sr // 11)].copy()     # chua 0,04 s dau, 0,09 s duoi
+    fade = min(sr // 200, len(out) // 2)
+    if fade:
+        ramp = np.linspace(0, 1, fade, dtype=np.float32)
+        out[:fade] *= ramp
+        out[-fade:] *= ramp[::-1]
+    return out
+
+
 def hn_synth(text, path, warm):
     import numpy as np
     if sr != 48000:
@@ -226,6 +245,7 @@ def hn_synth(text, path, warm):
     a = np.asarray(a, dtype=np.float32).reshape(-1)
     if not a.size or not np.isfinite(a).all() or np.max(np.abs(a)) < 1e-5:
         raise ValueError("Giọng Nữ Bắc Ấm trả về âm thanh trống hoặc lỗi.")
+    a = hn_trim(a, sr)
     return hn_body(a, sr) if warm else a
 
 
