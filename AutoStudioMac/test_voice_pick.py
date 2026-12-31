@@ -1,5 +1,4 @@
 """2.6.45: giong ★ / VieNeu trong o «Giong», bam la nghe thu, file nghe thu tu xoa, them giong CapCut tieng Viet."""
-import fake_tk  # noqa: F401  (may khong co Tk)
 import json
 import os
 import tempfile
@@ -9,6 +8,11 @@ from unittest import mock
 
 import numpy as np
 
+# chi dung Tk gia khi may khong co Tk: nap vo dieu kien se de len tkinter that cua ca bo test
+try:
+    import tkinter  # noqa: F401
+except ImportError:
+    import fake_tk  # noqa: F401
 import app
 import jobs
 import speakers
@@ -80,6 +84,18 @@ class Jobs(unittest.TestCase):
         self.assertEqual(jobs._spec_name("BV074_streaming"), "BV074_streaming")
 
 
+class Var:
+    """Thay tk.StringVar, khong can cua so."""
+    def __init__(self, value=""):
+        self.v = value
+
+    def get(self):
+        return self.v
+
+    def set(self, v):
+        self.v = v
+
+
 class Info:
     def __init__(self, vt, name):
         self.voice_type, self.display_name = vt, name
@@ -92,7 +108,7 @@ class Picker(unittest.TestCase):
         me._lang_by_name = {"x": lang}
         me._scanning = set()
         me.cfg = {"voice": ""}
-        me.v_voice = fake_tk.Var(value="")
+        me.v_voice = Var()
         me.engine.voice_state.return_value = (ok, [], [])
         me.clone_voices.return_value = Voices()
         me.cur_voice = lambda: app.App.cur_voice(me)
