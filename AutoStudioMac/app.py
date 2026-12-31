@@ -626,9 +626,14 @@ class App(tk.Tk):
         self.c_lang = self.rcombo(r, self.v_lang, width=22)
         self.c_lang.pack(side="left", padx=(8, 16))
         self.c_lang.bind("<<ComboboxSelected>>", lambda e: self.fill_voices())
+        label(r, "Nam/Nữ", MUTED).pack(side="left")
+        self.v_sex = tk.StringVar(value=speakers.SEX_CHOICES[0])
+        self.c_sex = self.rcombo(r, self.v_sex, list(speakers.SEX_CHOICES), width=7)
+        self.c_sex.pack(side="left", padx=(8, 16))
+        self.c_sex.bind("<<ComboboxSelected>>", lambda e: self.filter_voices())
         label(r, "Giọng", MUTED).pack(side="left")
         self.v_voice = tk.StringVar()
-        self.c_voice = self.rcombo(r, self.v_voice, width=38)
+        self.c_voice = self.rcombo(r, self.v_voice, width=30)
         self.c_voice.pack(side="left", padx=8)
         self.c_voice.bind("<<ComboboxSelected>>", lambda e: self.pick_preview(self.cur_voice()))
         self.btn_prev = Btn(r, "▶  Nghe thử", self.preview_voice, kind="soft", pady=5)
@@ -636,6 +641,10 @@ class App(tk.Tk):
         self.btn_api = Btn(r, "🔌  Kiểm tra kết nối", self.check_api, kind="soft", pady=5)
         self.btn_api.pack(side="left")
         self.lane_btns["voice"] = [self.btn_prev, self.btn_api]
+        r = tk.Frame(p, bg=PANEL)
+        r.pack(fill="x", pady=(8, 0))
+        Btn(r, "＋ Thêm giọng clone", self.add_clone_here, kind="soft", pady=4).pack(side="left")
+        label(r, "Giọng ★ clone và VieNeu nằm ở đầu danh sách «Giọng»", MUTED, FONTS).pack(side="left", padx=10)
         # ---- bang chinh nhu CapCut: Toc do / Vol (dB) / Doi cao do  -> ap THANG len tung clip audio trong project (CapCut hien dung so nay)
         r = tk.Frame(p, bg=PANEL)
         r.pack(fill="x", pady=(12, 0))
@@ -794,6 +803,20 @@ class App(tk.Tk):
         new = [n for n in self.clone_voices().names() if n not in before]
         return new[0] if new else None
 
+    def add_clone_here(self):
+        try:
+            name = self.add_clone_voice()
+        except Exception as e:
+            messagebox.showwarning("Thêm giọng clone", str(e)[:400], parent=self)
+            return
+        if not name:
+            return
+        self.fill_voices(keep=True)
+        lab = "★ " + name
+        if lab in self._voice_by_label:
+            self.v_voice.set(lab)
+            self.duo_refresh()
+
     def build_duo(self, p):
         box = tk.Frame(p, bg=PANEL)
         box.pack(fill="x", pady=(10, 0))
@@ -920,7 +943,7 @@ class App(tk.Tk):
         self.v_local_video = tk.StringVar()
         self.rentry(r, self.v_local_video).pack(side="left", fill="x", expand=True, padx=8)
         Btn(r, "📂  Chọn video", self.pick_local_video, kind="soft", pady=5).pack(side="left")
-        label(p, "Không qua CapCut: chọn SRT và Video gốc, rồi bấm nút tím «Tạo giọng → Tự căn → Edit». Tự căn nằm trên timeline, không tạo video trung gian.",
+        label(p, "Không qua CapCut: chọn SRT và Video gốc, rồi bấm nút «Tạo giọng → Tự căn → Edit». Tự căn nằm trên timeline, không tạo video trung gian.",
               MUTED, FONTS).pack(anchor="w", pady=(4, 0))
         self.build_duo(p)
 
@@ -1341,18 +1364,34 @@ class App(tk.Tk):
         ok, unk, bad = self.engine.voice_state(lang)
         scanning = lang in self._scanning
         self.vlist = ok if ok else ([] if scanning else unk)
-        capcut = {"%s  ·  %s" % (v.display_name.strip(), v.voice_type): v for v in self.vlist}
+        capcut, sexes = {}, {}
+        for v in self.vlist:                                             # «Nữ · Ten giong», khong phoi ma male / female ra cho nguoi dung
+            shown = v.display_name.strip() or v.voice_type
+            sex = speakers.voice_sex(v.voice_type, shown)
+            base = lab = "%s · %s" % (sex, shown) if sex else shown
+            k = 2
+            while lab in capcut:
+                lab, k = "%s %d" % (base, k), k + 1
+            capcut[lab] = v
+            sexes[lab] = sex
         local = self.local_voices(lang)                                  # giong ★ / VieNeu dung dau danh sach, mac dinh van la CapCut
+        for lab in local:
+            sexes[lab] = vieneu_voices.gender(lab[len(vieneu_voices.PREFIX):]) if lab.startswith(vieneu_voices.PREFIX) else ""
         self._voice_by_label = dict(local)
         self._voice_by_label.update(capcut)
-        labels = list(self._voice_by_label)
-        self.c_voice.configure(values=labels)
+        self._voice_sex = sexes
+        self.c_voice.configure(values=speakers.voices_of_sex(self._voice_by_label, sexes, self.v_sex.get() if hasattr(self, "v_sex") else ""))
         want = self.cfg.get("voice", "") if first else (prev if keep else "")
         if not capcut and not any(v.voice_type == want for v in local.values()):
             self.v_voice.set("⏳ Đang kiểm tra giọng CapCut…" if scanning else ("CapCut từ chối mọi giọng của ngôn ngữ này" if bad else "(không có giọng)"))
             return
         self.v_voice.set(next((l for l, v in self._voice_by_label.items() if v.voice_type == want), next(iter(capcut or local))))
         self.duo_refresh()
+
+    def filter_voices(self):
+        """O «Nam/Nữ» chi loc danh sach tha xuong; giong dang chon giu nguyen."""
+        want = self.v_sex.get() if hasattr(self, "v_sex") else ""
+        self.c_voice.configure(values=speakers.voices_of_sex(self._voice_by_label, getattr(self, "_voice_sex", {}), want))
 
     def local_voices(self, lang):
         """{nhan: VoiceInfo gia} cua giong ★ clone (tieng Viet / Anh) va giong co san VieNeu (tieng Viet), doc offline."""
@@ -1371,7 +1410,8 @@ class App(tk.Tk):
         return out
 
     # ------------------------------------------------------------ bam mot giong trong danh sach = nghe thu
-    def pick_preview(self, spec, lang=None):
+    def pick_preview(self, spec, lang=None, say=None):
+        say = say or self.set_status          # tab khac (Tao video tu dong) dua dong trang thai cua no vao
         self.stop_pick_preview()
         if not spec:
             return
@@ -1385,23 +1425,23 @@ class App(tk.Tk):
             shown = v.display_name.strip() if v else spec
             label = "CapCut · %s (%s) · %s" % (shown, lang, spec)
         pv = self._pick = dict(stop=None, proc=None, playing=False)
-        self.set_status("Đang tạo câu nghe thử: %s…" % shown, MUTED)
+        say("Đang tạo câu nghe thử: %s…" % shown, MUTED)
 
         def done(path, why):
             if getattr(self, "_pick", None) is not pv:
                 return
             if why:
-                self.set_status("Chưa nghe thử được %s: %s" % (shown, why), ORANGE)
+                say("Chưa nghe thử được %s: %s" % (shown, why), ORANGE)
                 return
             try:
                 self.play_sample(pv, path)
-                self.set_status("Đang nghe thử: %s" % shown, GREEN)
+                say("Đang nghe thử: %s" % shown, GREEN)
             except Exception as e:
-                self.set_status("Chưa phát được câu nghe thử: %s" % e, ORANGE)
+                say("Chưa phát được câu nghe thử: %s" % e, ORANGE)
         try:
             pv["stop"] = self.voice_preview(label, done)
         except Exception as e:
-            self.set_status("Chưa nghe thử được %s: %s" % (shown, e), ORANGE)
+            say("Chưa nghe thử được %s: %s" % (shown, e), ORANGE)
 
     def play_sample(self, pv, path):
         if sys.platform == "win32":

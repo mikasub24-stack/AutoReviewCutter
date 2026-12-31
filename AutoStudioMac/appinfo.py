@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.45"
+VERSION = "2.6.46"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,12 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.46", [
+        "Giao diện mới: màu xám than và xanh ngọc như tab Edit; ô chọn, ô số, ô nhập bo tròn nổi lên; viền hồng giữ nguyên. Màu bạn tự chọn ở tab Giao diện vẫn được giữ.",
+        "Tạo video tự động: dùng được giọng VieNeu và giọng ★ clone; thêm nút «Nghe thử» (chọn giọng cũng nghe được ngay) và «Thêm giọng clone».",
+        "Tạo video tự động: khung xem hiện việc đang làm (lấy sub, dịch, đọc tiếng, xuất video). Lấy sub bằng nhận giọng nói thì hiện theo từng đoạn đã xong.",
+        "Giọng đọc ghi rõ «Nam · / Nữ ·» và có ô lọc Nam/Nữ riêng; tab Lồng tiếng có thêm nút «Thêm giọng clone».",
+    ]),
     ("2.6.45", [
         "SmartCut / Tự dựng: loại cảnh chỉ có nền và chữ trên mọi màu nền (màu, chuyển màu, ảnh mờ), không chỉ nền đen / trắng; phụ đề trên cảnh phim vẫn giữ. Tự dựng kéo cảnh cho kín lời cũng không lấn sang đoạn bị loại, và không cảnh nào quá 4 giây (lời dài hơn thì chèn thêm cảnh khác).",
         "SmartCut / Tự dựng: sửa lỗi cắt theo nhịp lời chỉ có khoảng 1 phần 8 số câu được so với hình; giờ câu nào cũng được so để chọn cảnh khớp lời.",

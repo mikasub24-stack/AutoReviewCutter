@@ -140,7 +140,7 @@ class ColorPick(tk.Frame):
                 self._last = v.upper()
             self.sw.delete("all")
             rrect(self.sw, 1, 1, 33, 23, 6, fill=self._last, outline=BORDER_HI)
-            self.ent.configure(fg=TEXT if ok else RED)
+            self.ent.configure(foreground=TEXT if ok else RED)
         except tk.TclError:
             pass
 

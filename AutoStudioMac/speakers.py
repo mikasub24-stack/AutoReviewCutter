@@ -77,6 +77,33 @@ def clone_name(spec):
     return spec[len(CLONE_PREFIX):] if is_clone(spec) else ""
 
 
+# Giong CapCut khong ghi male / female trong ma: tra theo ma.
+_SEX_CODES = (("hoaimy", "Nữ"), ("namminh", "Nam"), ("1d5bb0smbpb10gx6iqeu", "Nam"), ("uesxro0nlf1bj93j2hvt", "Nam"), ("bv421_vivn", "Nữ"), ("bv074", "Nữ"), ("bv075", "Nam"), ("bv560", "Nam"), ("bv562", "Nữ"))
+_SEX_WORDS = (("Nữ", {"nữ", "cô", "chị", "bà", "gái", "nàng", "mẹ"}), ("Nam", {"nam", "anh", "chàng", "chú", "ông", "trai", "cậu"}))
+SEX_CHOICES = ("Tất cả", "Nam", "Nữ")
+
+
+def voice_sex(code, name=""):
+    """'Nam' / 'Nữ' / '' cua mot giong, theo ma (…_female_… / …_male_…), roi theo ten."""
+    low = str(code or "").lower()
+    if "female" in low:
+        return "Nữ"
+    if "male" in low:
+        return "Nam"
+    for key, sex in _SEX_CODES:
+        if key in low:
+            return sex
+    words = set(re.findall(r"\w+", str(name or "").lower()))
+    return next((sex for sex, keys in _SEX_WORDS if words & keys), "")
+
+
+def voices_of_sex(labels, sexes, want):
+    """Loc danh sach giong theo o Nam / Nu. Giong ★ clone (cua nguoi dung) luon hien."""
+    if want not in ("Nam", "Nữ"):
+        return list(labels)
+    return [x for x in labels if x.startswith("★") or sexes.get(x) == want]
+
+
 def spec_of_clone(name):
     return CLONE_PREFIX + name
 

@@ -206,7 +206,7 @@ class StoryView(tk.Frame):
                            sb_("🔒 Giữ / bỏ giữ", self.lock_sel), sb_("👤 Nhân vật chính…", self.open_main)]
         self.lbl_res = tk.Label(fb2, text="", bg=PANEL, fg=MUTED)
         self.lbl_res.pack(side="left", padx=8)
-        self.menu = tk.Menu(self, tearoff=0, bg=T.PANEL2, fg=T.TEXT, activebackground=T.ACCENT, activeforeground="#ffffff", relief="flat", bd=0, font=T.FONT)
+        self.menu = tk.Menu(self, tearoff=0, bg=T.PANEL2, fg=T.TEXT, activebackground=T.BTN_BLUE, activeforeground="#ffffff", relief="flat", bd=0, font=T.FONT)
         for t_, c_ in (("🔁 Đổi cảnh khác", lambda: self.swap_sel("best")), ("👤 Đổi sang cảnh có nhân vật chính", lambda: self.swap_sel("main")), ("⏪ Dịch −1s", lambda: self.nudge_sel(-1.0)),
                        ("⏩ Dịch +1s", lambda: self.nudge_sel(1.0)), ("▶ Xem cảnh", self.preview_sel), ("🔒 Giữ / bỏ giữ", self.lock_sel)):
             self.menu.add_command(label=t_, command=c_)

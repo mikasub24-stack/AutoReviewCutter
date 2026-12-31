@@ -1,0 +1,6 @@
+Auto Studio 2.6.46
+
+- Giao diện mới: màu xám than và xanh ngọc như tab Edit; ô chọn, ô số, ô nhập bo tròn nổi lên; viền hồng giữ nguyên. Màu bạn tự chọn ở tab Giao diện vẫn được giữ.
+- Tạo video tự động: dùng được giọng VieNeu và giọng ★ clone; thêm nút «Nghe thử» (chọn giọng cũng nghe được ngay) và «Thêm giọng clone».
+- Tạo video tự động: khung xem hiện việc đang làm (lấy sub, dịch, đọc tiếng, xuất video). Lấy sub bằng nhận giọng nói thì hiện theo từng đoạn đã xong.
+- Giọng đọc ghi rõ «Nam · / Nữ ·» và có ô lọc Nam/Nữ riêng; tab Lồng tiếng có thêm nút «Thêm giọng clone».

@@ -346,7 +346,7 @@ class TranslatePage(Page):
         self.tree.pack(side="left", fill="both", expand=True)
         ys.pack(side="right", fill="y")
         self.tree.tag_configure("ok", foreground=TEXT)
-        self.tree.tag_configure("edit", foreground="#9ec1ff", background="#1d2742")
+        self.tree.tag_configure("edit", foreground="#93e2f5", background="#12303a")
         self.tree.tag_configure("warn", foreground="#ffd479", background="#3a3012")
         self.tree.tag_configure("miss", foreground="#ff9a9a", background="#3a1a1a")
         self.tree.tag_configure("pend", foreground=MUTED)
@@ -358,7 +358,7 @@ class TranslatePage(Page):
             self.tree.bind(ev_, lambda e: self.end_edit(True), add="+")
         self.tree.bind("<Button-3>", self.on_menu)
         self.tree.bind("<Button-2>", self.on_menu)
-        self.menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=TEXT, activebackground=ACCENT, activeforeground="#ffffff", font=FONT)
+        self.menu = tk.Menu(self, tearoff=0, bg=PANEL, fg=TEXT, activebackground=BLUE, activeforeground="#ffffff", font=FONT)
         self.menu.add_command(label="Sửa bản dịch (F2)", command=self.edit_sel)
         self.menu.add_command(label="Dịch lại các dòng chọn", command=self.on_retranslate)
         self.menu.add_command(label="Chép bản gốc xuống bản dịch", command=self.copy_src)
@@ -1123,7 +1123,7 @@ class TranslatePage(Page):
         x, y, w, h = bb
         n = int(iid)
         var = tk.StringVar(value=self.cache.text(n))
-        e = tk.Entry(self.tree, textvariable=var, bg="#0b0d12", fg="#ffffff", insertbackground="#ffffff", relief="flat", font=FONT, highlightthickness=2,
+        e = tk.Entry(self.tree, textvariable=var, bg="#131315", fg="#ffffff", insertbackground="#ffffff", relief="flat", font=FONT, highlightthickness=2,
                      highlightbackground=ACCENT, highlightcolor=ACCENT)
         e.place(x=x, y=y, width=w, height=h)
         e.focus_set()

@@ -20,6 +20,7 @@ from edit_timeline import centre_snap
 import appinfo, edit_render as core, edit_style, projects, speakers, suite, tabs, tools, voicefx
 from .presets import Presets, remember_logo
 from .source_lock import SourceLock
+from .live import LiveView
 from .stages import Stages
 from . import choices
 from .workflow import Workflow, atomic_json
@@ -134,6 +135,8 @@ class Page(tk.Frame):
         self.drag = None
         self.guides = (False, False)
         self.preview = None
+        self.live_view = self.live_frame = None          # khung xem chay theo cho dang lam
+        self.live_id = 0
         self.photo = None
         self.preview_id = 0
         self.ocr_region = None
@@ -317,8 +320,14 @@ class Page(tk.Frame):
         self.prompt_picker=row("Prompt dịch",lambda f:combo(f,self.prompt_name,()))
         self.prompt_picker.bind("<Button-1>",lambda _:self.refresh_prompts(),add="+")
         section("03  GIỌNG ĐỌC")
+        self.voice_sex=tk.StringVar(value=speakers.SEX_CHOICES[0])
+        row("Nam/Nữ",lambda f:combo(f,self.voice_sex,speakers.SEX_CHOICES)).bind("<<ComboboxSelected>>",lambda _:self.refresh_voices())
         self.voice_picker=row("Giọng đọc",lambda f:combo(f,self.voice_name,()))
         self.voice_picker.bind("<Button-1>",lambda _:self.refresh_voices(),add="+")
+        self.voice_picker.bind("<<ComboboxSelected>>",lambda _:self.hear_voice())
+        line=tk.Frame(panel,bg=theme.PANEL);line.pack(fill="x",pady=(0,2))
+        self.btn(line,"▶ Nghe thử",self.hear_voice)
+        self.btn(line,"＋ Thêm giọng clone",self.add_clone)
         row("Tốc độ giọng",lambda f:spin(f,self.voice_rate,.5,2.5))
         row("Bộ lọc giọng",lambda f:combo(f,self.voice_filter,core.VOICE_CHOICES))
         toggle("Đổi cao độ theo tốc độ",self.voice_pitch)
@@ -525,6 +534,60 @@ class Page(tk.Frame):
         if event.widget is self:
             self.source_lock.close()
 
+    def start_live(self,ff,video):
+        self.stop_live()
+        self.live_id+=1
+        ident=self.live_id
+        self.live_view=LiveView(ff,video,lambda item:self.q.put(("live",(ident,item))))
+
+    def live_push(self,t,note,text="",project=None):
+        view=self.live_view
+        if view:view.push(t,note,text,project)
+
+    def stop_live(self):
+        if self.live_view:
+            self.live_view.close()
+            self.live_view=None
+        if self.live_frame:
+            self.live_frame=None
+            self.paint()
+
+    def paint_live(self,c,W,H):
+        """Khung dang lam: khung xuat thi hien nguyen (da co phu de, logo); khung nguon thi ve them logo, che mo va cau dang xu ly."""
+        item=self.live_frame;img=item["image"]
+        ar=img.width/img.height
+        w=max(2,int(min(W,H*ar)));h=max(2,round(w/ar));x=(W-w)/2;y=(H-h)/2
+        img=img.resize((w,h))
+        if not item["exact"]:
+            for m in self.layout["masks"] if self.mask_on.get() else []:
+                a,b,mw,mh=core.rect(m,w,h)
+                img.paste(img.crop((a,b,a+mw,b+mh)).filter(ImageFilter.GaussianBlur(max(1,m["strength"]*.5))),(a,b))
+            o=self.layout["logo"]
+            if o:
+                try:
+                    with Image.open(o["path"]) as logo:
+                        lw=max(1,round(w*o["w"]));lh=max(1,round(lw*logo.height/logo.width))
+                        overlay=logo.convert("RGBA").resize((lw,lh))
+                        img.paste(overlay,(round(o["x"]*w-lw/2),round(o["y"]*h-lh/2)),overlay)
+                except (OSError,ValueError):pass
+            if item["text"]:
+                cap=self.layout["caption"]
+                fs=max(9,round(h*cap.get("size",.048)))
+                token=str(cap.get("font_file") or "");family=str(cap.get("font") or "Arial")
+                text=core._wrapped_text(item["text"],token,family,fs,w*.9)
+                face=core._wrap_face(token,family,fs)
+                cw,ch=core.caption_box(cap,text,fs,w)
+                cx=round(w*cap.get("x",.5));cy=min(round(h*cap.get("y",.86)),h-ch//2-2)
+                colors=core.palette(cap.get("look",""));d=ImageDraw.Draw(img)
+                if colors[2]:
+                    d.rounded_rectangle((cx-cw/2,cy-ch/2,cx+cw/2,cy+ch/2),radius=core.box_radius(cw,ch,cap.get("bg_round",0)),fill=colors[2])
+                stroke,px=core.caption_outline(cap,h)
+                d.multiline_text((cx,cy),text,font=face,fill=colors[0],stroke_width=max(1,round(px)) if px else 0,stroke_fill=stroke,anchor="mm",align="center")
+        self.photo=ImageTk.PhotoImage(img,master=c);c.create_image(x,y,image=self.photo,anchor="nw")
+        badge=c.create_text(x+10,y+10,text="● "+item["note"],anchor="nw",fill="#ffffff",font=theme.FONTB)
+        a,b,d2,e=c.bbox(badge)
+        c.tag_lower(c.create_rectangle(a-6,b-4,d2+6,e+4,fill="#000000",outline=""),badge)
+
     def request_preview(self,percent=None):
         self.preview_id += 1
         ident = self.preview_id
@@ -723,6 +786,9 @@ class Page(tk.Frame):
             return                                                      # dang nap preset: ve lai SAU KHI moi o da nhan gia tri, khong thi paint() ghi de layout bang gia tri cu cua cac o
         c=self.canvas; W=max(2,c.winfo_width()); H=max(2,c.winfo_height())
         c.delete("all")
+        if getattr(self,"live_frame",None) and not self.ocr_mode:
+            self.boxes=[]                                               # dang xem truc tiep: khong keo tha layout
+            return self.paint_live(c,W,H)
         ar=self.preview.width/self.preview.height if self.preview else 16/9
         w=max(2,int(min(W,H*ar)));h=max(2,round(w/ar));x=(W-w)/2;y=(H-h)/2
         self.geom=x,y,w,h
@@ -883,15 +949,49 @@ class Page(tk.Frame):
 
     def refresh_voices(self, prior=None):
         self._voice_map={name:v.voice_type for name,v in getattr(self.app,"_voice_by_label",{}).items()}
-        if prior and prior.get("voice"):
-            self._voice_map.setdefault(prior.get("voice_label") or prior["voice"],prior["voice"])
-        elif self.settings and self.settings.get("voice"):
-            self._voice_map.setdefault(self.settings.get("voice_label") or self.settings["voice"],self.settings["voice"])
-        self.voice_picker.configure(values=list(self._voice_map))
+        saved=prior if prior and prior.get("voice") else self.settings
+        if saved and saved.get("voice") and saved["voice"] not in self._voice_map.values():
+            self._voice_map.setdefault(saved.get("voice_label") or saved["voice"],saved["voice"])
+        want=self.voice_sex.get() if getattr(self,"voice_sex",None) else ""
+        self.voice_picker.configure(values=speakers.voices_of_sex(self._voice_map,getattr(self.app,"_voice_sex",{}),want))
+
+    def hear_voice(self):
+        """Chon giong la nghe thu ngay, dung cung cach phat nhu tab Long tieng (cau mau co dinh, file thu tu xoa)."""
+        code=self._voice_map.get(self.voice_name.get())
+        if not code:
+            self.status.set("Chọn giọng đọc rồi bấm Nghe thử.");return
+        try:self.app.pick_preview(code,say=lambda text,*_:self.status.set(text))
+        except Exception as e:self.error(e)
+
+    def add_clone(self):
+        try:
+            name=self.app.add_clone_voice()
+            if not name:return
+            self.app.voices_changed()
+            self.refresh_voices()
+            label="★ "+name
+            self._voice_map[label]=speakers.spec_of_clone(name)
+            self.voice_picker.configure(values=speakers.voices_of_sex(self._voice_map,getattr(self.app,"_voice_sex",{}),self.voice_sex.get()))
+            self.voice_name.set(label)
+        except Exception as e:self.error(e)
+
+    def local_voice_reader(self):
+        import vieneu_voices
+        return vieneu_voices.DubReader(self.app.clone_voices())
+
+    def check_local_voice(self, p):
+        # Bao loi ngay luc bam chay, dung de lay sub + dich xong moi phat hien may chua cai VieNeu.
+        names=[speakers.clone_name(v) for v in [p.get("voice"),*(p.get("voices") or {}).values()] if speakers.is_clone(v)]
+        if names:
+            why=self.local_voice_reader().check(names)
+            if why:raise ValueError(why)
 
     def apply_voice_settings(self, opts):
         self.refresh_voices(opts)
         name=opts.get("voice_label") or opts.get("voice","")
+        code=opts.get("voice")
+        if self._voice_map.get(name)!=code:              # preset cu luu nhan kem ma giong: doi sang nhan dang hien
+            name=next((lab for lab,c in self._voice_map.items() if c==code),name)
         self.voice_name.set(name)
         self.voice_rate.set(f'{float(opts.get("voice_rate",1)):.2f}')
         self.voice_filter.set(opts.get("edit_voice_fx") or opts.get("filter") or "Không")
@@ -915,8 +1015,6 @@ class Page(tk.Frame):
         voice,other=a.duo_plan() if a.duo_on() else (settings["voice"],{})
         if not voice:
             raise ValueError("Chọn giọng trong tab Lồng tiếng CapCut trước.")
-        if any(speakers.is_clone(v) for v in [voice,*other.values()]):
-            raise ValueError("Giọng clone cục bộ chưa hỗ trợ trong quy trình tự động này.")
         spd, db_t, db_s = a.audio_params()
         def numeric(widget, default, low, high):
             try:return core.clamp(float(widget.get().strip().replace(",",".")),low,high)
@@ -1112,6 +1210,7 @@ class Page(tk.Frame):
             if imported and not self.srt_path:raise ValueError("Chọn tệp SRT khớp với video.")
             p=self.recipe(for_run=True)
             p["prompt_text"]="" if translated else self.prompt_text(p["translation_profile"]["prompt"])
+            self.check_local_voice(p)
             if not self.privacy(p,imported,translated):return
             Path(p["output"]).mkdir(parents=True,exist_ok=True)
             ff=self.ff()
@@ -1133,6 +1232,7 @@ class Page(tk.Frame):
         p=self.job.state["preset"]
         if not self.job.state.get("input_srt") and p["method"]=="bilibili" and not self.app.lic_ok("asrbili"):
             raise ValueError("Cần quyền dùng tab Lấy sub Bilibili.")
+        self.check_local_voice(p)
         profile=p.get("translation_profile",{})
         live=choices.follow_model_box(profile,*self.translator_choice(),self.ai_model.get())
         if live is not profile:                                       # Tiep tuc viec do: o Model dang hien thang model cu luu cung trong job (model cu co the khong con tren trang)
@@ -1142,12 +1242,13 @@ class Page(tk.Frame):
         cfg["autoplay_model"]=profile.get("model","")
         if "prompt_text" in p:prompt=p["prompt_text"]
         elif profile.get("prompt"):prompt=self.prompt_text(profile["prompt"])
-        s=Stages(ff,cfg,prompt,lambda msg:self.q.put(("log",msg)),measure=lambda pct,msg:self.q.put(("measure",(pct,msg))))
+        s=Stages(ff,cfg,prompt,lambda msg:self.q.put(("log",msg)),measure=lambda pct,msg:self.q.put(("measure",(pct,msg))),local_reader=self.local_voice_reader,live=self.live_push)
         j=self.job
         # Resume/approve can point to a saved source even when no video is selected.
         self.select_source(j.state["source"][0])
         self._steps=list(j.stages())
         self.cancel=threading.Event(); cancel=self.cancel
+        self.start_live(ff,j.state["source"][0])
         self.busy=True;self.go.configure(state="disabled");self.review_page=None
         self.status.set("Đang chạy…")
         def run():
@@ -1240,6 +1341,9 @@ class Page(tk.Frame):
             except queue.Empty:break
             if k=="frame":
                 if v[0]==self.preview_id:self.preview=v[1];self.paint()
+            elif k=="live":
+                if self.live_view and v[0]==self.live_id:
+                    self.live_frame=v[1];self.paint()
             elif k=="stage":
                 self._stage,self._progress=v,0
                 self.show_progress()
@@ -1256,6 +1360,7 @@ class Page(tk.Frame):
                 self.busy=False;self.go.configure(state="normal")
                 self.status.set("MP4 đã xuất. Chưa dọn project: "+v)
             elif k=="done":
+                if getattr(self,"live_view",None):self.stop_live()
                 self.busy=False;self.go.configure(state="normal")
                 mode,info=v
                 self._stage=None

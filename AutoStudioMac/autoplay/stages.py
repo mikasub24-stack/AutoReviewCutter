@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import re
 from uuid import uuid4
 
 from .workflow import atomic_json
@@ -10,8 +11,10 @@ from .choices import translation_cache_label
 
 
 class Stages:
-    def __init__(self, ffmpeg, translation, prompt, report, measure=None):
+    def __init__(self, ffmpeg, translation, prompt, report, measure=None, local_reader=None, live=None):
         self.ffmpeg = ffmpeg
+        self.local_reader = local_reader
+        self.live = live          # live(t, ghi_chu, chu='', project=None): khung xem chay theo cho dang lam
         self.translation = translation
         self.prompt = prompt
         self.report = report
@@ -27,6 +30,33 @@ class Stages:
         if self.measure:self.measure(percent,str(message))
         else:self.log(message)
 
+    def show(self, t, note, text="", project=None):
+        if self.live:
+            try:
+                self.live(t, note, text, project)
+            except Exception:
+                pass
+
+    def watched(self, job, note):
+        """progress() co % theo do dai video (quet chu tren hinh): khung xem nhay theo % do."""
+        def progress(percent, message):
+            self.progress(percent, message)
+            duration = self.duration(job)
+            if duration:
+                self.show(duration * max(0, min(99, percent)) / 100.0, note)
+        return progress
+
+    def duration(self, job):
+        if not self.live:
+            return 0
+        if not hasattr(self, "_duration"):
+            try:
+                from subvoice.videoinfo import probe
+                self._duration = float(probe(job.state["source"][0])["duration"])
+            except Exception:
+                self._duration = 0
+        return self._duration
+
     def extract(self, job, source, cancel):
         from subvoice import hardsub, asr_cloud
         p = job.state["preset"]
@@ -39,8 +69,10 @@ class Stages:
         if p.get("fill") and method!="ocr":
             opts.update(gap_check=True,ocr_check=False)
         fn = hardsub.extract if method == "ocr" else asr_cloud.transcribe_video
-        result = fn(source,opts,log=self.log,progress=self.progress,cancel=cancel.is_set,
-                    out_dir=str(job.folder))
+        if method != "ocr" and self.live:
+            opts["on_partial"] = lambda t,text: self.show(t,"Đang lấy sub",text)
+        result = fn(source,opts,log=self.log,progress=self.watched(job,"Đang quét chữ") if method=="ocr" else self.progress,
+                    cancel=cancel.is_set,out_dir=str(job.folder))
         if not result.get("entries") or not result.get("srt"):
             raise ValueError("Không lấy được phụ đề. Kiểm tra vùng quét hoặc nguồn nhận dạng.")
         if result.get("gaps_left") and not p.get("fill"):
@@ -92,8 +124,16 @@ class Stages:
         cfg = self.translation
         label = tr.provider_label(cfg)
         cache = tr.Cache(rows,translation_cache_label(label,self.prompt,cfg.get("autoplay_model","")),share=False)
+        rate = float(job.state.get("preset",{}).get("video_rate",1) or 1)
+        at = {row["n"]:row["start"] for row in rows if "n" in row}
+        def translated(new):
+            done = [(n,text) for n,(text,_) in new.items() if text and n in at]
+            if done:
+                n,text = max(done)
+                self.show(at[n]*rate,"Đang dịch câu %s/%d" % (n,len(rows)),text)
         result = tr.translate(rows,self.prompt,cfg,cache,log=self.log,cancel=cancel,
-                              progress=lambda d,t:self.progress(100*d/max(1,t),"Dịch %d/%d câu" % (d,t)))
+                              progress=lambda d,t:self.progress(100*d/max(1,t),"Dịch %d/%d câu" % (d,t)),
+                              on_update=translated if self.live else None)
         if result.get("missing") or result.get("flagged"):
             problems = sorted(set(result.get("missing",[])) | set(result.get("flagged",[])))
             raise ValueError("Chưa dịch đủ hoặc còn chữ Trung: dòng "+", ".join(str(n) for n in problems[:24]))
@@ -127,8 +167,20 @@ class Stages:
         if p.get("voices"):
             opts["voices"] = p["voices"]
         runner = engine.Engine(cancel=cancel.is_set)
-        result = jobs.run_srt(runner,cues,voice,p["voice_rate"],str(job.folder),"giọng",opts,
-                              self.progress,cancel.is_set,None)
+        reader = None
+        if self.local_reader and any(speakers.is_clone(v) for v in [voice,*(p.get("voices") or {}).values()]):
+            reader = runner.dub_reader = self.local_reader()     # giong ★ / VieNeu doc tren may, khong goi CapCut
+        def voiced(percent, message):
+            self.progress(percent, message)
+            if cues:
+                i = min(len(cues)-1, int(len(cues)*max(0,percent)/100.0))
+                self.show(cues[i]["start"]*rate,"Đang tạo giọng, câu %d/%d" % (i+1,len(cues)),cues[i].get("text",""))
+        try:
+            result = jobs.run_srt(runner,cues,voice,p["voice_rate"],str(job.folder),"giọng",opts,
+                                  voiced if self.live else self.progress,cancel.is_set,None)
+        finally:
+            if reader is not None:
+                reader.close()
         if result["stats"]["failed"]:
             raise ValueError("Còn câu chưa tạo được giọng; chưa xuất video.")
         target = job.folder/"giọng.json"
@@ -169,8 +221,14 @@ class Stages:
         opts = dict(p.get("export",{}),fmt="mp4")
         project = edit_render.visible_project(json.loads(Path(draft).read_text(encoding="utf-8")))
         tmp = output/(".autostudio-"+uuid4().hex+".mp4")
+        def notify(message):
+            self.log(message)
+            found = re.match(r"Xuất (\d+)%", str(message))
+            if found and self.live:
+                t = edit_render.length(project)*int(found.group(1))/100.0
+                self.show(t,"Đang xuất %s%%" % found.group(1),project=project)
         try:
-            edit_render.render(self.ffmpeg,project,str(tmp),"Chỉ CPU" not in str(opts.get("encoder","")),self.log,cancel,opts)
+            edit_render.render(self.ffmpeg,project,str(tmp),"Chỉ CPU" not in str(opts.get("encoder","")),notify,cancel,opts)
             if cancel.is_set():
                 return tmp
             problems = edit_render.check_output(self.ffmpeg,project,str(tmp),opts)

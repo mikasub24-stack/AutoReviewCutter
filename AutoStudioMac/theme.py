@@ -2,6 +2,9 @@
 """Giao dien: bang mau, nut bo goc (Btn), cong tac bat/tat (Switch), thanh chon (Seg), the muc (card), thanh tien do bo tron (Bar), dai tien do (Strip).
 Moi nut tu ve bang Canvas nen mau chu / mau nen KHONG phu thuoc he dieu hanh (khong con nen trang khi re chuot)."""
 import json, os, sys
+import zlib
+import struct
+import base64
 import osx
 import tkinter as tk
 from tkinter import ttk
@@ -17,13 +20,14 @@ try:
 except Exception:                                  # noqa
     _DATA_DIR = "AutoStudioData"
 
-DEFAULT_SETTINGS = {"accent": "#5f74ff", "bg": "#0c0e13", "radius": 9, "font": 1.0}
+DEFAULT_SETTINGS = {"accent": "#22c3e6", "bg": "#0e0e10", "radius": 9, "font": 1.0}
+_OLD_DEFAULTS = {"accent": "#5f74ff", "bg": "#0c0e13"}      # mac dinh cua ban <= 2.6.45: tep cu luu dung mau nay thi doi sang mau moi
 RADIUS_RANGE, FONT_RANGE = (0, 22), (0.85, 1.20)
 BASE_RADIUS = 9                                    # ban kinh bo goc cua nut mac dinh (cac nut nho hon duoc nhan theo ty le)
 
-ACCENT_PRESETS = [("Xanh chàm (mặc định)", "#5f74ff"), ("Xanh dương", "#3b9dff"), ("Tím", "#9b6bff"), ("Hồng", "#f0589c"),
+ACCENT_PRESETS = [("Xanh ngọc sáng (mặc định)", "#22c3e6"), ("Xanh chàm", "#5f74ff"), ("Xanh dương", "#3b9dff"), ("Tím", "#9b6bff"), ("Hồng", "#f0589c"),
                   ("Xanh ngọc", "#14b8a6"), ("Xanh lá", "#3ec96f"), ("Cam", "#f59e0b"), ("Đỏ", "#ef5350")]
-BG_PRESETS = [("Đêm xanh (mặc định)", "#0c0e13"), ("Đen tuyền", "#050506"), ("Than chì", "#15171c"), ("Tím đêm", "#110d1c"),
+BG_PRESETS = [("Xám than (mặc định)", "#0e0e10"), ("Đêm xanh", "#0c0e13"), ("Đen tuyền", "#050506"), ("Than chì", "#15171c"), ("Tím đêm", "#110d1c"),
               ("Xanh rêu", "#0a1410"), ("Nâu đêm", "#17110f")]
 
 
@@ -100,11 +104,11 @@ def sanitize(d=None):
     return out
 
 
-_ORIG = dict(BG="#0c0e13", PANEL="#151822", PANEL2="#1c2030", INPUT="#0a0c11", BORDER="#262b3c", BORDER_HI="#3b4465",
-             ACCENT="#5f74ff", ACCENT_H="#7586ff", ACCENT_P="#4a5ce6", BTN_BLUE="#4558e4", BTN_H="#5568f2", BTN_P="#3a4bd0",
-             SOFT="#232842", SOFT_H="#2f3658", SOFT_P="#1c2038", SOFT_B="#303759", NAV_ACTIVE="#1c2038", NAV_HOVER="#171b2a",
-             BAR_TRACK="#1b2030", TRACK_OFF="#2b3145", TRACK_OFF_H="#3a4260", OFF_BG="#171b27", OFF_BORDER="#1f2433",
-             SCROLL="#2a3047", SCROLL_H="#46507a", TAG_FG="#aab4ff")
+_ORIG = dict(BG="#0e0e10", PANEL="#1a1a1d", PANEL2="#242428", INPUT="#131315", BORDER="#2b2b30", BORDER_HI="#4a4a53",
+             ACCENT="#22c3e6", ACCENT_H="#4fd3f0", ACCENT_P="#11a3c4", BTN_BLUE="#0e7c97", BTN_H="#108dab", BTN_P="#0b6a81",
+             SOFT="#26262b", SOFT_H="#303036", SOFT_P="#202024", SOFT_B="#36363d", NAV_ACTIVE="#26262b", NAV_HOVER="#1f1f23",
+             BAR_TRACK="#242428", TRACK_OFF="#34343b", TRACK_OFF_H="#45454e", OFF_BG="#18181b", OFF_BORDER="#242428",
+             SCROLL="#34343b", SCROLL_H="#50505a", TAG_FG="#93e2f5")
 
 
 def palette(settings=None):
@@ -133,7 +137,13 @@ def load_settings():
     try:
         with open(settings_path(), "r", encoding="utf-8") as f:
             d = json.load(f)
-        return d if isinstance(d, dict) else {}
+        if not isinstance(d, dict):
+            return {}
+        if d.get("v", 1) < 2:                                       # tep tao truoc khi doi mau mac dinh
+            for k, old in _OLD_DEFAULTS.items():
+                if norm_hex(d.get(k)) == old:
+                    d[k] = DEFAULT_SETTINGS[k]
+        return d
     except Exception:
         return {}
 
@@ -145,7 +155,7 @@ def save_settings(d):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(s, f, ensure_ascii=False, indent=1)
+        json.dump(dict(s, v=2), f, ensure_ascii=False, indent=1)
     os.replace(tmp, path)
     return s
 
@@ -167,10 +177,16 @@ CUSTOMIZED = THEME_SETTINGS != DEFAULT_SETTINGS
 BG, PANEL, PANEL2, INPUT = _P["BG"], _P["PANEL"], _P["PANEL2"], _P["INPUT"]
 BORDER, BORDER_HI = _P["BORDER"], _P["BORDER_HI"]
 PANEL_BORDER = "#d369a0"  # Viền cho khung lớn; không dùng cho nút và ô nhập.
-TEXT, MUTED, DIM = "#e9ecf5", "#8b93a8", "#5b6378"
+TEXT, MUTED, DIM = "#ececee", "#9a9aa3", "#63636c"
 ACCENT, ACCENT_H, ACCENT_P = _P["ACCENT"], _P["ACCENT_H"], _P["ACCENT_P"]
 BTN_BLUE, BTN_VIOLET = _P["BTN_BLUE"], "#7646e4"          # nen nut co chu trang: do tuong phan >= 4.5
 VIOLET, VIOLET_H, VIOLET_P = "#8b5cf6", "#9b73f8", "#7647e4"
+# O chon / o so / o nhap bo tron NOI LEN: nen sang hon the, vach sang mep tren, bong toi mep duoi
+if THEME_SETTINGS["bg"] == DEFAULT_SETTINGS["bg"]:
+    FIELD, FIELD_BORDER, FIELD_TOP, FIELD_SHADOW, FIELD_DIS = "#2a2a30", "#3d3d46", "#4c4c57", "#070709", "#202024"
+else:
+    FIELD, FIELD_BORDER, FIELD_TOP, FIELD_SHADOW, FIELD_DIS = (mix(BG, "#ffffff", .12), mix(BG, "#ffffff", .20), mix(BG, "#ffffff", .27),
+                                                              mix(BG, "#000000", .45), mix(BG, "#ffffff", .07))
 GREEN, ORANGE, RED, PURPLE = "#34d399", "#fbbf24", "#f87171", "#a78bfa"
 GUIDE = "#2fe0d0"                         # vach can giua khi keo trong khung xem (ngoc lam, giong CapCut)
 SOFT, SOFT_H, SOFT_P, SOFT_B = _P["SOFT"], _P["SOFT_H"], _P["SOFT_P"], _P["SOFT_B"]
@@ -184,17 +200,20 @@ FONTH = (osx.UI, 18, "bold")
 
 def kinds(P):
     """Kieu nut: (nen, nen khi re chuot, nen khi nhan, chu, vien)."""
+    cyan = ("#17bade", "#2cc8ea", "#11a3c4", "#04141a", "#17bade")
+    main = cyan if P["ACCENT"] == DEFAULT_SETTINGS["accent"] else (P["BTN_BLUE"], P["BTN_H"], P["BTN_P"], "#ffffff", P["BTN_BLUE"])
+    tone = lambda f: mix(P["PANEL2"], P["ACCENT"], f)
     return {
-        "primary": (P["BTN_BLUE"], P["BTN_H"], P["BTN_P"], "#ffffff", P["BTN_BLUE"]),
-        "violet": ("#7646e4", "#8153ee", "#6538d0", "#ffffff", "#7646e4"),
+        "primary": main,
+        "violet": (tone(.22), tone(.30), tone(.16), mix(P["ACCENT"], "#ffffff", .6), tone(.42)),
         "soft": (mix(P["SOFT"], "#2b2b30", .8), mix(P["SOFT_H"], "#37373d", .8), mix(P["SOFT_P"], "#222226", .8), TEXT, mix(P["SOFT_B"], "#3a3a40", .8)),      # nut thuong: xam toi trung tinh kieu CapCut
         "ghost": (P["PANEL"], P["SOFT"], P["SOFT_P"], TEXT, P["SOFT_B"]),
         "danger": ("#3a1d25", "#53262f", "#2e171d", "#ff9d9d", "#5a2b35"),
         "warn": ("#3d2f12", "#54411a", "#30250e", "#fcd34d", "#5e4a1c"),
         "stop": ("#bf3338", "#cf3d43", "#a82b30", "#ffffff", "#bf3338"),
         "good": ("#123b2e", "#18503e", "#0e2f25", "#6ee7b7", "#1d5a46"),
-        "seg_off": (P["INPUT"], P["PANEL2"], "#161a26", MUTED, P["INPUT"]),
-        "seg_on": (P["BTN_BLUE"], P["BTN_H"], P["BTN_P"], "#ffffff", P["BTN_BLUE"]),
+        "seg_off": (P["INPUT"], P["PANEL2"], "#19191c", MUTED, P["INPUT"]),
+        "seg_on": main,
     }
 
 
@@ -226,7 +245,7 @@ def edit_kinds(E):
 
 
 KINDS.update(edit_kinds(EDIT))
-OFF_BG, OFF_FG, OFF_BORDER = _P["OFF_BG"], "#566079", _P["OFF_BORDER"]
+OFF_BG, OFF_FG, OFF_BORDER = _P["OFF_BG"], "#5e5e67", _P["OFF_BORDER"]
 
 
 def scaled_radius(r):
@@ -1303,18 +1322,14 @@ def label(parent, text, fg=TEXT, font=FONT, **kw):
 
 
 def entry(parent, var, width=None, font=FONT):
-    e = tk.Entry(parent, textvariable=var, width=width, bg=INPUT, fg=TEXT, insertbackground=TEXT, relief="flat", font=font, insertwidth=2,
-                 highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT, selectbackground=ACCENT, selectforeground="#ffffff",
-                 disabledbackground=INPUT, disabledforeground=DIM)
-    e.bind("<Enter>", lambda ev: e.configure(highlightbackground=BORDER_HI) if e is not e.focus_get() else None)
-    e.bind("<Leave>", lambda ev: e.configure(highlightbackground=BORDER))
-    return e
+    """O nhap bo tron noi len (ttk.Entry: doi mau chu bang foreground=, khong phai fg=)."""
+    return ttk.Entry(parent, textvariable=var, width=width, font=font)
 
 
 def textbox(parent, **kw):
     kw.setdefault("font", (osx.UI, 11))
     return tk.Text(parent, bg=INPUT, fg=TEXT, insertbackground=TEXT, relief="flat", highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT,
-                   selectbackground=ACCENT, selectforeground="#ffffff", padx=10, pady=8, **kw)
+                   selectbackground=BTN_BLUE, selectforeground="#ffffff", padx=10, pady=8, **kw)
 
 
 def separator(parent, pady=(10, 0)):
@@ -1394,6 +1409,104 @@ def protect_selector_wheel(root):
                 root.tk.call("bind",klass,pattern,"")
 
 
+_FIELD_IMAGES = []                                 # giu tham chieu: anh bi thu gom thi o ve ra trong
+
+
+def _png(w, h, rows):
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(b"\x00" + r for r in rows))) + chunk(b"IEND", b""))
+
+
+def _paint(w, h, colour_at, ss=4):
+    """Anh PNG khu rang cua: colour_at(x, y) -> '#rrggbb' hoac None (trong suot), lay ss x ss mau moi diem anh."""
+    rows = []
+    for y in range(h):
+        row = bytearray()
+        for x in range(w):
+            hit = [c for c in (colour_at(x + (i + .5) / ss, y + (j + .5) / ss) for i in range(ss) for j in range(ss)) if c]
+            if hit:
+                rgb = [sum(int(c[k:k + 2], 16) for c in hit) // len(hit) for k in (1, 3, 5)]
+                row += bytes(rgb + [255 * len(hit) // (ss * ss)])
+            else:
+                row += b"\x00\x00\x00\x00"
+        rows.append(bytes(row))
+    return _png(w, h, rows)
+
+
+def _inside(x, y, x1, y1, x2, y2, r):
+    if not (x1 <= x <= x2 and y1 <= y <= y2):
+        return False
+    cx, cy = min(max(x, x1 + r), x2 - r), min(max(y, y1 + r), y2 - r)
+    return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
+
+
+def field_png(w, h, r, fill, border, top, shadow):
+    """O bo goc noi len: vien 1 px, vach sang 1 px o mep tren, bong toi 2 px ben duoi."""
+    def at(x, y):
+        if _inside(x, y, 1, 1, w - 1, h - 3, max(1, r - 1)):
+            return top if top and y < 2 else fill
+        if _inside(x, y, 0, 0, w, h - 2, r):
+            return border
+        return shadow if shadow and _inside(x, y, 0, 2, w, h, r) else None
+    return _paint(w, h, at)
+
+
+def _chevron_png(colour, w, h, up=False):
+    cx, cy, s = (w - 4) / 2.0, h / 2.0, 3.6
+    tip, end = (cy - 2.0, cy + 1.6) if up else (cy + 2.0, cy - 1.6)
+
+    def near(px, py, ax, ay, bx, by):
+        t = max(0.0, min(1.0, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+        return (px - ax - t * (bx - ax)) ** 2 + (py - ay - t * (by - ay)) ** 2 <= 0.8 ** 2
+
+    def at(x, y):
+        return colour if near(x, y, cx - s, end, cx, tip) or near(x, y, cx, tip, cx + s, end) else None
+    return _paint(w, h, at)
+
+
+def flat_combo_layout(st):
+    """R.TCombobox nam trong khung bo tron cua rounded.RCombo: khong ve them khung rieng."""
+    st.layout("R.TCombobox", [("Combobox.downarrow", {"side": "right", "sticky": "ns"}), ("Combobox.field", {"sticky": "nswe", "children": [
+        ("Combobox.padding", {"expand": "1", "sticky": "nswe", "children": [("Combobox.textarea", {"sticky": "nswe"})]})]})])
+
+
+def raise_fields(root, st):
+    """Thay khung vuong cua o chon / o so / o nhap ttk bang khung bo tron noi len (anh keo gian 9 mieng)."""
+    flat_combo_layout(st)
+    r = max(6, min(12, scaled_radius(8)))
+    if "Raised.field" not in st.element_names():
+        def img(data):
+            p = tk.PhotoImage(master=root, data=base64.b64encode(data).decode("ascii"), format="png")
+            _FIELD_IMAGES.append(p)
+            return p
+
+        def box(fill, border, top=FIELD_TOP, shadow=FIELD_SHADOW):
+            return img(field_png(2 * r + 24, 2 * r + 12, r, fill, border, top, shadow))
+
+        normal, hover = box(FIELD, FIELD_BORDER), box(FIELD, mix(FIELD_BORDER, "#ffffff", .25))
+        focus, off = box(FIELD, ACCENT), box(FIELD_DIS, BORDER, None, None)
+        st.element_create("Raised.field", "image", normal, ("disabled", off), ("focus", focus), ("active", hover), ("hover", hover),
+                          border=[r + 1, r + 1, r + 1, r + 3], padding=[3, 2, 3, 4], sticky="nsew", width=2 * r + 4, height=2 * r + 4)
+        for name, up, w, h in (("Raised.downarrow", False, 20, 12), ("RaisedSpin.uparrow", True, 18, 9), ("RaisedSpin.downarrow", False, 18, 9)):
+            a, b, c = (img(_chevron_png(colour, w, h, up)) for colour in (MUTED, TEXT, DIM))
+            st.element_create(name, "image", a, ("disabled", c), ("pressed", b), ("active", b), ("hover", b), sticky="")
+    st.layout("TCombobox", [("Raised.field", {"sticky": "nswe", "children": [("Raised.downarrow", {"side": "right", "sticky": ""}), (
+        "Combobox.padding", {"expand": "1", "sticky": "nswe", "children": [("Combobox.textarea", {"sticky": "nswe"})]})]})])
+    st.layout("TSpinbox", [("Raised.field", {"sticky": "nswe", "children": [
+        ("null", {"side": "right", "sticky": "", "children": [("RaisedSpin.uparrow", {"side": "top", "sticky": "e"}), ("RaisedSpin.downarrow", {"side": "bottom", "sticky": "e"})]}),
+        ("Spinbox.padding", {"sticky": "nswe", "children": [("Spinbox.textarea", {"sticky": "nswe"})]})]})])
+    st.layout("TEntry", [("Raised.field", {"sticky": "nswe", "children": [("Entry.padding", {"sticky": "nswe", "children": [("Entry.textarea", {"sticky": "nswe"})]})]})])
+    st.layout("Box.TLabel", [("Raised.field", {"sticky": "nswe", "children": [("Label.padding", {"sticky": "nswe", "children": [("Label.label", {"sticky": "nswe"})]})]})])
+    st.configure("Box.TLabel", background=PANEL, foreground=TEXT, font=FONT, padding=(8, 3, 8, 3))
+    for name, pad in (("TCombobox", (8, 4, 4, 4)), ("TSpinbox", (8, 2, 2, 2)), ("TEntry", (8, 4, 8, 4))):
+        st.configure(name, background=PANEL, fieldbackground=FIELD, foreground=TEXT, insertcolor=TEXT, insertwidth=2, padding=pad,
+                     selectbackground=BTN_BLUE, selectforeground="#ffffff")
+        st.map(name, background=[], fieldbackground=[("disabled", FIELD_DIS)], foreground=[("disabled", DIM)],
+               selectbackground=[("readonly", FIELD)], selectforeground=[("readonly", TEXT)])
+
+
 def setup_style(root):
     st = ttk.Style(root)
     protect_selector_wheel(root)
@@ -1401,17 +1514,7 @@ def setup_style(root):
         st.theme_use("clam")
     except tk.TclError:
         pass
-    # o chon / o so ttk dung chung cho cac tab: nen mui ten trung mau o (khong con o xam vuong), mui ten sang len khi re chuot, vien doi mau khi chon
-    st.configure("TCombobox", fieldbackground=INPUT, background=INPUT, foreground=TEXT, arrowcolor=MUTED, bordercolor=BORDER, lightcolor=INPUT, darkcolor=INPUT,
-                 padding=(8, 5, 4, 5), arrowsize=14, relief="flat", focuscolor=INPUT)
-    st.map("TCombobox", fieldbackground=[("readonly", INPUT), ("disabled", INPUT)], foreground=[("readonly", TEXT), ("disabled", DIM)],
-           selectbackground=[("readonly", INPUT)], selectforeground=[("readonly", TEXT)], background=[("active", INPUT), ("pressed", INPUT), ("readonly", INPUT)],
-           bordercolor=[("focus", ACCENT), ("active", BORDER_HI)], lightcolor=[("focus", INPUT), ("active", INPUT)], darkcolor=[("focus", INPUT), ("active", INPUT)],
-           arrowcolor=[("active", TEXT), ("pressed", TEXT), ("disabled", DIM)])
-    st.configure("TSpinbox", fieldbackground=INPUT, background=INPUT, foreground=TEXT, arrowcolor=MUTED, bordercolor=BORDER, lightcolor=INPUT, darkcolor=INPUT,
-                 padding=(8, 5, 2, 5), arrowsize=12, relief="flat")
-    st.map("TSpinbox", fieldbackground=[("readonly", INPUT), ("disabled", INPUT)], foreground=[("disabled", DIM)], background=[("active", INPUT), ("pressed", INPUT)],
-           bordercolor=[("focus", ACCENT), ("active", BORDER_HI)], arrowcolor=[("active", TEXT), ("pressed", TEXT), ("disabled", DIM)])
+    raise_fields(root, st)                         # o chon / o so / o nhap ttk cua moi tab: bo tron, noi len
     for o in ("Vertical", "Horizontal"):
         n = o + ".TScrollbar"
         st.configure(n, background=SCROLL, troughcolor=BG, bordercolor=BG, lightcolor=SCROLL, darkcolor=SCROLL, arrowcolor=MUTED, gripcount=0, arrowsize=11, relief="flat")
@@ -1424,7 +1527,7 @@ def setup_style(root):
     st.layout("Tool.Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
     root.option_add("*TCombobox*Listbox.background", PANEL2)
     root.option_add("*TCombobox*Listbox.foreground", TEXT)
-    root.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
+    root.option_add("*TCombobox*Listbox.selectBackground", BTN_BLUE)
     root.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
     root.option_add("*TCombobox*Listbox.font", FONT)
     root.option_add("*TCombobox*Listbox.borderWidth", 0)             # danh sach tha xuong: khong vien 3D, khong net dut quanh dong chon
@@ -1459,7 +1562,7 @@ def logo(parent, size=44, bg=BG):
     for i in range(size):                                        # moi dong ngang 1 mau; thu hep hai dau o 4 goc de bo tron
         d = min(i + 0.5, size - i - 0.5)
         inset = (r - (r * r - (r - d) ** 2) ** 0.5) if d < r else 0.0
-        cv.create_line(inset, i, size - inset, i, fill=mix(ACCENT, VIOLET, i / max(1, size - 1)))
+        cv.create_line(inset, i, size - inset, i, fill=mix(ACCENT, "#2dd4bf", i / max(1, size - 1)))
     hs = (0.22, 0.45, 0.70, 0.45, 0.30, 0.55, 0.22)
     n = len(hs)
     bw = size * 0.065

@@ -44,7 +44,8 @@ def framed(cv, w, h, r, fill, border, tag="bg"):
 def setup_styles(widget):
     """Kieu ttk cho o chon bo goc: o chon khong vien, nen trung mau o, mui ten nho (vien + hieu ung focus do khung ngoai ve)."""
     st = ttk.Style(widget)
-    ink, mut, dim = T.INPUT, T.MUTED, T.DIM
+    T.flat_combo_layout(st)
+    ink, mut, dim = T.FIELD, T.MUTED, T.DIM
     st.configure("R.TCombobox", fieldbackground=ink, background=ink, foreground=T.TEXT, arrowcolor=mut, bordercolor=ink, lightcolor=ink, darkcolor=ink,
                  padding=(10, 6, 4, 6), arrowsize=13, relief="flat", selectbackground=ink, selectforeground=T.TEXT, focuscolor=ink)
     st.map("R.TCombobox", fieldbackground=[("readonly", ink), ("disabled", ink)], foreground=[("readonly", T.TEXT), ("disabled", dim)],
@@ -163,6 +164,7 @@ class _Field(tk.Canvas):
         self._focus = self._hover = False
         self._inner = None
         self._win = None
+        self._raised, self._fill, self._edge = True, T.FIELD, T.FIELD_BORDER
         tk.Canvas.bind(self, "<Configure>", self._on_cfg)
 
     def _place(self, widget, fixed_w=None):
@@ -203,8 +205,17 @@ class _Field(tk.Canvas):
 
     def _draw(self):
         if self._cw > 4 and self._h > 4:
-            border = T.ACCENT if self._focus else (T.BORDER_HI if self._hover else T.BORDER)
-            framed(self, self._cw, self._h, self._r, T.INPUT, border)
+            border = T.ACCENT if self._focus else (T.mix(self._edge, "#ffffff", .25) if self._hover else self._edge)
+            if not self._raised:
+                framed(self, self._cw, self._h, self._r, self._fill, border)
+                return
+            w, h, r = self._cw, self._h, self._r
+            self.delete("bg")                                       # o noi: bong toi ben duoi, vien, vach sang mep tren
+            rr(self, 0, 2, w, h, r, fill=T.FIELD_SHADOW, tags="bg")
+            rr(self, 0, 0, w, h - 2, r, fill=border, tags="bg")
+            rr(self, 1, 1, w - 1, h - 3, max(1, r - 1), fill=self._fill, tags="bg")
+            self.create_line(r, 1, w - r, 1, fill=T.FIELD_TOP, tags="bg")
+            self.tag_lower("bg")
 
 
 class REntry(_Field):
@@ -212,8 +223,8 @@ class REntry(_Field):
 
     def __init__(self, parent, var, width=None, font=T.FONT, show=None, radius=11):
         super().__init__(parent, radius, padx=12, pady=6)
-        self.entry = tk.Entry(self, textvariable=var, width=width, bg=T.INPUT, fg=T.TEXT, insertbackground=T.TEXT, relief="flat", bd=0, font=font, insertwidth=2,
-                              highlightthickness=0, selectbackground=T.ACCENT, selectforeground="#ffffff", disabledbackground=T.INPUT, disabledforeground=T.DIM)
+        self.entry = tk.Entry(self, textvariable=var, width=width, bg=T.FIELD, fg=T.TEXT, insertbackground=T.TEXT, relief="flat", bd=0, font=font, insertwidth=2,
+                              highlightthickness=0, selectbackground=T.BTN_BLUE, selectforeground="#ffffff", disabledbackground=T.FIELD, disabledforeground=T.DIM)
         if show:
             self.entry.configure(show=show)
         self._place(self.entry, self.entry.winfo_reqwidth() if width else None)
@@ -258,7 +269,7 @@ class RScroll(tk.Canvas):
     """Thanh cuon doc mong: chi hien nut keo bo tron khi noi dung dai hon khung."""
 
     def __init__(self, parent, command, bg=None, width=10):
-        super().__init__(parent, width=width, bg=bg or T.INPUT, highlightthickness=0, bd=0)
+        super().__init__(parent, width=width, bg=bg or T.FIELD, highlightthickness=0, bd=0)
         self.cmd, self.lo, self.hi, self._drag, self._hover = command, 0.0, 1.0, None, False
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<ButtonPress-1>", self._press)
@@ -310,10 +321,11 @@ class RText(_Field):
 
     def __init__(self, parent, height=12, font=(osx.UI, 11), radius=14, **kw):
         super().__init__(parent, radius, padx=6, pady=6)
+        self._raised, self._fill, self._edge = False, T.INPUT, T.BORDER          # khung van ban lon: nen toi, khong noi
         kw.setdefault("fg", T.TEXT)
         kw.setdefault("wrap", "word")
         self.text = tk.Text(self, height=height, font=font, bg=T.INPUT, insertbackground=T.TEXT, relief="flat", bd=0, highlightthickness=0,
-                            selectbackground=T.ACCENT, selectforeground="#ffffff", padx=10, pady=8, **kw)
+                            selectbackground=T.BTN_BLUE, selectforeground="#ffffff", padx=10, pady=8, **kw)
         self.sb = RScroll(self, self.text.yview)
         self.text.configure(yscrollcommand=self.sb.set)
         self._sbw = 12
@@ -343,7 +355,7 @@ class _Arrows(tk.Canvas):
     """Hai mui ten nho chong len nhau (▲ ▼). Bam = tang / giam 1 buoc; giu chuot = lap lai."""
 
     def __init__(self, parent, bump, width=20):
-        super().__init__(parent, width=width, height=10, bg=T.INPUT, highlightthickness=0, bd=0, cursor="arrow")
+        super().__init__(parent, width=width, height=10, bg=T.FIELD, highlightthickness=0, bd=0, cursor="arrow")
         self._bump, self._hot, self._job, self._aw = bump, 0, None, width
         self.bind("<Configure>", lambda e: self._draw())
         self.bind("<Motion>", lambda e: self._hover(-1 if e.y < self.winfo_height() / 2.0 else 1))
@@ -400,9 +412,9 @@ class RStep(_Field):
         ins = field_inset(r)
         super().__init__(parent, r, padx=ins, pady=ins)
         self.var, self.step, self.lo, self.hi, self.fmt = var, step, lo, hi, fmt
-        box = tk.Frame(self, bg=T.INPUT)
-        self.entry = tk.Entry(box, textvariable=var, width=width, justify="center", bg=T.INPUT, fg=T.TEXT, insertbackground=T.TEXT, relief="flat", bd=0, font=font,
-                              insertwidth=2, highlightthickness=0, selectbackground=T.ACCENT, selectforeground="#ffffff", disabledbackground=T.INPUT, disabledforeground=T.DIM)
+        box = tk.Frame(self, bg=T.FIELD)
+        self.entry = tk.Entry(box, textvariable=var, width=width, justify="center", bg=T.FIELD, fg=T.TEXT, insertbackground=T.TEXT, relief="flat", bd=0, font=font,
+                              insertwidth=2, highlightthickness=0, selectbackground=T.BTN_BLUE, selectforeground="#ffffff", disabledbackground=T.FIELD, disabledforeground=T.DIM)
         self.arrows = _Arrows(box, self.bump)
         self.arrows.pack(side="right", fill="y", padx=(0, 2), pady=1)
         self.entry.pack(side="left", fill="both", expand=True, ipady=3, padx=(6, 0))

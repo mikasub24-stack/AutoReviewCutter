@@ -57,7 +57,7 @@ class TemplatePanel:
             TS.scene(path)
             return Image.open(path).convert("RGB")
         except OSError:
-            return Image.new("RGB", (192, 192), "#3b4a6b")
+            return Image.new("RGB", (192, 192), "#34343b")
 
     def build(self):
         """Ve cac o mau (chi khi mo tab, de khoi dong khong cham)."""

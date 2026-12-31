@@ -746,8 +746,8 @@ class Director:
         lines = self.log[-7:]
         bh = 26 + 17 * len(lines)
         bx, by = 10, 10
-        c.create_rectangle(bx, by, bx + bw, by + bh, fill="#0b0d14", outline="#3a3f58", width=1, tags="autolog")
-        c.create_rectangle(bx, by, bx + bw, by + 20, fill="#171b2b", outline="", tags="autolog")
+        c.create_rectangle(bx, by, bx + bw, by + bh, fill="#0e0e10", outline="#3d3d46", width=1, tags="autolog")
+        c.create_rectangle(bx, by, bx + bw, by + 20, fill="#1f1f23", outline="", tags="autolog")
         dot = "#22e3c4" if int(now * 4) % 2 else "#0f6f62"
         c.create_oval(bx + 8, by + 6, bx + 16, by + 14, fill=dot, outline="", tags="autolog")
         c.create_text(bx + 22, by + 10, text="NHẬT KÝ DỰNG", anchor="w", fill="#e9ecf5", font=(T.FONTB[0], 8, "bold"), tags="autolog")

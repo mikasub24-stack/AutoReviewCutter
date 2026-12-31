@@ -857,6 +857,9 @@ class Page(tk.Frame):
                 json.dump(self.voices, f, ensure_ascii=False, indent=2)
         except OSError:
             pass
+        changed = getattr(self.app, "voices_changed", None)     # o «Giong» cua tab Long tieng nap lai ngay
+        if changed:
+            self.after_idle(changed)
 
     # ------------------------------------------------------------ chay
     def start(self, preview=False):

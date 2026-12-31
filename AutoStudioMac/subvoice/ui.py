@@ -48,6 +48,8 @@ def mkbtn(parent, text, cmd, bg=GREY, fg=TEXT, padx=12, pady=5, font=FONTB, widt
 
 
 def mkentry(parent, var, width=None, show=None, **kw):
+    if _T is not None:                                # o bo tron noi cua chuong trinh chu
+        return ttk.Entry(parent, textvariable=var, width=width, show=show or "", font=FONT, **kw)
     return tk.Entry(parent, textvariable=var, width=width, show=show, bg=INPUT, fg=TEXT, insertbackground=TEXT, relief="flat", font=FONT,
                     highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT, disabledbackground=INPUT, disabledforeground=MUTED, **kw)
 
@@ -57,6 +59,8 @@ def lbl(parent, text, fg=TEXT, font=FONT, **kw):
 
 
 def spin(parent, var, lo, hi, width=6, inc=1):
+    if _T is not None:
+        return ttk.Spinbox(parent, from_=lo, to=hi, increment=inc, textvariable=var, width=width, font=FONT, justify="center")
     return tk.Spinbox(parent, from_=lo, to=hi, increment=inc, textvariable=var, width=width, bg=INPUT, fg=TEXT, insertbackground=TEXT, buttonbackground=GREY,
                       relief="flat", font=FONT, highlightthickness=1, highlightbackground=BORDER, highlightcolor=ACCENT, justify="center")
 
@@ -103,10 +107,10 @@ def setup_style(root):
         st.map("TCombobox", fieldbackground=[("readonly", INPUT)], foreground=[("readonly", TEXT)], selectbackground=[("readonly", INPUT)], selectforeground=[("readonly", TEXT)])
         st.configure("Vertical.TScrollbar", background=GREY, troughcolor=BG, bordercolor=BG, arrowcolor=MUTED, lightcolor=GREY, darkcolor=GREY)
         st.configure("Horizontal.TScrollbar", background=GREY, troughcolor=BG, bordercolor=BG, arrowcolor=MUTED, lightcolor=GREY, darkcolor=GREY)
-    st.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(0, 0, 0, 0))
+    st.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(0, 0, 0, 0), bordercolor=BORDER, lightcolor=BORDER, darkcolor=BORDER)
     st.configure("TNotebook.Tab", background="#2a2a2e" if _T is None else _T.PANEL2, foreground=MUTED, padding=(14, 6), font=FONT, borderwidth=0)
     st.map("TNotebook.Tab", background=[("selected", "#3a3a40" if _T is None else _T.SOFT_H)], foreground=[("selected", TEXT)])
-    st.configure("Treeview", background=INPUT, fieldbackground=INPUT, foreground=TEXT, rowheight=26, borderwidth=0, font=FONT)
+    st.configure("Treeview", background=INPUT, fieldbackground=INPUT, foreground=TEXT, rowheight=26, borderwidth=0, font=FONT, bordercolor=BORDER, lightcolor=BORDER, darkcolor=BORDER)
     st.configure("Treeview.Heading", background=GREY, foreground=TEXT, relief="flat", font=FONTB, padding=5)
     st.map("Treeview.Heading", background=[("active", lighten(GREY))])
 

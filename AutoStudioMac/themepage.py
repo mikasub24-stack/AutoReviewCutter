@@ -167,7 +167,7 @@ class Page(tk.Frame):
 
     def pick(self, var, title):
         try:
-            _, hx = colorchooser.askcolor(color=T.norm_hex(var.get()) or "#5f74ff", title=title, parent=self.winfo_toplevel())
+            _, hx = colorchooser.askcolor(color=T.norm_hex(var.get()) or T.DEFAULT_SETTINGS["accent"], title=title, parent=self.winfo_toplevel())
         except tk.TclError:
             hx = None
         c = T.norm_hex(hx) if hx else None
@@ -244,14 +244,14 @@ class Page(tk.Frame):
         for i, (text, on) in enumerate((("Một", True), ("Hai", False), ("Ba", False))):
             x0 = 194 + i * 74
             if on:
-                rrect(cv, x0, sy + 4, x0 + 70, sy + 30, max(1, int(round(rad * 7 / 9.0))), fill=P["BTN_BLUE"], outline="")
-            cv.create_text(x0 + 35, sy + 17, text=text, fill="#ffffff" if on else MUTED, font=f_n)
+                rrect(cv, x0, sy + 4, x0 + 70, sy + 30, max(1, int(round(rad * 7 / 9.0))), fill=K["seg_on"][0], outline="")
+            cv.create_text(x0 + 35, sy + 17, text=text, fill=K["seg_on"][3] if on else MUTED, font=f_n)
         # cong tac + o nhap
         by = sy + 50
         rrect(cv, 190, by, 228, by + 20, 8, fill=P["ACCENT"], outline="")
         cv.create_oval(210, by + 3, 222, by + 15, fill="#ffffff", outline="")
         cv.create_text(238, by + 10, text="Tùy chọn đang bật", anchor="w", fill=TEXT, font=f_n)
-        cv.create_rectangle(400, by - 3, W - 38, by + 23, fill=P["INPUT"], outline=P["BORDER_HI"])
+        rrect(cv, 400, by - 3, W - 38, by + 23, 8, fill=P["PANEL2"], outline=P["BORDER_HI"])
         cv.create_text(410, by + 10, text="Ô nhập chữ…", anchor="w", fill=MUTED, font=f_n)
 
     # ------------------------------------------------------------ hanh dong

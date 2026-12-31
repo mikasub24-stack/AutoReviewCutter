@@ -7,11 +7,11 @@ Chi dung tkinter co san (khong import theme / PIL de hien ra that nhanh). MOI LO
 import tkinter as tk
 import osx
 
-BG, PANEL, BORDER, ACCENT, TEXT, MUTED = "#0c0e13", "#151821", "#262b38", "#5f74ff", "#e9ecf5", "#8b93a8"
+BG, PANEL, BORDER, ACCENT, TEXT, MUTED = "#0e0e10", "#1a1a1d", "#2b2b30", "#22c3e6", "#ececee", "#9a9aa3"
 
 
 # Thanh chay DOI MAU: dai mau chay lien tuc qua lai cac sac xanh cham -> tim -> hong -> cam -> xanh ngoc (khong con 1 mau don dieu).
-STOPS = ["#5f74ff", "#9b6bff", "#f0589c", "#ffa94d", "#3bd6ff", "#5f74ff"]
+STOPS = ["#22c3e6", "#9b6bff", "#f0589c", "#ffa94d", "#2dd4bf", "#22c3e6"]
 
 
 def _rgb(c):

@@ -75,17 +75,15 @@ class FontPicker(tk.Frame):
     """O hien ten font dang chon; bam vao la mo danh sach. var: tk.StringVar giu ten font; command(): goi sau khi chon."""
 
     def __init__(self, parent, var, names, files=None, command=None):
-        super().__init__(parent, bg=T.INPUT, highlightthickness=1, highlightbackground=T.BORDER, highlightcolor=T.ACCENT, takefocus=True, cursor="hand2")
+        super().__init__(parent, bg=T._parent_bg(parent), highlightthickness=0, takefocus=True, cursor="hand2")
         self.var, self.names, self.files, self.command = var, list(names), dict(files or {}), command
         self.pop = None
         self.items, self.top, self.hover, self.kind = [], 0, -1, "all"
         self._images, self._fonts = {}, {}
-        self.label = tk.Label(self, textvariable=var, bg=T.INPUT, fg=T.TEXT, font=T.FONT, anchor="w", padx=6, pady=3, cursor="hand2")
+        self.label = ttk.Label(self, textvariable=var, style="Box.TLabel", anchor="w", cursor="hand2")        # o bo tron noi nhu cac o chon
         self.label.pack(fill="x")
         for w in (self, self.label):
             w.bind("<Button-1>", self.open)
-            w.bind("<Enter>", lambda e: self.configure(highlightbackground=T.BORDER_HI))
-            w.bind("<Leave>", lambda e: self.configure(highlightbackground=T.BORDER))
         for key in ("<Return>", "<space>", "<Down>"):
             self.bind(key, self.open)
 
@@ -108,7 +106,7 @@ class FontPicker(tk.Frame):
         tk.Label(bar, text="⌕", bg=T.INPUT, fg=T.MUTED, font=(osx.UI, 12)).pack(side="left", padx=(7, 0))
         self.query = tk.StringVar(top)
         self.search = tk.Entry(bar, textvariable=self.query, bg=T.INPUT, fg=T.TEXT, insertbackground=T.TEXT, relief="flat", font=T.FONT, highlightthickness=0,
-                               selectbackground=T.ACCENT, selectforeground="#ffffff")
+                               selectbackground=T.BTN_BLUE, selectforeground="#ffffff")
         self.search.pack(side="left", fill="x", expand=True, padx=(4, 6), ipady=5)
         self.hint = tk.Label(bar, text="Tìm font…", bg=T.INPUT, fg=T.DIM, font=T.FONT, cursor="xterm")
         self.hint.place(in_=self.search, x=2, rely=.5, anchor="w")

@@ -1444,6 +1444,16 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                 off = (m - a) * 1000.0
                 return first + [dict(u, start_ms=u["start_ms"] + off, end_ms=u["end_ms"] + off) for u in second]
 
+        def heard(at, utts):
+            """Bao cau vua nhan duoc (giay cua video goc, chu) cho khung xem truc tiep. Loi o day khong duoc anh huong viec nhan dang."""
+            cb = o.get("on_partial")
+            if cb and utts:
+                try:
+                    u = utts[-1]
+                    cb(at + float(u["start_ms"]) / 1000.0, str(u.get("text") or ""))
+                except Exception:
+                    pass
+
         def run_many(jobs, p0, p1, label, deadline=None, stop_fails=0):
             """Gui cac doan SONG SONG (toi da `workers` luong). jobs = [(a, b, chain, tag, persist)].
             -> danh sach cung thu tu: list ket qua | Fatal (loi) | None (bi bo qua: het gio / may chu hong lien tuc). stop_fails>0: ngay khi co ngan ay loi ma chua co lan nao thanh cong thi bo qua phan con lai."""
@@ -1476,6 +1486,7 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                         with plk:
                             st["ok"] += 1
                         out[i] = got
+                        heard(a, got)
                         report(i, 100)
                         return
                 try:
@@ -1501,6 +1512,8 @@ def transcribe_video(video, opts=None, log=lambda s: None, progress=lambda pct, 
                     st["ok"] += 1
                 if keep:
                     cache.save(a, b, chain_, res)                                # ghi NGAY khi xong: bi chan / dung giua chung thi khong mat
+                if tag[:1] in ("p", "q"):                                        # luot nghe lai (g...) phat cham nen moc khac, khong dung de xem truoc
+                    heard(a, res)
                 out[i] = res
                 report(i, 100)
             ex = ThreadPoolExecutor(max_workers=max(1, min(workers, N)))
