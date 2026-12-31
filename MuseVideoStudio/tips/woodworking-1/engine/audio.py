@@ -252,6 +252,37 @@ def s_mallet(level=1.0, seed=18):
     return knock(148, 0.075, 0.35, seed, click=0.35) * 0.27 * level
 
 
+_water = {}
+
+
+def water_sample(name):
+    """A real CC0 recording from assets/water, brought to the mix rate."""
+    if name not in _water:
+        x, sr = load_wav(os.path.join(os.path.dirname(HERE), "assets", "water", name + ".wav"))
+        if sr != SR:
+            x = np.interp(np.arange(int(len(x) * SR / sr)) * sr / SR, np.arange(len(x)), x)
+            x = band(x, 0, sr * 0.47)
+        _water[name] = x
+    return _water[name]
+
+
+def s_water(dur, level=1.0, seed=1, leak=False):
+    """Running water for `dur` seconds; a leak is the same stream, thinned to the hiss of a jet."""
+    src = water_sample("stream")
+    n = max(1, int(dur * SR))
+    start = int(np.random.default_rng(seed).integers(0, len(src) - SR))
+    x = np.tile(src, int(math.ceil((start + n) / len(src))) + 1)[start:start + n]
+    x = band(x, 1400 if leak else 350, 11000)
+    x = x / (np.sqrt(np.mean(x ** 2)) + 1e-9)
+    return x * env(n, 0.12, 0.3) * 0.022 * level
+
+
+def s_drip(level=1.0, seed=1):
+    src = water_sample("drip")
+    k = 1.0 + 0.07 * (np.random.default_rng(seed).uniform() * 2 - 1)      # no two drops alike
+    return np.interp(np.arange(int(len(src) / k)) * k, np.arange(len(src)), src) * 0.2 * level
+
+
 def sound(kind, args, seed):
     a = args[0] if args else 1.0
     if kind == "scratch":
@@ -264,6 +295,10 @@ def sound(kind, args, seed):
         return fn(a, seed)
     if kind == "ding":
         return s_ding(a)
+    if kind == "drip":
+        return s_drip(a, seed)
+    if kind in ("water", "leak"):
+        return s_water(max(0.3, a), args[1] if len(args) > 1 else 1.0, seed, kind == "leak")
     timed = {"squeeze": s_squeeze, "slide": s_slide, "jigsaw": s_jigsaw, "drill": s_drill, "sand": s_sand,
              "zip": s_zip, "roll": s_roll, "creak": s_creak}
     if kind in timed:
@@ -465,11 +500,11 @@ def hook_sounds(hook):
                 args = list(item[2:])
                 if kind in ("ding", "whoosh"):
                     continue
-                dur = args[0] if kind in ("scratch", "saw", "jigsaw", "drill", "sand", "creak", "squeeze", "slide") else 0.3
+                dur = args[0] if kind in ("scratch", "saw", "jigsaw", "drill", "sand", "creak", "squeeze", "slide", "water", "leak") else 0.3
                 lo, hi = max(at, a), min(at + dur, a + step)
                 if hi - lo < 0.08:
                     continue
-                if kind in ("scratch", "saw", "jigsaw", "drill", "sand", "creak", "squeeze", "slide"):
+                if kind in ("scratch", "saw", "jigsaw", "drill", "sand", "creak", "squeeze", "slide", "water", "leak"):
                     args[0] = hi - lo
                 elif not (a <= at < a + step):
                     continue
@@ -523,7 +558,7 @@ def main(out_path):
             if film > dur:
                 continue
             f = warp.factor(at)
-            if kind in ("scratch", "saw", "jigsaw", "drill", "sand", "creak", "squeeze", "slide", "zip", "roll"):
+            if kind in ("scratch", "saw", "jigsaw", "drill", "sand", "creak", "squeeze", "slide", "zip", "roll", "water", "leak"):
                 args[0] = warp.to_film(at + args[0]) - film
             if kind == "saw" and len(args) > 1:
                 args[1] /= f                      # strokes slow down with the picture

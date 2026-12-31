@@ -752,7 +752,7 @@ def build_n(n):
                         w = world_of(b, (cx + 2.6, cy - 0.4), tt, z + 6.0 + lift)
                         objs.append(props.watering_can(tuple(w), pour=pour, drop=6.0 + lift))
                     events.append((g0 - 0.6, g1 + 0.6, wt_ev))
-                    sfx.append((g0 + 0.3, "squeeze", g1 - g0 - 0.6))
+                    sfx.append((g0 + 0.3, "water", g1 - g0 - 0.6, 0.8))
                 focus.append((t0, t1, world_of(b, (cx, cy), t0), 0.5, 36))
             elif kind == "mulch":
                 ar = o.get("area") or [0, 0, b.L, b.W]
@@ -1369,8 +1369,12 @@ def build_n(n):
                 return objs, c, head_low(t) + ov
         return frame(t)
 
+    intro_ = S.beats.get("intro")
+    if intro_ is not None:
+        sfx.append((intro_.t0, "leak", intro_.t1 - intro_.t0, 1.3))
     res_ = S.beats.get("result")
     if res_ is not None:                             # bàn thợ không còn cảnh «result»: bỏ tiếng ting cũ, ting khi nước chảy
         sfx[:] = [x for x in sfx if not (x[1] == "ding" and res_.t0 <= x[0] < res_.t1)]
         sfx.append((res_.t0 + 1.9, "ding", 1.0))
+        sfx.append((res_.t0 + 1.35, "water", res_.t1 - res_.t0 - 1.35, 1.6))
     return Scene(S, frame_on_site, sfx, Light(center=(0, 0, 0), radius=max(66.0, extent * 0.9)))

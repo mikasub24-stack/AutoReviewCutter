@@ -746,9 +746,11 @@ class Tap(Job):
 
     def sounds(self, key, b, sfx):
         d = b.t1 - b.t0
+        landing = lambda until: [((k + 0.72) / 1.15, k) for k in range(int(until * 1.15) + 1) if b.t0 <= (k + 0.72) / 1.15 < until]
         if key == "intro":
-            sfx.extend((b.t0 + 0.63 + k / 1.15, "tap", 0.3) for k in range(int(d * 1.15) - 1))
+            sfx.extend((at, "drip", 1.0) for at, _ in landing(b.t1))
         elif key == "s1":
+            sfx.extend((at, "drip", 0.7) for at, _ in landing(b.t0 + d * 0.55))
             sfx.append((b.t0 + d * 0.25, "creak", d * 0.35))
         elif key == "s2":
             sfx.append((b.t0 + d * 0.45, "snap", 0.6))
@@ -766,6 +768,7 @@ class Tap(Job):
             sfx.append((b.t0 + d * 0.41, "creak", d * 0.13))
         elif key == "result":
             sfx.append((b.t0 + d * 0.03, "creak", d * 0.12))
+            sfx.append((b.t0 + d * 0.21, "water", d * 0.52, 1.6))
             sfx.append((b.t0 + d * 0.82, "ding", 1.0))
 
 
