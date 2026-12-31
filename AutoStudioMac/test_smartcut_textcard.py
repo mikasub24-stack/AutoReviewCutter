@@ -91,6 +91,14 @@ class Rules(unittest.TestCase):
         self.assertFalse(self.decide(busy_frame(), self.SUBTITLE))
         self.assertFalse(self.decide(busy_frame(), self.TITLE))
 
+    def test_cover_needs_a_giant_title_and_many_text_blocks(self):
+        small = [(0.05 + 0.1 * i, 0.70, 0.12 + 0.1 * i, 0.75) for i in range(6)]
+        giant = (0.20, 0.05, 0.80, 0.28)
+        self.assertTrue(textcard.is_cover([giant] + small))
+        self.assertFalse(textcard.is_cover(small))                              # nhieu bien hieu nho ngoai duong
+        self.assertFalse(textcard.is_cover([giant] + small[:2]))                # mot bien to, it chu
+        self.assertFalse(textcard.is_cover(self.SUBTITLE + small))
+
     def test_small_channel_logo_on_plain_area_is_kept(self):
         self.assertFalse(self.decide(np.full((360, 640, 3), 120, np.uint8), self.LOGO))
 
@@ -117,6 +125,40 @@ class RealRead(unittest.TestCase):
             self.assertIsNotNone(hits)
             self.assertTrue(hits, "khong bat duoc the chu")
             self.assertTrue(all(h >= 3 for h in hits), hits)
+            self.assertGreaterEqual(len(hits), 3, hits)
+
+
+def collage_frame(title=True):
+    """Nen day hinh (khong co mang trong) + chu nho rai rac; title=True them tieu de rat to nhu tam bia vlog."""
+    img = busy_frame().copy()
+    for i, word in enumerate(("WARSZAWA", "HANOI", "DA NANG", "AIR CHINA", "VLOG 1", "PEKIN")):
+        x, y = 20 + 210 * (i % 3), 210 + 90 * (i // 3)
+        cv2.rectangle(img, (x, y - 30), (x + 190, y + 12), (250, 245, 230), -1)
+        cv2.putText(img, word, (x + 8, y), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (20, 20, 20), 2, cv2.LINE_AA)
+    if title:
+        cv2.rectangle(img, (60, 20), (580, 140), (250, 245, 230), -1)
+        cv2.putText(img, "VIETNAM", (90, 120), cv2.FONT_HERSHEY_DUPLEX, 3.6, (180, 20, 20), 9, cv2.LINE_AA)
+    return img
+
+
+@unittest.skipIf(cv2 is None or not shutil.which("ffmpeg"), "can OpenCV + ffmpeg")
+class CoverRead(unittest.TestCase):
+    def test_collage_cover_is_found_and_street_signs_are_kept(self):
+        if textcard.engine() is None:
+            self.skipTest("may nay khong co RapidOCR")
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = os.path.join(tmp, "v.rgb")
+            with open(raw, "wb") as f:
+                for _ in range(20):
+                    f.write(collage_frame(False).tobytes())          # 0 - 2s canh co nhieu bien chu nho
+                for _ in range(20):
+                    f.write(collage_frame(True).tobytes())           # 2 - 4s tam bia tieu de to
+            video = os.path.join(tmp, "v.mp4")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "640x360", "-r", "10", "-i", raw,
+                            "-pix_fmt", "yuv420p", video], check=True)
+            hits = textcard.scan(video, 4.0)
+            self.assertTrue(hits, "khong bat duoc tam bia")
+            self.assertTrue(all(h >= 4 for h in hits), hits)
             self.assertGreaterEqual(len(hits), 3, hits)
 
 

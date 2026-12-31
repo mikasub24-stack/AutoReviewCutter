@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Nhan ra canh CHI CO NEN VA CHU (the tieu de, slide, man hinh chu tren nen mau / chuyen mau / nen mo / nen giay)
 de khong lay lam canh phim. frame_flags() chi bat duoc nen DEN va nen TRANG; o day doc chu bang RapidOCR nen nen mau nao cung bat duoc.
+Loai ca TAM BIA ghep nhieu anh (kieu thumbnail): mot dong tieu de rat to kem nhieu o chu, du nen day hinh.
 
 Cach lam: lay 2 khung/giay, chi doc chu nhung khung co nhieu vung trong (re), roi loai khi CHU LA NOI DUNG CHINH va phan con lai khong co hinh gi.
 Phu de o day canh phim / logo goc nho KHONG lam canh bi loai."""
@@ -10,12 +11,16 @@ from . import core
 
 SFPS = 2                 # khung/giay dem do chu
 LONG = 640               # canh dai cua khung doc chu
-VERSION = 1
+VERSION = 2
 PREFILTER = 0.35         # ti le o trong toi thieu moi dang doc chu
 PLAIN = 0.86             # >= 86% o ngoai vung chu khong co net nao = nen tron / chuyen mau / mo
 BARE = 0.97              # nen trong tron
 BUSY_MAX_BIG = 0.55      # chu chiem rat lon: chi can hon nua phan con lai trong
 SOFT = 30                # nguong net mo
+TITLE_H = 0.15           # tam bia: co dong chu cao >= 15% khung ...
+TITLE_W = 0.40           # ... va rong >= 40% khung ...
+TITLE_BOXES = 5          # ... kem it nhat 5 o chu (phu de / bien hieu thuong khong toi muc nay)
+DET_SIDE = 480           # canh dai khi chi do vung chu (khong doc), cho nhanh
 
 NOTE = [""]              # ly do khong doc duoc chu (ghi vao nhat ky)
 _ENG = [None, False]     # [bo doc, da thu nap chua]
@@ -68,6 +73,32 @@ def read_boxes(eng, rgb):
             continue
         p = np.asarray(box, np.float32)
         out.append((float(p[:, 0].min()) / w, float(p[:, 1].min()) / h, float(p[:, 0].max()) / w, float(p[:, 1].max()) / h))
+    return out
+
+
+def is_cover(boxes):
+    """True = tam bia ghep chu: tieu de rat to + nhieu o chu, khong can nen tron."""
+    return len(boxes) >= TITLE_BOXES and any(y1 - y0 >= TITLE_H and x1 - x0 >= TITLE_W for x0, y0, x1, y1 in boxes)
+
+
+def find_boxes(eng, rgb):
+    """Chi DO vung chu (khong doc chu) tren anh thu nho: nhanh hon doc day du nhieu lan. [] neu bo doc khong ho tro."""
+    import cv2
+    det = getattr(eng, "text_det", None) or getattr(eng, "text_detector", None)
+    if det is None:
+        return []
+    h, w = rgb.shape[:2]
+    s = min(1.0, DET_SIDE / max(w, h))
+    small = cv2.resize(np.ascontiguousarray(rgb), (max(32, int(round(w * s))), max(32, int(round(h * s)))), interpolation=cv2.INTER_AREA)
+    try:
+        found = det(np.ascontiguousarray(small[..., ::-1]))[0]
+    except Exception:                                          # noqa
+        return []
+    sh, sw = small.shape[:2]
+    out = []
+    for box in (found if found is not None else []):
+        p = np.asarray(box, np.float32).reshape(-1, 2)
+        out.append((float(p[:, 0].min()) / sw, float(p[:, 1].min()) / sh, float(p[:, 0].max()) / sw, float(p[:, 1].max()) / sh))
     return out
 
 
@@ -160,19 +191,33 @@ def scan(path, dur=0.0, crop=None, progress=lambda f: None, cancel=lambda: False
         p = core.popen([core.ffmpeg(), "-v", "error"] + core.hw_args(hw) + ["-i", path, "-an", "-sn", "-vf", vf, "-pix_fmt", "rgb24", "-f", "image2pipe", "-vcodec", "ppm", "-"],
                        stdout=core.subprocess.PIPE, stderr=core.subprocess.DEVNULL)
         hits, n, last, verdict = [], 0, None, False
+        seen, cover = None, False
+
+        def changed(rgb, before):
+            small = cv2.resize(np.ascontiguousarray(rgb), (80, 45), interpolation=cv2.INTER_AREA).astype(np.int16)
+            diff = None if before is None else np.abs(small - before)
+            return small, diff is None or diff.mean() > 3.0 or (diff.max(axis=2) > 40).mean() > 0.012      # khung khac lan doc truoc: doc lai
+
         while True:
             rgb = _ppm(p.stdout)
             if rgb is None:
                 break
             edge = edge_map(rgb)
             if empty_share(edge) >= PREFILTER:
-                small = cv2.resize(np.ascontiguousarray(rgb), (80, 45), interpolation=cv2.INTER_AREA).astype(np.int16)
-                diff = None if last is None else np.abs(small - last)
-                if diff is None or diff.mean() > 3.0 or (diff.max(axis=2) > 40).mean() > 0.012:      # khung khac lan doc truoc: doc lai
-                    verdict = is_card(read_boxes(eng, rgb), edge, edge_map(rgb, SOFT))
+                small, new = changed(rgb, last)
+                if new:
+                    boxes = read_boxes(eng, rgb)
+                    verdict = is_card(boxes, edge, edge_map(rgb, SOFT)) or is_cover(boxes)
                     last = small
                 if verdict:
                     hits.append(n)
+            elif n % SFPS == 0:                                # khung nhieu chi tiet: moi giay soi 1 khung xem co phai tam bia chu to
+                small, new = changed(rgb, seen)
+                if new:                                        # do vung chu truoc (nhanh), nghi la bia thi moi doc chu de chac
+                    cover = is_cover(find_boxes(eng, rgb)) and is_cover(read_boxes(eng, rgb))
+                    seen = small
+                if cover:
+                    hits.extend(range(n, n + SFPS))
             n += 1
             if dur:
                 progress(min(0.99, n / SFPS / dur))
