@@ -42,6 +42,11 @@ def main(mode):
     load_s = time.time() - t
     voice = eng.presets[0][0]
     eng.speak("Xin chào, đây là giọng mẫu để thử đọc nhanh. Hôm nay trời nắng đẹp và gió nhẹ, rất hợp để đi dạo ngoài công viên.", "preset", voice, "", ref)
+    if mode == "quick":
+        eng.speak("Thử lại bằng CPU sau khi trả thư viện.", "custom", "Thu", ref, os.path.join(d, "q.wav"))
+        note("Sau khi tra thu vien CPU", "doc duoc, %.1fs am thanh, backend=%s" % (seconds(os.path.join(d, "q.wav")), eng.backend))
+        eng.stop()
+        return
     if mode == "dml":
         t = time.time()
         for i, s in enumerate(F.SAMPLES[:4]):
@@ -72,7 +77,7 @@ def main(mode):
         json.dump({"py": py}, f)
     real_plan = F.plan_workers
     note("So luong tool tu chon tren may nay", "plan_workers=%s" % (real_plan(),))
-    for n, th in ((2, 1), (2, 2), (3, 1)):
+    for n, th in (real_plan(), (4, 1)):
         try:
             shutil.rmtree(os.path.join(d, "tts_cache"), ignore_errors=True)
             F.plan_workers = lambda *a: (n, th)
