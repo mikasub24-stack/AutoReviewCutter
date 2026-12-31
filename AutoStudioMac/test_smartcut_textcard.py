@@ -120,5 +120,33 @@ class RealRead(unittest.TestCase):
             self.assertGreaterEqual(len(hits), 3, hits)
 
 
+class AutoEditStaysClean(unittest.TestCase):
+    """✨ Tự dựng kéo cảnh cho kín lời thì không được lấn sang cảnh nền + chữ (ở đây là giây 5–10)."""
+    def lay(self, allowed, first_start=3.0):
+        import types
+        import edit_autoedit as AE
+        S = types.SimpleNamespace(files=["v.mp4"], total=8.0, sents=[], vids=[dict(allowed=allowed)],
+                                  clips=[dict(v=0, start=first_start, l=1.5, t=0.0), dict(v=0, start=20.0, l=2.0, t=6.0)])
+        probe = lambda p: dict(dur=60.0, size=(1080, 1920), audio=False)
+        return AE.lay_clips(S, probe, 1080, 1920, opts=dict(speed="off"))
+
+    def check(self, clip, allowed):
+        self.assertTrue(allowed(clip["in"], clip["out"]), clip)
+        self.assertAlmostEqual((clip["out"] - clip["in"]) / clip.get("speed", 1), 6.0, places=1)   # van kin dung 6 giay loi
+
+    def test_shifts_or_slows_inside_the_clean_stretch(self):
+        allowed = lambda a, b: not (a < 10 and b > 5)
+        first, second = self.lay(allowed)
+        self.check(first, allowed)
+        self.assertEqual((first["in"], first["out"]), (0.0, 5.0))
+        self.assertEqual((second["in"], second["out"]), (20.0, 22.0))                              # canh binh thuong giu nguyen
+
+    def test_takes_the_nearest_clean_span_when_the_stretch_is_too_short(self):
+        allowed = lambda a, b: (a >= 3 and b <= 5) or a >= 10
+        first = self.lay(allowed)[0]
+        self.check(first, allowed)
+        self.assertEqual(first["in"], 10.0)
+
+
 if __name__ == "__main__":
     unittest.main()

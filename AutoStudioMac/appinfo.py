@@ -41,7 +41,7 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.45", [
-        "SmartCut / Tự dựng: loại cảnh chỉ có nền và chữ trên mọi màu nền (màu, chuyển màu, ảnh mờ), không chỉ nền đen / trắng; phụ đề trên cảnh phim vẫn giữ.",
+        "SmartCut / Tự dựng: loại cảnh chỉ có nền và chữ trên mọi màu nền (màu, chuyển màu, ảnh mờ), không chỉ nền đen / trắng; phụ đề trên cảnh phim vẫn giữ. Tự dựng kéo cảnh cho kín lời cũng không lấn sang đoạn bị loại.",
         "SmartCut / Tự dựng: sửa lỗi cắt theo nhịp lời chỉ có khoảng 1 phần 8 số câu được so với hình; giờ câu nào cũng được so để chọn cảnh khớp lời.",
         "Lồng tiếng: thêm hơn 150 giọng CapCut đọc tiếng Việt (tổng 180 giọng).",
         "Lồng tiếng: giọng ★ (clone) và giọng VieNeu (đọc trên máy, không cần mạng) chọn thẳng ở ô «Giọng», dùng cho cả lồng tiếng theo SRT và đọc văn bản.",

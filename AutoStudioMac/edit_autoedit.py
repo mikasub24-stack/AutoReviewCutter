@@ -341,6 +341,37 @@ def speed_for(c, mots):
     return 1.
 
 
+def clean_source(allowed, a, src, want, mx, start, length):
+    """Tự dựng kéo dài cảnh cho kín lời: phần hình lấy thêm vẫn phải qua bộ lọc cảnh (nền chữ, đồ họa, màn hình tĩnh).
+    a, src: điểm vào và số giây hình định lấy; start, length: cảnh SmartCut đã chọn. Trả về (điểm vào, số giây hình)."""
+    def ok(s, n):
+        return s >= 0 and s + n <= mx + 1e-6 and allowed(s, s + n)
+    if ok(a, src) or not allowed(start, start + length):
+        return a, src
+    src, step = min(src, want), .25                            # đang tua nhanh thì về 1×
+
+    def near(lo, hi, n):
+        xs = [lo + step * k for k in range(int((hi - lo) / step) + 1)] if hi >= lo else []
+        return next((x for x in sorted(xs, key=lambda x: abs(x - a)) if ok(x, n)), None)
+    if ok(a, src):
+        return a, src
+    s = near(max(0., start + length - src), start, src)        # dịch điểm vào, vẫn chứa cảnh đã chọn
+    if s is not None:
+        return s, src
+    lo, hi = start, start + length                             # đoạn sạch dài nhất quanh cảnh đã chọn
+    while ok(lo - step, hi - lo + step):
+        lo -= step
+    while ok(lo, hi - lo + step):
+        hi += step
+    have = min(src, hi - lo)
+    if have >= .8 * want:                                      # thiếu chút: cho chậm lại
+        return lo, have
+    s = near(0., mx - src, src)                                # lấy chỗ sạch gần nhất đủ dài
+    if s is not None:
+        return s, src
+    return (lo, have) if have >= .5 * want else (a, src)
+
+
 def lay_clips(S, probe, W, H, motion="off", opts=None):
     """Cảnh SmartCut (vị trí t, độ dài l trong giọng) -> clip hàng Video NỐI LIỀN đúng khớp giọng (cảnh sau bắt đầu đúng lúc lời của nó bắt đầu).
     Thêm: canh theo người khi cắt (1), chớp chuyển cảnh (2), nền mờ (5), tăng giảm tốc / lia ngang (8)."""
@@ -370,6 +401,11 @@ def lay_clips(S, probe, W, H, motion="off", opts=None):
         src = want * sp
         if a + src > mx:                                       # cảnh sát cuối video: lùi điểm vào để đủ dài (giữ hàng Video liền, khớp giọng)
             a = max(0., mx - src)
+        vids = getattr(S, "vids", None) or []
+        allowed = vids[c["v"]].get("allowed") if c["v"] < len(vids) else None
+        if allowed:                                            # phần kéo thêm không được lấn sang cảnh bị loại
+            a, src = clean_source(allowed, a, src, want, mx, float(c["start"]), float(c["l"]))
+            sp = round(src / want, 3)
         b = min(mx, a + src)
         rec = dict(path=path, **{"in": round(a, 3), "out": round(b, 3)}, max=mx, audio=bool(info[path].get("audio")))
         if abs(sp - 1.) > .01:
