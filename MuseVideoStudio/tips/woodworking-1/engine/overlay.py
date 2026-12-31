@@ -6,9 +6,10 @@ from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
+from look import LOOK
 from scene import VERT, W, H, ZOOM
 FONT_DIR = os.environ.get("FONT_DIR", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts"))
-ACCENT = (255, 179, 36)
+ACCENT = LOOK["accent"]
 INK = (22, 24, 30)
 WHITE = (255, 255, 255)
 GREEN = (38, 168, 86)

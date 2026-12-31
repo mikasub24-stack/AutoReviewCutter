@@ -12,6 +12,7 @@ import math
 
 import numpy as np
 
+from look import LOOK
 from scene import Camera, Light, mat, material, prism, box, ribbon, srgb, PLASTER, MATTE
 import props
 from common import Schedule, CamTrack, Path, Pen, Saw, Carry, Track, seg, pulse, lerp, ease, ease_out
@@ -186,8 +187,8 @@ def fit_materials():
     material("tile_light_grout", MATTE, srgb(128, 130, 134), rough=0.95, f0=0.0)
     material("fit_sub", PLASTER, srgb(198, 190, 172), fiber=0.05, pore=0.5, rough=0.95, f0=0.0)
     material("wall_sage", PLASTER, srgb(158, 176, 156), fiber=0.05, pore=0.045, rough=0.95, f0=0.0)
-    material("bench_mat", PLASTER, srgb(46, 88, 76), fiber=0.02, pore=0.12, rough=0.92, f0=0.0)
-    material("bench_line", MATTE, srgb(104, 150, 136), rough=0.92, f0=0.0)
+    material("bench_mat", PLASTER, srgb(*LOOK["fit"]), fiber=0.02, pore=0.12, rough=0.92, f0=0.0)
+    material("bench_line", MATTE, srgb(*LOOK["line"]), rough=0.92, f0=0.0)
 
 
 def tile_floor(tone):

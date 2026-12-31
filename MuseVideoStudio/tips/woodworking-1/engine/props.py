@@ -6,6 +6,7 @@ import numpy as np
 
 from scene import (HERE, Mesh, merge, material, mat, lathe, rod, disc, prism, box, rot_x, rot_y, rot_z, srgb,
                    PAINT, METAL, MATTE, SKIN, PLASTER, WOOD, SMOOTH, NO_SHADOW)
+from look import LOOK
 from scanhand import ScanHand, skin_texture
 from scene import texture, VERT
 
@@ -24,9 +25,9 @@ def grain_photo():
 
 def setup_materials():
     material("skin", SKIN, (1.0, 1.0, 1.0), tex=texture(skin_texture(_skin_size)))
-    material("sleeve", PLASTER, srgb(58, 76, 102), fiber=0.05, pore=0.50, rough=0.9, f0=0.0)      # woven work shirt
-    material("cuff", PLASTER, srgb(70, 90, 118), fiber=0.04, pore=0.50, rough=0.9, f0=0.0)
-    material("glove", PLASTER, srgb(236, 172, 44), fiber=0.02, pore=0.22, rough=0.75, f0=0.01)
+    material("sleeve", PLASTER, srgb(*LOOK["sleeve"]), fiber=0.05, pore=0.50, rough=0.9, f0=0.0)      # woven work shirt
+    material("cuff", PLASTER, srgb(*LOOK["cuff"]), fiber=0.04, pore=0.50, rough=0.9, f0=0.0)
+    material("glove", PLASTER, srgb(*LOOK["glove"]), fiber=0.02, pore=0.22, rough=0.75, f0=0.01)
     material("glove_grip", PAINT, srgb(62, 66, 74), rough=0.6, f0=0.03)
     material("glove_band", PAINT, srgb(46, 48, 54), rough=0.75, f0=0.02)
     material("pen_body", PAINT, srgb(74, 80, 90), rough=0.30, f0=0.05)

@@ -111,5 +111,8 @@ test('video Muse mới đọc các video đã làm trong thư mục: mẹo, ca s
   assert.deepEqual(got.usedCases, ['trap']);
   assert.deepEqual(got.past, ['10 Fixes — Stop the leak.']);
   assert.equal(got.round, 1);
+  assert.equal(got.look, 1);
+  const look = fs.readFileSync(path.join(__dirname, '..', 'tips', 'woodworking-1', 'engine', 'look.py'), 'utf8');
+  assert.equal((look.match(/dict\(bench=/g) || []).length, 5);
   fs.rmSync(output, { recursive: true, force: true });
 });

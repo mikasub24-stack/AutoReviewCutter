@@ -2,6 +2,7 @@
 import math
 import os
 
+from look import LOOK
 from PIL import Image
 
 import numpy as np
@@ -52,8 +53,8 @@ def setup():
     material("wall_paint", PLASTER, srgb(238, 233, 222), fiber=0.025, pore=0.05, rough=0.95, f0=0.0)
     material("boxing", PLASTER, srgb(196, 188, 172), fiber=0.03, pore=0.05, rough=0.9, f0=0.0)     # painted pipe boxing
     # mặt bàn thợ: thảm xanh đậm, KHÔNG dùng vân gỗ (miếng gỗ đặt lên phải nổi hẳn)
-    material("bench", PLASTER, srgb(40, 84, 70), fiber=0.04, pore=0.06, rough=0.95, f0=0.0)
-    material("mat_green", PLASTER, srgb(44, 92, 74), fiber=0.04, pore=0.06, rough=0.95, f0=0.0)
+    material("bench", PLASTER, srgb(*LOOK["bench"]), fiber=0.04, pore=0.06, rough=0.95, f0=0.0)
+    material("mat_green", PLASTER, srgb(*LOOK["mat"]), fiber=0.04, pore=0.06, rough=0.95, f0=0.0)
     material("box_paint", PAINT, srgb(150, 163, 156), rough=0.62, f0=0.035)
     material("line_faint", MATTE, srgb(150, 146, 138), rough=0.8, f0=0.0)
     wood("cherry", (188, 112, 70), (128, 68, 40), seed=1.0, inlay=([-2.2, 2.2], 0.28, 0.35, BRASS))

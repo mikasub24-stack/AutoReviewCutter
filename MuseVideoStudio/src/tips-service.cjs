@@ -13,6 +13,7 @@ const { createHash } = require('node:crypto');
 const Plan = require('./tips-plan.js');
 
 const FOLDER = 'VideoMeo';
+const LOOKS = 5;   // số bộ màu trong engine/look.py
 
 const exists = f => fsp.stat(f).then(s => s.isFile() || s.isDirectory(), () => false);
 
@@ -155,7 +156,9 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
       avoid: [...new Set([...(options.avoid || []), ...tips.map(t => t && t.title)].filter(Boolean))],
       usedCases: [...new Set(found.flatMap(v => v.o.tips.map(t => t && t.repair)).filter(Boolean))],
       past: same.slice(-8).map(v => [v.o.upload?.title || v.o.title, (v.o.hook || [])[0]].filter(Boolean).join(' — ')),
-      round: same.length };
+      round: same.length,
+      // video liền trước dùng bộ màu nào thì video này dùng bộ kế tiếp
+      look: found.length ? ((Number(found[found.length - 1].o.look) || 0) + 1) % LOOKS : 0 };
   }
 
   async function makeMuse({ options = {}, long = true, shorts = true, workers = 0, again = false } = {}) {
@@ -186,7 +189,7 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
         try { r = await writeTips({ options, resume: resume && resume.options && JSON.stringify(resume.options) === JSON.stringify(Plan.options(options)) ? resume.draft : null, onDraft: d => fsp.writeFile(draftFile, JSON.stringify({ options: Plan.options(options), draft: d }), 'utf8').catch(() => {}), onProgress: msg => set({ progress: msg }) }); }
         finally { signal.removeEventListener('abort', abort); }
         if (signal.aborted) throw stopped();
-        script = r.script; outline = r.outline;
+        script = r.script; outline = { ...r.outline, look: options.look };
         const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
         out = path.join(base, `${Plan.slug(outline.title)}-${stamp}`);
         await fsp.mkdir(out, { recursive: true });
@@ -211,7 +214,7 @@ function createTipsService({ getSettings, notify = () => {}, resourcesPath = pro
       const tips = script.tips.map((t, i) => ({ id: 'tip' + String(i + 1).padStart(2, '0'), name: Plan.slug(t.title).slice(0, 32), title: t.title }));
       const texts = Plan.uploadTexts(outline), prompts = Plan.thumbPrompts(outline);
       const result = await renderJob({ pack, out, longName: Plan.slug(outline.title) + '.mp4', long, picked: shorts ? tips : [], workers, started,
-        env: { TIPS_SCRIPT: path.join(out, 'script.json'), VO_DIR: vo }, texts: { 'long-upload-text.txt': texts.long, 'shorts-upload-text.txt': texts.shorts }, prompts });
+        env: { TIPS_SCRIPT: path.join(out, 'script.json'), VO_DIR: vo, TIPS_LOOK: String(outline.look || 0) }, texts: { 'long-upload-text.txt': texts.long, 'shorts-upload-text.txt': texts.shorts }, prompts });
       return result;
     } catch (error) {
       set({ error: error.name === 'AbortError' ? '' : String(error.message || error), progress: error.name === 'AbortError' ? 'Đã dừng. Bấm «Dựng tiếp video Muse vừa nghĩ» để làm tiếp từ chỗ dừng.' : state.progress, phase: error.name === 'AbortError' ? 'stopped' : 'error' });
