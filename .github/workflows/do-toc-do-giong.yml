@@ -1,0 +1,41 @@
+name: Do toc do doc giong
+on:
+  push:
+    branches: [autostudio-v2648-do-toc-do]
+jobs:
+  cpu:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cai VieNeu nhu tool cai
+        run: python -m pip install -U vieneu numpy
+      - name: Do 1 luong va nhieu luong
+        run: python AutoStudioMac/bench_voice.py cpu
+      - name: Thu duong DirectML
+        if: always()
+        run: |
+          python -c "import sys; sys.path.insert(0,'AutoStudioMac'); from ninhdon import fastread as F; F.setup_card(sys.executable,'dml',print)"
+          python AutoStudioMac/bench_voice.py dml
+  torch:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cai thu vien nhu nut card NVIDIA (ban CPU cua torch)
+        run: |
+          python -m pip install -U vieneu numpy
+          python -m pip install torch==2.8.0 torchaudio==2.8.0
+          python -m pip install transformers==4.57.6 safetensors
+      - name: Thu doc gop bang PyTorch
+        run: python AutoStudioMac/bench_voice.py torch
