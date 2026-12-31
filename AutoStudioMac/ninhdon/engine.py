@@ -27,45 +27,78 @@ def send(o):
     OUT.flush()
 
 
-def use_dml():
-    """Card AMD / Intel qua DirectML. Chi dua cac model lon len card; model chay tung buoc ti hon (decode_step, acoustic)
-    o lai CPU vi chep du lieu qua card o moi buoc con cham hon."""
+on_card = []                       # ten cac model that su dang chay tren card (DirectML)
+
+
+def real_copy(path):
+    """Cache Hugging Face dung lien ket tuong trung; vai ban onnxruntime (ban DirectML) khong chiu doc du lieu qua lien ket.
+    Tao thu muc toan tep that (lien ket cung, khong ton them dia) va tra ve duong dan model trong do."""
+    import hashlib, shutil
+    src = os.path.dirname(os.path.abspath(str(path)))
+    dst = os.path.join(os.path.dirname(os.path.abspath(__file__)), "real", hashlib.md5(src.encode("utf-8")).hexdigest()[:12])
+    os.makedirs(dst, exist_ok=True)
+    for name in os.listdir(src):
+        a, b = os.path.realpath(os.path.join(src, name)), os.path.join(dst, name)
+        if not os.path.isfile(a) or (os.path.isfile(b) and os.path.getsize(a) == os.path.getsize(b)):
+            continue
+        tmp = b + ".%d.tmp" % os.getpid()
+        try:
+            os.link(a, tmp)
+        except OSError:
+            shutil.copy2(a, tmp)
+        try:
+            os.replace(tmp, b)
+        except OSError:                      # tien trinh khac vua tao xong va dang mo
+            os.remove(tmp)
+    return os.path.join(dst, os.path.basename(str(path)))
+
+
+def patch_sessions(card):
+    """Boc onnxruntime.InferenceSession: (1) model khong doc duoc qua lien ket -> doc ban tep that; (2) card=True: dua cac model
+    lon len card (DirectML). Model chay tung buoc ti hon (decode_step, acoustic) o lai CPU vi chep qua card moi buoc con cham hon."""
     try:
         import onnxruntime as ort
     except ImportError:
-        return False
-    if "DmlExecutionProvider" not in ort.get_available_providers():
-        return False
-    base = ort.InferenceSession
-    if getattr(base, "_card", False):
-        return True
+        return
+    card = card and "DmlExecutionProvider" in ort.get_available_providers()
+    base = getattr(ort.InferenceSession, "_base", ort.InferenceSession)
 
-    class Card(base):
-        _card = True
+    class Session(base):
+        _base = base
 
         def __init__(self, path, sess_options=None, providers=None, **kw):
-            name = os.path.basename(str(path))
-            if "decode_step" not in name and "acoustic" not in name:
-                so = ort.SessionOptions()
-                so.enable_mem_pattern = False
-                so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-                try:
-                    base.__init__(self, path, so, providers=["DmlExecutionProvider", "CPUExecutionProvider"], **kw)
-                    return
-                except Exception as e:
-                    sys.stderr.write("Card khong chay duoc %s: %s\n" % (name, str(e)[:120]))
-            base.__init__(self, path, sess_options, providers=providers, **kw)
+            def open_(p):
+                name = os.path.basename(str(p))
+                if card and "decode_step" not in name and "acoustic" not in name:
+                    so = ort.SessionOptions()
+                    so.enable_mem_pattern = False
+                    so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+                    try:
+                        base.__init__(self, p, so, providers=["DmlExecutionProvider", "CPUExecutionProvider"], **kw)
+                        if "DmlExecutionProvider" in self.get_providers():
+                            on_card.append(name)
+                        return
+                    except Exception as e:
+                        if "External data" in str(e):
+                            raise
+                        sys.stderr.write("Card khong chay duoc %s: %s\n" % (name, str(e)[:120]))
+                base.__init__(self, p, sess_options, providers=providers, **kw)
 
-    ort.InferenceSession = Card
-    return True
+            try:
+                open_(path)
+            except Exception as e:
+                if "External data" not in str(e) or not isinstance(path, (str, os.PathLike)):
+                    raise
+                open_(real_copy(path))
+
+    ort.InferenceSession = Session
 
 
 def load(nano, int8, device="", threads=0):
     """device: "" = thu vien tu chon, "cpu", "cuda" (NVIDIA), "dml" (AMD / Intel)."""
     global tts, sr, backend
-    if device == "dml" and not use_dml():
-        sys.stderr.write("Chua co DirectML, doc bang CPU.\n")
-        device = "cpu"
+    on_card.clear()
+    patch_sessions(device == "dml")
     from vieneu import Vieneu
     kw = {"mode": "v3nano" if nano else "v3turbo"}
     if not nano:
@@ -83,7 +116,7 @@ def load(nano, int8, device="", threads=0):
         sys.stderr.write(traceback.format_exc())
         kw["backend"] = "onnx"                      # card loi -> van doc duoc bang CPU
         tts = Vieneu(**kw)
-    backend = "dml" if device == "dml" else str(getattr(tts, "backend", "onnx"))
+    backend = "dml" if on_card else str(getattr(tts, "backend", "onnx"))
     sr = int(getattr(tts, "sample_rate", None) or (24000 if nano else 48000))
     enrolled.clear()
     bad.clear()
