@@ -53,8 +53,14 @@ class ExportDialog(tk.Toplevel):
         o = dict(core.EXPORT_DEFAULTS)
         o.update({k: v for k, v in saved.items() if k in o})
         folder = saved.get("folder") or str(Path(os.path.expanduser("~")) / "Videos")
+        has_video = bool(project.get("clips"))                       # khong co video: chi xuat duoc am thanh
+        self.formats = (core.FORMATS if has_video else ()) + core.AUDIO_FORMATS
+        if not has_video:
+            o["fmt"] = saved.get("audio_fmt") if saved.get("audio_fmt") in core.AUDIO_FORMATS else "mp3"
+        elif o["fmt"] not in core.FORMATS:
+            o["fmt"] = "mp4"
         self.v = {
-            "name": tk.StringVar(value=edit_names.free_name(folder, default_name, o["fmt"] if o["fmt"] in core.FORMATS else "mp4")
+            "name": tk.StringVar(value=edit_names.free_name(folder, default_name, o["fmt"])
                                  if default_name else time.strftime("Edit_%Y%m%d_%H%M")),
             "folder": tk.StringVar(value=folder),
             "res": tk.StringVar(value=o["res"] if o["res"] in core.RES_SHORT else "1080P"),
@@ -63,7 +69,7 @@ class ExportDialog(tk.Toplevel):
             "codec": tk.StringVar(value=o["codec"] if o["codec"] in core.CODECS else core.CODECS[0]),
             "encoder": tk.StringVar(value=o["encoder"] if o["encoder"] in core.ENCODERS else core.ENCODERS[0]),
             "jobs": tk.StringVar(value=str(o["jobs"]) if str(o.get("jobs")) in core.JOBS_CHOICES else core.JOBS_AUTO),
-            "fmt": tk.StringVar(value=o["fmt"] if o["fmt"] in core.FORMATS else "mp4"),
+            "fmt": tk.StringVar(value=o["fmt"]),
             "fps": tk.StringVar(value="%dfps" % (o["fps"] if o["fps"] in core.FPS_CHOICES else 30)),
             "audio": tk.StringVar(value=o["audio"] if o["audio"] in core.AUDIO_CHOICES else core.AUDIO_CHOICES[1]),
         }
@@ -117,6 +123,7 @@ class ExportDialog(tk.Toplevel):
         def combo(key, values, row, **kw):
             cb = ttk.Combobox(right, textvariable=self.v[key], values=list(values), state="readonly", width=24, **kw)
             cb.grid(row=row, column=1, columnspan=2, sticky="ew", pady=4)
+            self.__dict__.setdefault("combos", {})[key] = cb
             return cb
 
         label("Tên", r)
@@ -150,7 +157,7 @@ class ExportDialog(tk.Toplevel):
         combo("jobs", core.JOBS_CHOICES, r)
         r += 1
         label("Định dạng", r)
-        combo("fmt", core.FORMATS, r)
+        combo("fmt", self.formats, r)
         r += 1
         label("Tỷ lệ khung hình", r)
         combo("fps", ["%dfps" % f for f in core.FPS_CHOICES], r)
@@ -213,6 +220,14 @@ class ExportDialog(tk.Toplevel):
                 self.custom_label.grid_remove()
                 self.custom_entry.grid_remove()
             o = self.options()
+            sound = o["fmt"] in core.AUDIO_FORMATS
+            for key in ("res", "quality", "codec", "encoder", "jobs", "fps"):
+                box = self.__dict__.get("combos", {}).get(key)
+                if box is not None:
+                    box.configure(state="disabled" if sound else "readonly")
+            if sound:
+                self.info.set("Khoảng thời gian: %s  |  Chỉ xuất âm thanh (%s)" % (fmt_dur(core.length(self.p)), o["fmt"].upper()))
+                return
             mb = core.est_size_mb(self.p, o)
             w, h = core.out_size(self.p, o)
             size = "%.0f MB" % mb if mb >= 10 else "%.1f MB" % mb
@@ -239,6 +254,11 @@ class ExportDialog(tk.Toplevel):
             return
         st = dict(o)
         st["folder"] = str(folder)
+        old = load_settings()
+        if o["fmt"] in core.AUDIO_FORMATS:                            # nho rieng: lan xuat video sau van la mp4 / mov
+            st["audio_fmt"], st["fmt"] = o["fmt"], old.get("fmt", "mp4")
+        elif old.get("audio_fmt"):
+            st["audio_fmt"] = old["audio_fmt"]
         if load_settings().get("frame_folder"):
             st["frame_folder"] = load_settings()["frame_folder"]
         st.pop("cover_t", None)

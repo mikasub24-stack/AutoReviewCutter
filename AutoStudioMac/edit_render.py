@@ -35,6 +35,7 @@ RES_SHORT = {"480P":480,"720P":720,"1080P":1080,"2K":1440,"4K":2160,"Theo khung 
 QUALITY = ("Thấp","Được đề xuất","Cao","Tùy chỉnh")
 CODECS = ("H.264","HEVC (H.265)")
 FORMATS = ("mp4","mov")
+AUDIO_FORMATS = ("mp3","aac","wav")           # xuat RIENG am thanh (render_audio): khong can video
 FPS_CHOICES = (24,25,30,50,60)
 AUDIO_CHOICES = ("AAC 128 kbps","AAC 192 kbps","AAC 320 kbps","Không âm thanh")
 ENCODERS = ("Tự động (GPU rồi CPU)","Chỉ CPU")
@@ -2050,6 +2051,59 @@ def mix_audio(ff,p,dest,start=0.,span=600.,cancel=None):
     finally:
         script.unlink(missing_ok=True)
     return end
+
+
+def render_audio(ff,p,dest,notify=lambda s:None,cancel=None,opts=None):
+    """Xuat RIENG am thanh cua ban dung (chi co tieng cung duoc) ra mp3 / aac / wav. Tron tung doan (du an nhieu cau giong van khong qua dai dong lenh)
+    roi noi lien vao mot bo ma hoa duy nhat. Tra ve (dinh dang, so giay chay)."""
+    import time, wave
+    dest=Path(dest).resolve();ext=dest.suffix.lower().lstrip(".")
+    if ext not in AUDIO_FORMATS:raise ValueError("Tệp âm thanh cần có đuôi .mp3, .aac hoặc .wav.")
+    total=length(p)
+    if total<=0 or not expected_audible(p):raise ValueError("Bản dựng chưa có tiếng nào để xuất.")
+    items=[x for x in [*p.get("clips",[]),*p.get("audio",[]),*(l for l in p.get("layers",[]) if l.get("kind")=="video")] if x.get("path") and not x.get("gap")]
+    for x in items:
+        src=Path(x["path"]).resolve()
+        if src==dest:raise ValueError("Không thể ghi đè lên tệp nguồn.")
+        if not src.is_file():raise ValueError("Thiếu tệp: "+src.name)
+    if os.name=="nt":ff=os.path.abspath(ff) if os.path.isfile(ff) else ff
+    m=re.search(r"\d+",str((opts or {}).get("audio","")));rate=(m.group() if m else "192")+"k"
+    codec={"mp3":["-c:a","libmp3lame","-b:a",rate,"-f","mp3"],"aac":["-c:a","aac","-b:a",rate,"-f","adts"],"wav":["-c:a","pcm_s16le","-f","wav"]}[ext]
+    span=600. if len(items)<=120 else 90.
+    t0=time.time()
+    with tempfile.TemporaryDirectory(prefix=".autoedit-",dir=dest.parent) as dirname:
+        folder=Path(dirname);out=folder/("audio."+ext);part=folder/"part.wav"
+        with open(folder/"enc.log","w+b") as log:
+            proc=subprocess.Popen([ff,"-hide_banner","-y","-loglevel","error","-f","s16le","-ar","44100","-ac","2","-i","pipe:0",*codec,os.fspath(out)],
+                                  stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=log,creationflags=NOWIN)
+            try:
+                pos=0.
+                while total-pos>1e-3:
+                    if cancel and cancel.is_set():raise InterruptedError("Đã dừng.")
+                    end=total if total-pos<=span*1.5 else pos+span
+                    size=(round(end*44100)-round(pos*44100))*4
+                    try:
+                        mix_audio(ff,p,part,pos,end-pos,cancel)
+                        with wave.open(str(part)) as w:data=w.readframes(size//4)
+                    except ValueError as e:
+                        if "chưa có tiếng nào" not in str(e):raise
+                        data=b""                                     # ca doan nay im lang: van giu dung do dai
+                    proc.stdin.write(data[:size].ljust(size,b"\0"))
+                    pos=end
+                    notify("Xuất âm thanh %d%%"%int(pos/total*100))
+                proc.stdin.close()
+                while proc.poll() is None:
+                    if cancel and cancel.is_set():raise InterruptedError("Đã dừng.")
+                    time.sleep(.1)
+            finally:
+                if proc.poll() is None:proc.kill();proc.wait()
+            if proc.returncode!=0 or not out.is_file() or out.stat().st_size<=0:
+                log.seek(0);raise RuntimeError("Không xuất được âm thanh: "+log.read().decode("utf-8","replace")[-600:])
+        os.replace(out,dest)
+    if (opts or {}).get("srt"):
+        text=srt_text(p.get("layers",[]))
+        if text:dest.with_suffix(".srt").write_text(text,encoding="utf-8-sig")
+    return ext,time.time()-t0
 
 
 def expected_audible(p,opts=None):

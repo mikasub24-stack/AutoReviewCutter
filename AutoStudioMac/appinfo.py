@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.46"
+VERSION = "2.6.47"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,11 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.47", [
+        "Trang Edit: đang phát vẫn kéo được thanh cuộn ngang dưới timeline, video không dừng; kéo thanh tua dưới trình phát thì phát tiếp từ chỗ thả.",
+        "Xuất riêng âm thanh MP3 / AAC / WAV (chọn ở ô «Định dạng» trong hộp Xuất), kể cả khi chưa có video.",
+        "Chỉ có âm thanh (chưa có video) vẫn bấm ▶ nghe được.",
+    ]),
     ("2.6.46", [
         "Giao diện mới: màu xám than và xanh ngọc như tab Edit; ô chọn, ô số, ô nhập bo tròn nổi lên; viền hồng giữ nguyên. Màu bạn tự chọn ở tab Giao diện vẫn được giữ.",
         "Tạo video tự động: dùng được giọng VieNeu và giọng ★ clone; thêm nút «Nghe thử» (chọn giọng cũng nghe được ngay) và «Thêm giọng clone».",

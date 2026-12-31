@@ -1006,6 +1006,7 @@ class Page(tk.Frame):
         self.__dict__.setdefault("_ratio_btns",[]).append(ratio);ratio.pack(side="right")
         T.IconBtn(right,"camera",self.save_frame_dialog,tip="Lưu khung hình thành ảnh",kind="flat",size=22).pack(side="right",padx=(0,4))
         seek=SeekBar(parent,from_=0,to=1,variable=scale,command=self.scrub,height=13,thin=True);seek.pack(side="bottom",fill="x",padx=8)
+        seek.bind("<ButtonRelease-1>",self._seek_release,add="+")
         canvas=self._preview_canvas(parent);canvas.pack(fill="both",expand=True)
         return canvas,seek,play,now,total,scale
 
@@ -5469,7 +5470,11 @@ class Page(tk.Frame):
         if self.t<self.tleft or self.t>self.tleft+span:
             self.tleft=core.clamp(self.t-span*.33,0,max(0,d-span))
     def scrub(self,x):
+        if self.play_start is not None or self.play_token is not None:
+            self._resume=True;self.on_hide()
         self.t=float(x);self.reveal_playhead();self.draw_timeline();self.draw()
+    def _seek_release(self,event=None):
+        if self.__dict__.pop("_resume",False) and self.t<core.length(self.p)-.05:self.toggle_play()
     def toggle_play(self,event=None):
         """Xem co tieng: tron tieng (clip + giong + video chong) tu vach phat ra WAV tam roi phat cung luc voi cho chay hinh.
         Bam lan nua de dung. Khong co tieng nao thi chi chay hinh."""
@@ -5505,6 +5510,7 @@ class Page(tk.Frame):
                 except OSError:pass
             return
         self.play_from=t0;self.play_start=time.monotonic();self._ctab=None;self._stream_off=False
+        self.reveal_playhead()                                  # bấm phát: đưa khung nhìn về vạch phát
         if wav:
             try:
                 self._audio=self._start_audio(wav);self._audio_file=wav
@@ -5608,8 +5614,12 @@ class Page(tk.Frame):
     def clock(self):
         if self.play_start is not None:
             total=self._play_length()
+            _,span=self._t_window()
+            follow=self.tleft<=self.t<=self.tleft+span and not (self.drag and self.drag[0]=="hbar")      # người dùng đã cuộn đi chỗ khác thì không kéo về
             self.t=min(self.play_from+time.monotonic()-self.play_start,total)
-            self.scale.set(self.t);self.reveal_playhead();self.draw_playhead();self.draw()
+            self.scale.set(self.t)
+            if follow:self.reveal_playhead()
+            self.draw_playhead();self.draw()
             if self.t>=total:self.on_hide()
             else:self._chain_audio()
         while not self.q.empty():
@@ -5675,6 +5685,12 @@ class Page(tk.Frame):
                     if not isinstance(data,InterruptedError):self.err(data)
                 else:
                     target,enc,sec=data[:3];extra=data[3] if len(data)>3 else [];problems=data[4] if len(data)>4 else [];fell=data[5] if len(data)>5 else []
+                    if Path(target).suffix.lower().lstrip(".") in core.AUDIO_FORMATS:
+                        self.message.set(f"Đã lưu {Path(target).name} · {sec:.1f} giây.");notifysound.chime(self)
+                        if messagebox.askyesno("Đã xuất âm thanh",f"Đã lưu {Path(target).name}.\nMở để nghe?",parent=self):
+                            try:self.open_file(target)
+                            except Exception as e:self.err(e)
+                        continue
                     more=(" Kèm: "+", ".join(extra)+".") if extra else ""
                     how=self.jobs_text(enc,self._export_jobs)
                     gpu=self.fallback_text(fell)                                  # GPU phai bo giua chung: noi ro ly do (da ghi vao SmartCutData\edit_export_log.txt)
@@ -6442,16 +6458,17 @@ class Page(tk.Frame):
                 self.toggle_lane(r,flag);return True
         return False
     def t_press(self,e):
-        self.on_hide();self.timeline.focus_set()
+        self.timeline.focus_set()
         if e.x<TL_X-2:                                              # cot dau hang: bam nut an / khoa / tat tieng, khong lam nhay vach phat
             if self._head_press(e) is False and self.__dict__.get("_max_vy",0)>0:self.drag=("tvscroll",e.y,self.tvy,None,None,None)      # giu chuot keo cot nay de cuon cac hang
             return
-        if self.__dict__.get("tool")=="blade" and not self.rendering and e.x>=TL_X and self._blade_at(e):
-            self.drag=None;return
         bar=getattr(self,"_hbar",None)
         if bar and e.y>=bar[1]:                                     # thanh cuon ngang o day: keo con truot, hoac bam vao dai de dua con truot toi do
             grab=e.x-bar[4] if bar[4]<=e.x<=bar[5] else (bar[5]-bar[4])/2
-            self.drag=("hbar",grab,None,None,None,None);self._hbar_to(e.x);return
+            self.drag=("hbar",grab,None,None,None,None);self._hbar_to(e.x);return     # chỉ cuộn để xem: đang phát thì vẫn phát
+        self.on_hide()
+        if self.__dict__.get("tool")=="blade" and not self.rendering and e.x>=TL_X and self._blade_at(e):
+            self.drag=None;return
         top,bottom=getattr(self,"_track_bounds",(TLm.TRACK_TOP,float("inf")))
         in_tracks=top<=e.y<bottom and e.x>=TL_X
         state=getattr(e,"state",0)
@@ -6839,6 +6856,7 @@ class Page(tk.Frame):
             return
         had=self.drag
         if had and had[0]=="tvscroll":self.drag=None;return
+        if had and had[0]=="hbar":self.drag=None;self.draw_timeline();return
         below=self.__dict__.get("_cycle");self._cycle=None
         if had and had[0]=="view" and self.__dict__.get("drag_recorded"):below=self._last_pick=None      # da keo that: khong doi lop
         moved_all=bool(had and had[0]=="vclip" and self.drag_recorded and self.undo and self.p["clips"]!=self.undo[-1]["clips"])     # keo that su doi clip (khong phai keo ra roi tra ve cho cu)
@@ -7048,9 +7066,9 @@ class Page(tk.Frame):
         if self.aligning:return self.err("Chờ căn audio xong trước khi xuất.")
         if self.scan_token is not None:return self.err("Chờ dò sub xong hoặc dừng dò trước khi xuất.")
         if self.suggestions:return self.err("Áp dụng hoặc bỏ đề xuất vùng mờ trước khi xuất.")
-        if not self.p["clips"]:return self.err("Cần ít nhất một video hoặc ảnh nền.")
+        if not self.p["clips"] and not core.expected_audible(core.visible_project(self.p)):return self.err("Cần ít nhất một video, ảnh nền hoặc âm thanh.")
         end=core.length(self.p)
-        if max((o["end"] for o in self.p["layers"]),default=0)>end+.05:
+        if self.p["clips"] and max((o["end"] for o in self.p["layers"]),default=0)>end+.05:
             if not messagebox.askyesno("Lớp nằm ngoài thời lượng","Một số lớp chữ/ảnh nằm sau điểm kết thúc video và âm thanh, sẽ không xuất phần đó. Tiếp tục?",parent=self):return
         try: self.ff()
         except Exception as e:return self.err(e)
@@ -7062,7 +7080,9 @@ class Page(tk.Frame):
         except Exception as e:return self.err(e)
         self.on_hide()
         self.rendering=True;self.cancel=threading.Event();self.stop_btn.configure(state="normal",text="Hủy xuất");self.stop_btn.pack(side="right",padx=2)
-        self._bar_show("Xuất video · "+Path(dest).name)                              # thanh tien do hien NGAY khi bam (truoc moi buoc chuan bi)
+        sound=Path(dest).suffix.lower().lstrip(".") in core.AUDIO_FORMATS
+        if sound:self._bar_show("Xuất âm thanh · "+Path(dest).name)
+        else:self._bar_show("Xuất video · "+Path(dest).name)                          # thanh tien do hien NGAY khi bam (truoc moi buoc chuan bi)
         try:self.update_idletasks()
         except tk.TclError:pass
         self.autosave_now()                                                         # chua kip xuat xong ma thoat / sap nguon: ban dung van con
@@ -7071,6 +7091,9 @@ class Page(tk.Frame):
         auto="Chỉ CPU" not in str(opts.get("encoder",""))
         def work():
             try:
+                if sound:
+                    enc,sec=core.render_audio(ff,p,dest,lambda s:self.q.put(("status",s)),self.cancel,opts)
+                    self.q.put(("finish",(str(dest),enc,sec,[],[],[])));return
                 res=core.render(ff,p,dest,auto,lambda s:self.q.put(("status",s)),self.cancel,opts)
                 enc,sec=res[0],res[1]
                 stem=os.path.splitext(dest)[0]

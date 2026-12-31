@@ -1,0 +1,5 @@
+Auto Studio 2.6.47
+
+- Trang Edit: đang phát vẫn kéo được thanh cuộn ngang dưới timeline, video không dừng; kéo thanh tua dưới trình phát thì phát tiếp từ chỗ thả.
+- Xuất riêng âm thanh MP3 / AAC / WAV (chọn ở ô «Định dạng» trong hộp Xuất), kể cả khi chưa có video.
+- Chỉ có âm thanh (chưa có video) vẫn bấm ▶ nghe được.
