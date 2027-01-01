@@ -75,6 +75,10 @@ Type: filesandordirs; Name: "{app}\_internal\backports\zstd"
 [Files]
 Source: "dist\{#AppSlug}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[UninstallDelete]
+; goi giong rieng (neu bo cai co kem) do [Code] ghi ra, khong nam trong [Files]
+Type: files; Name: "{app}\voices.vpk"
+
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppSlug}.exe"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppSlug}.exe"; Tasks: desktopicon
@@ -328,10 +332,45 @@ begin
   end;
 end;
 
+{ ---- Goi giong rieng (neu co) nam o CUOI tep Setup: [goi][do dai 10 chu so]ASVPACK1 (xem ninhdon\voicepack.py).
+       Ban cai cong khai khong co phan nay nen buoc nay khong lam gi; goi da cai tu truoc duoc giu nguyen. ---- }
+procedure InstallVoicePack;
+var
+  S: TFileStream;
+  Tail, Data: AnsiString;
+  N: Longint;
+begin
+  S := TFileStream.Create(ExpandConstant('{srcexe}'), fmOpenRead or fmShareDenyNone);
+  try
+    if S.Size < 18 then
+      Exit;
+    S.Seek(S.Size - 18, soFromBeginning);
+    SetLength(Tail, 18);
+    S.ReadBuffer(Tail, 18);
+    if Copy(Tail, 11, 8) <> 'ASVPACK1' then
+      Exit;
+    N := StrToIntDef(String(Copy(Tail, 1, 10)), 0);
+    if (N < 56) or (N > 1048576) or (N > S.Size - 18) then
+      Exit;
+    S.Seek(S.Size - 18 - N, soFromBeginning);
+    SetLength(Data, N);
+    S.ReadBuffer(Data, N);
+    if not SaveStringToFile(ExpandConstant('{app}\voices.vpk'), Data, False) then
+      RaiseException('voices.vpk');
+  finally
+    S.Free;
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
+    try
+      InstallVoicePack;
+    except
+      SuppressibleMsgBox('Chưa cài được hai giọng đi kèm (' + GetExceptionMessage + '). Đóng Auto Studio rồi chạy lại bộ cài.', mbError, MB_OK, IDOK);
+    end;
     if (not WizardSilent) and WizardIsTaskSelected('getdata') then
     begin
       try

@@ -2368,7 +2368,7 @@ class App(tk.Tk):
             out += vieneu_voices.catalog()
         try:                                             # Chatterbox Turbo (tren may, tieng Anh): giong goc + giong ★ da co file mau
             try:
-                clones = self.clone_voices().names()
+                clones = self.clone_voices().wav_names()          # giong dung san khong co tep am thanh de bat chuoc
             except Exception:
                 clones = []
             out += chatterbox_tts.catalog(clones)
@@ -2450,7 +2450,7 @@ class App(tk.Tk):
         text = self.PREVIEW_LINES.get(str(lang or "vi")[:2].lower(), self.PREVIEW_LINES["vi"])
         if cname:
             if cbox:
-                clone = chatterbox_tts.Reader(lambda n: self.clone_voices().path_of(n))
+                clone = chatterbox_tts.Reader(lambda n: self.clone_voices().wav_of(n))
                 note = getattr(done, "note", None)
                 if note is not None:                                     # lan dau: bao dang tai mo hinh
                     clone.note = lambda pct, text: self.q.put(("call", lambda: note(text)))
@@ -2528,7 +2528,7 @@ class App(tk.Tk):
         cbox = chatterbox_tts.name_of(voice)
         if cbox:
             cname = chatterbox_tts.DEFAULT_NAME if cbox == chatterbox_tts.DEFAULT else cbox
-            clone = chatterbox_tts.Reader(lambda n: self.clone_voices().path_of(n))
+            clone = chatterbox_tts.Reader(lambda n: self.clone_voices().wav_of(n))
             why = clone.check([cname])
             if why:
                 messagebox.showinfo("Giọng Chatterbox", why, parent=self)

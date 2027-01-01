@@ -377,7 +377,7 @@ class Page(tk.Frame):
     def voice_changed(self):
         """Nho giong dang chon cua nguon hien tai (chi khi nhan nam trong danh sach cua nguon do)."""
         v = self.voice.get()
-        mine = bool(v.startswith("★ ") and v[2:] in self.voices)
+        mine = bool(v.startswith("★ ") and v[2:] in self.voices and v[2:] not in self.builtins())
         for b in (self.b_renvoice, self.b_delvoice):
             b.config(state="normal" if mine else "disabled")
         if v and v in self.vmap:
@@ -600,7 +600,7 @@ class Page(tk.Frame):
                 old = json.load(fh)
             os.makedirs(self.p("ref"), exist_ok=True)
             for name, rel in old.items():
-                if name in DEFAULT_VOICES or name in self.voices:
+                if name in DEFAULT_VOICES or name in self.voices or name in self.builtins():
                     continue
                 src = rel if os.path.isabs(rel) else os.path.join(base, rel)
                 if not os.path.isfile(src):
@@ -779,10 +779,11 @@ class Page(tk.Frame):
         p = self.voice_files().get(name, "")
         return p if os.path.isabs(p) else os.path.join(self.p("ref"), p)
 
+    def builtins(self):
+        return CV.builtin_voices(appinfo.APP_DIR)
+
     def voice_files(self):
-        d = {n: f for n, f in DEFAULT_VOICES.items()}
-        d.update(self.voices)
-        return d
+        return CV.merge_voices(DEFAULT_VOICES, self.voices, self.p("ref"), self.builtins())
 
     def refresh_voice_list(self):
         src = self.source
@@ -835,6 +836,13 @@ class Page(tk.Frame):
         if not p:
             return
         is_hn = CV.hn_reference(p) is not None
+        if is_hn and self.builtins():                                      # ban ghi nay da thanh hai giong dung san, khong them clone nua
+            if self.cur_src != SRC_VIENEU:
+                self.src.set(SRC_VIENEU)
+            self.refresh_voice_list()
+            self.voice.set("★ " + CV.HN_NAME)
+            messagebox.showinfo("Giọng có sẵn", "Bản ghi này đã có sẵn thành hai giọng «%s» và «%s» trong ô «Giọng», không cần thêm." % (CV.HN_NAME, CV.TM_NAME), parent=self)
+            return
         name = CV.HN_NAME if is_hn else CV.clean_name(os.path.splitext(os.path.basename(p))[0])
         while True:
             name = simpledialog.askstring("Đặt tên giọng clone",
@@ -847,7 +855,7 @@ class Page(tk.Frame):
                 messagebox.showwarning("Tên giọng", "Tên giọng đang trống. Hãy gõ một cái tên.", parent=self)
                 name = CV.clean_name(os.path.splitext(os.path.basename(p))[0])
                 continue
-            if name in DEFAULT_VOICES and name not in self.voices:
+            if (name in DEFAULT_VOICES and name not in self.voices) or name in self.builtins():
                 messagebox.showwarning("Tên giọng", "«%s» là tên giọng có sẵn của Auto Studio. Hãy đặt tên khác." % name, parent=self)
                 continue
             if name in self.voices and not messagebox.askyesno("Trùng tên", "Đã có giọng tên «%s».\nGhi đè bằng file mẫu mới?" % name, parent=self):
@@ -879,7 +887,7 @@ class Page(tk.Frame):
 
     def _mine(self):
         v = self.voice.get()
-        return v[2:] if v.startswith("★ ") and v[2:] in self.voices else ""
+        return v[2:] if v.startswith("★ ") and v[2:] in self.voices and v[2:] not in self.builtins() else ""
 
     def rename_voice(self):
         old = self._mine()
@@ -888,7 +896,7 @@ class Page(tk.Frame):
         new = simpledialog.askstring("Đổi tên giọng", "Tên mới cho giọng «%s»:" % old, initialvalue=old, parent=self)
         if new is None:
             return
-        if CV.clean_name(new) in DEFAULT_VOICES:
+        if CV.clean_name(new) in DEFAULT_VOICES or CV.clean_name(new) in self.builtins():
             return messagebox.showwarning("Đổi tên giọng", "«%s» là tên giọng có sẵn của Auto Studio. Hãy đặt tên khác." % CV.clean_name(new), parent=self)
         try:
             nm = CV.rename(self.voices, self.p("ref"), old, new)

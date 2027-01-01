@@ -8,6 +8,8 @@ doi ten, xoa. Khong import tkinter (test duoc ngay).
  - Khong ffmpeg: chi nhan file WAV (chep nguyen); dinh dang khac can ffmpeg de doi sang WAV."""
 import os, re, shutil, subprocess, wave
 
+from . import voicepack
+
 BAD = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 MIN_SEC, MAX_SEC = 2.0, 12.0
 NOWIN = 0x08000000 if os.name == "nt" else 0
@@ -51,6 +53,37 @@ HN_REF = "2be2efcd609eeea38ef700918ed99425115cf30fd506f979ede297b3240069b6"
 HN_NEW = "8a56fd9a1863b1d05c6876acd54e5701bd4e6c702a8ff10fd16f5accd1c1b967"    # mau moi: 6,08 giay, 48 kHz, dung nguyen file
 TM_NAME = "Nữ Thuyết Minh"         # giong thu hai tu cung mau: kieu thuyet minh phim
 TM_PAD = bytes(7680)                # them 0,08 giay lang vao cuoi mau de tien trinh giong nhan ra kieu doc (thu vien tu cat lang khi doc mau)
+TM_REF = "c5f5abed1302d2dcc5bb44af9688059f8af700515cd9c2417cc63ebe10c91c30"
+
+
+def builtin_voices(app_dir):
+    """Hai giong dung san: chi co khi bo cai rieng da dat goi giong canh chuong trinh. -> {ten: duong dan goi}."""
+    p = os.path.join(app_dir, voicepack.PACK_FILE) if app_dir else ""
+    return {HN_NAME: p, TM_NAME: p} if p and os.path.isfile(p) else {}
+
+
+def is_builtin_recording(path):
+    """Tep mau nay lam tu chinh ban ghi cua hai giong dung san (giong clone them o ban 2.6.49)?"""
+    import hashlib
+    try:
+        with wave.open(str(path), "rb") as w:
+            if (w.getframerate(), w.getnframes()) not in ((48000, 291840), (48000, 295680), (24000, 171840)):
+                return False
+            return hashlib.sha256(w.readframes(w.getnframes())).hexdigest() in (HN_NEW, TM_REF, HN_REF)
+    except (OSError, wave.Error, EOFError):
+        return False
+
+
+def merge_voices(defaults, mine, ref_dir, builtin):
+    """Danh sach giong ★: co san, giong dung san, giong nguoi dung them. Khi da co giong dung san thi giong clone lam tu cung ban ghi
+    duoc AN di (khong xoa), de moi giong chi hien mot lan."""
+    d = dict(defaults)
+    d.update(builtin)
+    for name, f in mine.items():
+        if builtin and is_builtin_recording(f if os.path.isabs(str(f)) else os.path.join(ref_dir, str(f))):
+            continue
+        d[name] = f
+    return d
 
 
 def hn_reference(src):

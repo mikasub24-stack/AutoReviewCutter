@@ -5,6 +5,7 @@ Dung chung du lieu cua tab: thu muc du lieu ninhdon (settings.json: moi truong P
 Khong dung Tk: nhan `engine` (E.Engine dang chay cua tab neu co, de khong nap model hai lan) hoac tu tao tien trinh rieng."""
 import hashlib, json, os, shutil, tempfile, time
 
+from . import clonevoice as CV
 from . import engine as E
 from . import fastread as F
 from .plan import DEFAULT_VOICES, ENGINES, build_plan
@@ -41,10 +42,11 @@ class CloneVoices:
     def settings(self):
         return _read_json(self.p("settings.json"), {})
 
+    def builtins(self):
+        return CV.builtin_voices(self.app_dir)
+
     def voice_files(self):
-        d = dict(DEFAULT_VOICES)
-        d.update(_read_json(self.p("voices.json"), {}))
-        return d
+        return CV.merge_voices(DEFAULT_VOICES, _read_json(self.p("voices.json"), {}), self.p("ref"), self.builtins())
 
     def path_of(self, name):
         f = self.voice_files().get(name, "")
@@ -53,6 +55,13 @@ class CloneVoices:
     def names(self):
         """Ten cac giong ★ co that su file mau tren may."""
         return [n for n in self.voice_files() if os.path.isfile(self.path_of(n))]
+
+    def wav_names(self):
+        """Giong ★ co tep am thanh mau (de dong co khac bat chuoc); giong dung san khong co tep am thanh."""
+        return [n for n in self.names() if n not in self.builtins()]
+
+    def wav_of(self, name):
+        return "" if name in self.builtins() else self.path_of(name)
 
     def model_flags(self):
         cfg = self.settings()

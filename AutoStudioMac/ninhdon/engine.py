@@ -8,6 +8,8 @@ bang Python cua moi truong .venv (tao 1 lan ngay trong tab). Tien trinh chinh ch
 Loi -> {"ev":"error","msg":..}. Moi doan van ban la 1 lan goi => Dung / tien do / nghi do tien trinh chinh dieu khien."""
 import collections, json, os, queue, re, subprocess, sys, threading
 
+from . import voicepack
+
 NOWIN = 0x08000000 if os.name == "nt" else 0
 PIP_TARGET = "vieneu"
 
@@ -164,6 +166,25 @@ def enroll(val, path):
         return False
 
 
+''' + voicepack.SRC + r'''
+
+packs = {}                          # goi giong dung san da giai ma trong tien trinh nay
+
+
+def pack_voice(path, name):
+    """Giong dung san trong tep ma hoa -> {"style", "emb", "codes"}."""
+    st = os.stat(path)
+    key = (str(path), st.st_size, st.st_mtime)
+    if key not in packs:
+        with open(path, "rb") as fh:
+            got = pack_open(fh.read())["voices"]
+        packs.clear()
+        packs[key] = got
+    if name not in packs[key]:
+        raise ValueError("Không thấy giọng «%s» trong tệp giọng đi kèm." % name)
+    return packs[key][name]
+
+
 # (tan so, so mau) -> (ma kiem PCM, kieu doc). "goc": mau moi, da la am thanh mong muon; "am": mau cu, chinh do am; "tm": thuyet minh phim.
 HN_REFS = {
     (48000, 291840): ("8a56fd9a1863b1d05c6876acd54e5701bd4e6c702a8ff10fd16f5accd1c1b967", "goc"),
@@ -172,10 +193,12 @@ HN_REFS = {
 }
 
 
-def is_hn(kind, path):
-    """None neu khong phai mau cua giong Nữ Bắc Ấm; nguoc lai la kieu doc trong HN_REFS."""
+def is_hn(kind, path, val=""):
+    """None neu khong phai giong Nữ Bắc Ấm / Nữ Thuyết Minh; nguoc lai la kieu doc."""
     if kind != "custom" or not path:
         return None
+    if str(path).endswith(".vpk"):
+        return pack_voice(path, val)["style"]
     import hashlib
     try:
         with wave.open(str(path), "rb") as w:
@@ -248,17 +271,24 @@ def hn_tempo(a, sr, rate):
     return np.frombuffer(r.stdout, dtype="<f4").astype(np.float32)
 
 
-def hn_args(path, style):
+def hn_args(path, style, val=""):
     """Tham so doc chung cho 1 doan va cho doc gop, de hai cach ra cung mot kieu giong."""
     if sr != 48000:
         raise ValueError("Chọn VieNeu v3 Turbo 48 kHz cho giọng Nữ Bắc Ấm.")
     temperature, top_k, top_p = (.8, 25, .95) if style == "tm" else (.72, 20, .92)      # thuyet minh: len xuong giong nhieu hon
-    return dict(ref_audio=path, denoise=False, temperature=temperature, top_k=top_k, top_p=top_p)
+    kw = dict(temperature=temperature, top_k=top_k, top_p=top_p)
+    if str(path).endswith(".vpk"):                                   # giong dung san: ma giong tinh truoc, khong co tep am thanh
+        import numpy as np
+        v = pack_voice(path, val)
+        kw["voice"] = {"speaker_emb": np.array(v["emb"], np.float32), "codes": np.array(v["codes"], np.int64)}
+    else:
+        kw.update(ref_audio=path, denoise=False)
+    return kw
 
 
-def hn_synth(text, path, style):
+def hn_synth(text, path, style, val=""):
     import numpy as np
-    kw = hn_args(path, style)
+    kw = hn_args(path, style, val)
     rng = np.random.get_state()
     try:
         np.random.seed(56)
@@ -282,9 +312,9 @@ def hn_finish(a, style):
 
 def synth(text, kind, val, path):
     import numpy as np
-    style = is_hn(kind, path)
+    style = is_hn(kind, path, val)
     if style is not None:
-        return hn_synth(text, path, style)
+        return hn_synth(text, path, style, val)
     if kind == "preset":
         a = tts.infer(text, voice=preset_id(val))
     else:
@@ -303,9 +333,9 @@ def synth(text, kind, val, path):
 def synth_many(items, kind, val, path):
     """Doc nhieu doan mot luot (card NVIDIA nhanh hon han khi gop)."""
     import numpy as np
-    style = is_hn(kind, path)
+    style = is_hn(kind, path, val)
     if style is not None and backend == "pytorch" and hasattr(tts, "infer_batch"):      # card NVIDIA: doc gop, cung tham so voi doc tung doan
-        out = tts.infer_batch([it["text"] for it in items], batch_size=len(items), **hn_args(path, style))
+        out = tts.infer_batch([it["text"] for it in items], batch_size=len(items), **hn_args(path, style, val))
         for it, a in zip(items, out):
             write_wav(it["out"], hn_finish(a, style))
         return
