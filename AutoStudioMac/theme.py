@@ -892,10 +892,16 @@ class Bar(tk.Canvas):
 
     def __init__(self, parent, height=8, color=ACCENT, track=BAR_TRACK):
         super().__init__(parent, height=height, bg=_parent_bg(parent), highlightthickness=0, bd=0)
-        self._v, self._color, self._h, self._track = 0.0, color, height, track
+        self._v, self._color, self._h, self._track, self._sweep = 0.0, color, height, track, None
         self.bind("<Configure>", lambda e: self._draw())
 
+    def sweep(self, step):
+        """Chua biet bao lau: mot doan sang chay tu trai sang phai, goi lai moi nhip."""
+        self._sweep = (step % 24) / 24.0
+        self._draw()
+
     def set(self, pct, color=None):
+        self._sweep = None
         self._v = max(0.0, min(100.0, float(pct or 0)))
         if color:
             self._color = color
@@ -913,7 +919,10 @@ class Bar(tk.Canvas):
         if w < 4:
             return
         rrect(self, 0, 0, w, h, h / 2, fill=self._track, outline="")
-        if self._v > 0:
+        if self._sweep is not None:
+            x = self._sweep * (w * 1.25) - w * 0.25
+            rrect(self, max(0, x), 0, max(h, min(w, x + w * 0.25)), h, h / 2, fill=self._color, outline="")
+        elif self._v > 0:
             fw = max(h, w * self._v / 100.0)
             rrect(self, 0, 0, fw, h, h / 2, fill=self._color, outline="")
             if fw > h * 2:

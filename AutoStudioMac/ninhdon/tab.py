@@ -17,7 +17,7 @@ import appinfo, tools, tabs
 import theme as T
 from theme import Btn, Switch, Seg, Slider, Bar, VScroll, card, entry as t_entry, textbox
 
-from . import clonevoice as CV, engine as E, fastread as F, online as O, langs as L, rounded as R
+from . import clonevoice as CV, dlprogress as DL, engine as E, fastread as F, online as O, langs as L, rounded as R
 from .plan import ENGINES, SOURCES, SRC_VIENEU, SRC_MS, SRC_AZ, DEFAULT_VOICES, BAD_FN, build_plan, first_sentence_name, unique_base, fmt_t
 
 KEY = "ninhdon"                                       # khoa tab / thu muc du lieu / giay phep: GIU NGUYEN du da doi ten hien thi
@@ -70,6 +70,7 @@ class Page(tk.Frame):
         self.py, self.installed, self.checked, self.preview_mode = "", False, False, False
         self.card = ("", "")                               # card do hoa cua may: ("cuda" | "dml" | "", ten)
         self.vmap, self._last_progress = {}, ""
+        self.dl, self.phase, self.phase_t, self.dl_t, self.dl_wait, self.tick = DL.Reader(), "", 0.0, 0.0, 2.5, 0      # tien do tai / cai
         self.cfg = {"source": SRC_VIENEU, "engine": ENGINES[0], "int8": False, "voice": "★ Ninh Đôn", "ms_voice": O.ms_label(O.MS_DEFAULT), "az_voice": "", "ms_lang": "", "az_lang": "",
                     "az_key": "", "az_region": "southeastasia", "sgap": "0.35", "gap": "0.8", "comma": "0.15", "speed": 100, "mp3": True, "auto": True, "name": "", "py": "",
                     "folder": os.path.join(os.path.expanduser("~"), "Documents", appinfo.NAME, "NinhDonTTS")}
@@ -628,6 +629,7 @@ class Page(tk.Frame):
         self.stop_ev.clear()
         self.update_engine_ui()
         self.set_status("Đang cài đặt…")
+        self.watch_setup("Đang cài đặt")
 
         def work():
             try:
@@ -665,6 +667,7 @@ class Page(tk.Frame):
         self.stop_ev.clear()
         self.update_engine_ui()
         self.set_status("Đang chuẩn bị card đồ họa…")
+        self.watch_setup("Đang chuẩn bị card đồ họa")
 
         def work():
             log = lambda s: self.q.put(("log", s))
@@ -696,6 +699,7 @@ class Page(tk.Frame):
         self.stop_ev.clear()
         self.update_engine_ui()
         self.set_status("Đang tải model…")
+        self.watch_setup("Đang tải model")
 
         def work():
             try:
@@ -722,6 +726,37 @@ class Page(tk.Frame):
         self.eng.stop()
         self.set_status("Đã giải phóng model khỏi RAM.")
         self.update_engine_ui()
+
+    # ------------------------------------------------------------ tien do tai / cai
+    def watch_setup(self, phase):
+        """Bat dau mot lan tai / cai: thanh tien trinh theo phan tram; luc khong do duoc thi chay qua lai kem thoi gian da troi."""
+        self.dl = DL.Reader()
+        self.phase, self.phase_t, self.dl_t, self.dl_wait, self.tick = phase, time.time(), 0.0, 2.5, 0
+        self.pb.set(0)
+
+    def take_line(self, s):
+        """Mot dong pip / thu vien tai model in ra: tien do -> thanh tien trinh, con lai -> khung log."""
+        keep, bar = self.dl.feed(s)
+        if keep:
+            self.log(s)
+        if bar is None or not (self.installing or self.loading or self.busy) or self.stop_ev.is_set():
+            return
+        pct, text = bar
+        if pct is None:
+            self.phase, self.phase_t, self.dl_t = text, time.time(), 0.0
+        else:
+            self.dl_t, self.dl_wait = time.time(), 20.0 if pct < 100 else 2.5      # đang tải dở: số mới có thể cách nhau vài giây
+            self.pb.set(pct)
+        self.set_status(text)
+
+    def animate_setup(self):
+        """Dang cai ma khong co so moi (giai nen thu vien, doc thu...): van cho thay app dang chay."""
+        if not self.installing or self.stop_ev.is_set() or time.time() - self.dl_t < self.dl_wait:
+            return
+        self.tick += 1
+        self.pb.sweep(self.tick)
+        el = int(time.time() - self.phase_t)
+        self.set_status("%s… %d:%02d" % (self.phase, el // 60, el % 60))
 
     # ------------------------------------------------------------ chung
     def log(self, m):
@@ -1174,16 +1209,12 @@ class Page(tk.Frame):
                     s = self.errq.get_nowait()
                 except queue.Empty:
                     break
-                if re.search(r"\d+%\|", s):                   # dong tien do tai model (tqdm): chi hien o dong trang thai
-                    if self.loading or self.busy:
-                        self.set_status("Đang tải model: " + s[:140])
-                else:
-                    self.log(s)
+                self.take_line(s)
             while True:
                 ev = self.q.get_nowait()
                 k = ev[0]
                 if k == "log":
-                    self.log(ev[1])
+                    self.take_line(ev[1])
                 elif k == "prog":
                     self.pb.set(ev[1])
                     self.set_status(ev[2])
@@ -1264,6 +1295,7 @@ class Page(tk.Frame):
                     messagebox.showerror("Azure TTS V1", ev[1], parent=self)
                 elif k == "setup":
                     self.installing = False
+                    self.pb.set(100 if ev[1] else 0)
                     self.checked = False
                     self.update_engine_ui()
                     self.check_env()
@@ -1288,6 +1320,7 @@ class Page(tk.Frame):
                                 subprocess.Popen(["xdg-open", ev[1]])
         except queue.Empty:
             pass
+        self.animate_setup()
         self.after(150, self.pump)
 
     # ------------------------------------------------------------ vong doi tab

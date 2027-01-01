@@ -227,23 +227,29 @@ class SetupCard(unittest.TestCase):
         def stream(cmd, log, cancel=None):
             cmds.append(" ".join(cmd[3:]))
             return rc(cmd)
-        with mock.patch.object(E, "_stream", stream), mock.patch.object(F, "_check", lambda py, code: next(it)):
+        with mock.patch.object(E, "_stream", stream), mock.patch.object(F, "_check", lambda py, code: next(it)), mock.patch.object(E, "pip_progress", lambda py, log: ["--progress-bar", "raw"]):
             F.setup_card("python", kind, lambda s: None)
         return cmds
 
     def test_nvidia_already_ready_installs_nothing(self):
-        self.assertEqual(self.run_setup("cuda", [True]), [])
+        self.assertEqual(self.run_setup("cuda", [True, True]), [])
 
     def test_nvidia_installs_cuda_torch(self):
         cmds = self.run_setup("cuda", [False, True])
         self.assertIn("uninstall -y torch torchaudio", cmds[0])
         self.assertIn("cu128", cmds[1])
+        self.assertIn("install --progress-bar raw", cmds[1])                      # pip in tiến độ từng dòng
+        self.assertIn("transformers", cmds[2])
+
+    def test_nvidia_torch_already_there_is_not_downloaded_again(self):
+        cmds = self.run_setup("cuda", [True, False, True])
+        self.assertEqual(cmds, ["install --progress-bar raw transformers==4.57.6 safetensors"])
 
     def test_amd_failure_puts_the_cpu_library_back(self):
         with self.assertRaises(E.EngineError):
             self.run_setup("dml", [False], rc=lambda cmd: 1 if "onnxruntime-directml" in cmd and "install" in cmd and "uninstall" not in cmd else 0)
         cmds = []
-        with mock.patch.object(E, "_stream", lambda cmd, log, cancel=None: cmds.append(cmd[3:]) or 1), mock.patch.object(F, "_check", lambda py, code: False):
+        with mock.patch.object(E, "_stream", lambda cmd, log, cancel=None: cmds.append(cmd[3:]) or 1), mock.patch.object(F, "_check", lambda py, code: False), mock.patch.object(E, "pip_progress", lambda py, log: []):
             with self.assertRaises(E.EngineError):
                 F.setup_card("python", "dml", lambda s: None)
         self.assertEqual(cmds[-1], ["install", "--force-reinstall", "--no-deps", "onnxruntime"])

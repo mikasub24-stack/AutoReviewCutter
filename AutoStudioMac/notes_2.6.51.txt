@@ -1,0 +1,4 @@
+Auto Studio 2.6.51
+
+- Tải dữ liệu card đồ họa, cài giọng và tải model: thanh tiến trình hiện phần trăm và số MB; lúc giải nén hay đọc thử thì thanh chạy kèm thời gian đã trôi.
+- Bật card lại không tải lại PyTorch nếu máy đã có bản chạy được card.

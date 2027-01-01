@@ -7,7 +7,7 @@ NAME = "Auto Studio"
 SLUG = "AutoStudio"                           # ten tep / thu muc / exe (khong dau cach)
 TAGLINE = "Dịch · Lồng tiếng · Khớp hình"
 SUBTITLE = "Giọng CapCut theo tệp SRT, chèn thẳng vào project, tự căn chỉnh video theo lời đọc"
-VERSION = "2.6.50"
+VERSION = "2.6.51"
 OLD_NAMES = ("CapCutTTS",)                    # ten cu: thu muc du lieu cu duoc chuyen sang ten moi lan dau chay
 TRACK = "TTS_CapCut"                          # ten track audio trong CapCut (giu nguyen de project cu van nhan ra)
 BAK_TAG = ".bak_autostudio_"                     # duoi ban sao luu draft_content.json
@@ -40,6 +40,10 @@ def self_cmd(args=()):
 
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
+    ("2.6.51", [
+        "Tải dữ liệu card đồ họa, cài giọng và tải model: thanh tiến trình hiện phần trăm và số MB; lúc giải nén hay đọc thử thì thanh chạy kèm thời gian đã trôi.",
+        "Bật card lại không tải lại PyTorch nếu máy đã có bản chạy được card.",
+    ]),
     ("2.6.50", [
         "«Nữ Bắc Ấm» và «Nữ Thuyết Minh» nằm sẵn trong danh sách giọng ở bản cài có kèm gói giọng: chọn là đọc, không cần thêm giọng clone.",
         "Giọng clone đã thêm từ cùng bản ghi ở 2.6.49 được ẩn đi (không xoá), để mỗi giọng chỉ hiện một lần.",
