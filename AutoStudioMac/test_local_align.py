@@ -19,7 +19,7 @@ class LocalAlign(unittest.TestCase):
         p=local_align.plan([entry(1,1,1.8,2.1),entry(2,2,3,1.)],6.)
         self.assertGreater(p["duration"], 7)
         self.assertEqual(p["positions"][1],1.)
-        self.assertGreaterEqual(p["positions"][2],3.15-1e-6)
+        self.assertGreaterEqual(p["positions"][2],3.1+local_align.PAUSE-1e-6)
         self.assertEqual(p["cues"][1]["start"], p["positions"][2])
         self.assertLessEqual(p["cues"][0]["end"],p["cues"][1]["start"])
         self.assertEqual(p["items"][0],(0,1000000,1.))
@@ -34,6 +34,20 @@ class LocalAlign(unittest.TestCase):
         cap=local_align.plan([entry(1,1,1.8,3),entry(2,2,3,.6)],6.,.9)
         self.assertGreater(cap["pushed"],0)
         self.assertGreaterEqual(min(s for a,b,s in cap["items"]),.9-1e-6)
+
+    def test_lines_read_back_to_back_keep_a_real_pause(self):
+        # câu nào cũng đọc lấn: hình chậm lại đủ cho cả quãng nghỉ, không phải đẩy giọng lệch khỏi hình
+        lines=[entry(i,i,i+.9,1.4) for i in range(1,9)]
+        p=local_align.plan(lines,12.)
+        for a,b in zip(range(1,8),range(2,9)):
+            self.assertGreaterEqual(p["positions"][b]-(p["positions"][a]+1.4),local_align.PAUSE-1e-5)
+        self.assertGreaterEqual(local_align.PAUSE,.2)
+        self.assertLess(p["pushed"],1)
+        # hình không chậm thêm được: giọng câu sau đợi đủ quãng nghỉ
+        q=local_align.plan(lines,12.,.99)
+        self.assertGreaterEqual(q["positions"][8]-(q["positions"][7]+1.4),local_align.PAUSE-1e-5)
+        # câu thưa: không đổi gì
+        self.assertEqual(local_align.plan([entry(1,1,2,.8),entry(2,3,4,.8)],6.)["stretched"],0)
 
     def test_reject_mismatched_video(self):
         with self.assertRaisesRegex(Exception,"ngoài thời lượng"):

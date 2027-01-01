@@ -281,7 +281,7 @@ def video_segments(data, idx):
 
 
 # ------------------------------------------------------------------ ke hoach
-def plan_blocks(cues, ms, late):
+def plan_blocks(cues, ms, late, gap=GAP):
     """Chi lam cham video o cho giong TTS doc LAN sang cau sau, va gom cac cho lan gan nhau thanh it doan (moi doan lam cham deu mot toc do)
     thay vi cat tung cau. Cau nao giong vua khung, hoac chi lan it hon `late` giay thi giu nguyen video, khong cat.
     Giong doc KHONG bi sua: chi doi cho (audio cau sau bi day lui neu cau truoc chua doc xong).
@@ -306,7 +306,7 @@ def plan_blocks(cues, ms, late):
         span = e[k] - s[k]
         ex = 0.0
         if span >= MIN_SPAN:
-            ex = max(0.0, D[k] + GAP - (s[k + 1] - s[k]))
+            ex = max(0.0, D[k] + gap - (s[k + 1] - s[k]))
             if ex > 0 and span / (span + ex) < ms:
                 ex = span / ms - span
         if ex > RUN_EPS:

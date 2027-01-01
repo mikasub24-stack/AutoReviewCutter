@@ -39,6 +39,9 @@ def check_cues(cues, duration):
         raise TtsError("SRT có %d câu bắt đầu ngoài thời lượng video %.2f giây. Chọn đúng video/SRT rồi thử lại." % (len(starts), duration))
 
 
+PAUSE = .2         # nghi giua hai cau lien nhau: file giong da cat sat hai dau (~0,01 s), cach 0,05 s thi duoi cau truoc dinh vao dau cau sau
+
+
 def plan(placements, duration, min_speed=.1, late=0.):
     """Reuse the existing slowdown planner, with a sentinel for the last line."""
     c = sorted(placements, key=lambda p: (p["start"], p["n"]))
@@ -47,7 +50,7 @@ def plan(placements, duration, min_speed=.1, late=0.):
                 cue_start=p["start"], cue_end=min(p["end"], duration), snapped=False) for p in c]
     seq.append(dict(vs=duration, ve=duration+.2, dur=0., cue_start=duration, cue_end=duration+.2, snapped=False))
     align._settle(seq)
-    blocks, _ = align.plan_blocks(seq, min_speed, late)
+    blocks, _ = align.plan_blocks(seq, min_speed, late, PAUSE)
     edges = [(round(b["A"]*US), round(min(duration,b["B"])*US),
               round((min(duration,b["B"])-b["A"])*b["f"]*US))
              for b in blocks if min(duration,b["B"])-b["A"] >= .04]
@@ -65,7 +68,7 @@ def plan(placements, duration, min_speed=.1, late=0.):
     pos, end, pushed = {}, 0., 0
     for p in c:
         mapped = tmap(round(p["start"]*US))/US
-        start = max(mapped,end + align.GAP if pos else 0.)
+        start = max(mapped,end + PAUSE if pos else 0.)
         pushed += start-mapped > late+.05
         end = start+p["dur"]
         pos[p["n"]] = start
