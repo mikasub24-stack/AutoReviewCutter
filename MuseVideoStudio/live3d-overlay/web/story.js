@@ -6,6 +6,7 @@ import * as NAT from './nature.js';
 import { Battle, fixWorldMats, crossMode } from './battle.js';
 import { buildLifeSet, hasLifeSet, isIndoorSet } from './life-sets.js';
 import { planShots, lifeCamera } from './life-shots.js';
+import { actingPlan } from './life-acting.js';
 import { NativeBattle } from './native-battle.js';
 import { buildKit, bareLegGeometry, footGeometry } from './kit-build.js';
 import { FX } from './fx.js';
@@ -145,6 +146,9 @@ export class Story {
     const seatSet = new Set(); this.actors = [];
     sc.actors.forEach((row, ai) => this.actors.push(this.makeActor(row, ai, sc, tl)));
     if (this.people && !native && !war && hasLifeSet(sc.place)) { this.lifePlan = planShots(sc, this.dur, i); this.lifeIndoor = isIndoorSet(sc.place); this.lifeTod = sc.tod || 'day'; }
+    this.lifeActing = this.lifePlan ? actingPlan(sc) : null;
+    /* ngoài trời: vài cảnh có người đi vào chỗ đứng của mình thay vì đứng sẵn */
+    if (this.lifePlan && !this.lifeIndoor && i % 3 !== 0) { const a = this.actors.find(a => /^stand/.test(a.keys[0].at || '') && /^(stand|point|offer|wave|chest|shrug)$/.test(a.keys[0].pose)); if (a) a.pos.x += (a.pos.x >= 0 ? 1 : -1) * 1.5; }
     this.camState = null; this.autoPlan = null; this.fxOn = sc.fx; this.blasts = []; this.rig = null; this._lastMove = null;
     { const ev = window.__ev = window.__ev || [], rain = /rain|storm/.test(weather), storm = /storm/.test(weather), water = /sea|beach|river|coast|harbo|port|ship/.test(sc.place || '') || !!(this.env && this.env.riverZ != null), ph = Math.random(); for (let tt = 0; tt < this.dur; tt += 37.5) ev.push({ t: this.T + tt, kind: 'warbed', seconds: Math.min(38, this.dur - tt + .6), tod: sc.tod, place: sc.place, rain, storm, water, phase: (i * 1.7 + tt) % 6.28, gain: 1 }); }
     if (native) { if (native.battle) { this.battle = new NativeBattle(this, sc, this.sides[this.sideIds[0]], this.sides[this.sideIds[1]], native.battle); this.battle.stage = native; this.addNativeFlags(native); } }   /* cách dựng mới: chỉ có trận khi kịch bản ghi rõ từng đơn vị đi đâu, làm gì, lúc nào */
@@ -218,7 +222,7 @@ export class Story {
     const BV = !sc.nativeStage && this.isWar && row.role === 'soldier' ? battleVary(ai, row) : null;
     const keys = (row.keys || [{ f: 0, at: 'stand1', pose: 'stand' }]).map(k => ({ ...k, pose: this.autoFilm&&sc.nativeStage&&k.pose==='run' ? 'run_plain' : BV ? BV.pose(this.canon(k.pose)) : this.canon(k.pose), ...slotPos(k.at, ai), ...(k.px != null ? { x: k.px, z: k.pz } : {}) })).map(k => BV && k.px == null ? { ...k, x: k.x + BV.dx, z: k.z + BV.dz, ry: k.ry ?? BV.ry } : k).map(k => this.env && this.env.trench && k.px == null ? { ...k, z: this.env.trench.zcAt(k.x) - .1 } : k).sort((a, b) => a.f - b.f);
     // lời kể «chạy / bò / đi» mà kịch bản không cho chỗ mới: người vẫn phải di chuyển thật trong lúc nhịp đó kéo dài (không chạy tại chỗ)
-    if (!(this.env && this.env.trench)) { let ox = 0, oz = 0; const dur = this.dur || 5, side = (this.sceneIx | 0) % 2 ? -1 : 1;   /* cả nhóm đi cùng một hướng (lệch làn chút ít), không ai đi ngược đâm xuyên qua người kia */
+    if (!(this.env && this.env.trench) && !(this.people && !war && !sc.nativeStage && hasLifeSet(sc.place))) { let ox = 0, oz = 0; const dur = this.dur || 5, side = (this.sceneIx | 0) % 2 ? -1 : 1;   /* cả nhóm đi cùng một hướng (lệch làn chút ít), không ai đi ngược đâm xuyên qua người kia */
       for (let i = 0; i < keys.length; i++) { const k = keys[i], nx = keys[i + 1], same = !nx || (nx.x === k.x && nx.z === k.z); k.x += ox; k.z += oz;
         const sp = MOVE_SPEED[k.pose] || (/^walk/.test(k.pose) ? 1.1 : 0); if (!sp || !same || k.px != null) continue;
         const span = ((nx ? nx.f : 1) - k.f) * dur; let L = Math.min(this.isWar ? 11 : 4, sp * span * .9), dir = this.isWar ? new THREE.Vector3(side * (.75 + (ai % 3) * .1), 0, -.55 + (ai % 2) * .25).normalize() : new THREE.Vector3(side, 0, .15).normalize();
@@ -361,29 +365,77 @@ export class Story {
       a._tgt = { x: tx, z: tz };
       const target = new THREE.Vector3(tx, 0, tz), d = target.clone().sub(a.pos); const len = d.length();
       a.vel = 0;
-      if(nativeBlock){
+      const life = Boolean(this.lifePlan) && !nativeBlock && a.person;
+      let rising = false, going = false, here = k, turning = null;
+      if (life) {
+        /* đời thường: đi bằng tốc độ người thật rồi mới làm việc tiếp theo; ghế thì đi tới trước ghế (bàn thì bên hông), xoay người rồi ngồi xuống */
+        const isSeat = at => /^(seat|sofa)/.test(at || ''), table = /kitchen|cafe|office|classroom|library|clinic/.test(sc.place);
+        const beside = q => table ? { x: q.x + (q.x >= 0 ? .58 : -.58), z: q.z - .04 } : { x: q.x, z: q.z + .52 };
+        const onward = Boolean(nx && /^walk/.test(k.pose) && (nx.x !== k.x || nx.z !== k.z));
+        let want = onward ? nx : k;
+        /* kịch bản bảo đi mà không cho chỗ mới: bước lại gần người đang nói chuyện rồi đứng đó */
+        if (!onward && /^walk/.test(k.pose) && !isSeat(k.at) && a.stepKey !== i) {
+          a.stepKey = i; const o = this.actors.find(o => o !== a && o.id === k.look) || this.actors.find(o => o !== a);
+          if (o) { const vx = o.pos.x - k.x, vz = o.pos.z - k.z, far = Math.hypot(vx, vz), go = THREE.MathUtils.clamp(far - 1.15, 0, .9); if (go > .2) a.off = { at: k.at, dx: vx / far * go, dz: vz / far * go }; }
+        }
+        if (a.off && want.at === a.off.at) want = { ...want, x: want.x + a.off.dx, z: want.z + a.off.dz };
+        if (a.chair === undefined) a.chair = isSeat(a.keys[0].at) ? a.keys[0] : null;
+        if (a.chair && !a.trans && (!isSeat(want.at) || want.at !== a.chair.at)) { a.trans = { up: true, t: 0, from: a.pos.clone(), to: beside(a.chair), ry: a.chair.ry || 0 }; a.chair = null; }
+        let goal = null;
+        if (!a.trans) {
+          if (!a.chair) {
+            const seat = isSeat(want.at), q = seat ? beside(want) : { x: want.x, z: want.z };
+            const left = Math.hypot(q.x - a.pos.x, q.z - a.pos.z);
+            if (left > (a.going ? .012 : .1)) goal = q;
+            else if (seat && Math.abs(Math.atan2(Math.sin((want.ry || 0) - a.yaw), Math.cos((want.ry || 0) - a.yaw))) < .4) { a.trans = { up: false, t: 0, from: a.pos.clone(), to: want, ry: want.ry || 0 }; a.chair = want; }
+          }
+        }
+        if (a.trans) {
+          const m = a.trans; m.t = Math.min(1, m.t + dt / 1.05); const e = m.t * m.t * (3 - 2 * m.t);
+          a.pos.set(m.from.x + (m.to.x - m.from.x) * e, 0, m.from.z + (m.to.z - m.from.z) * e);
+          rising = m.up; turning = m.ry; if (m.t >= 1) a.trans = null;
+        }
+        let first = null;   // đích lệch hướng đang đứng: xoay người cho xong rồi mới bước, không vừa xoay vừa đi (chân xoắn)
+        if (goal && !a.going) { const to = Math.atan2(goal.x - a.pos.x, goal.z - a.pos.z); if (Math.abs(Math.atan2(Math.sin(to - a.yaw), Math.cos(to - a.yaw))) > .45) { first = to; goal = null; } }
+        if (goal && (!a.going || !a.walkPlan || Math.hypot(a.walkPlan.x1 - goal.x, a.walkPlan.z1 - goal.z) > .15)) a.walkPlan = { x1: goal.x, z1: goal.z, id: (a.planN = (a.planN || 0) + 1) };
+        going = Boolean(goal); a.going = going;
+        if (going) {
+          d.set(goal.x - a.pos.x, 0, goal.z - a.pos.z); const left = d.length(), top = k.pose === 'walk_cane' ? .56 : /^elder/.test(a.row.role || '') ? .68 : .95;
+          a.speed = Math.min((a.speed || 0) + 1.1 * dt, top, Math.sqrt(2 * .9 * left) + .08);
+          const stepLen = Math.min(left, a.speed * dt); if (left > 1e-4) a.pos.addScaledVector(d.clone().divideScalar(left), stepLen); a.vel = dt > 0 ? stepLen / dt : 0;
+        } else { a.speed = 0; if (first != null) turning = first; else if (!a.trans && isSeat(want.at) && !a.chair) turning = want.ry || 0; }
+        if (onward && !going && !a.trans && (isSeat(nx.at) ? a.chair?.at === nx.at : Math.hypot(a.pos.x - want.x, a.pos.z - want.z) <= .1)) here = nx;
+        if (a.trans && !a.trans.up) here = a.trans.to;
+        a.lifeKey = here;
+      }else if(nativeBlock){
         // The authored path is already a function of time. Do not run a
         // second speed-limited follower that keeps moving under a stand pose.
         a.pos.set(tx,0,tz);a.vel=dt>0&&moving?len/dt:0;
       }else if (len > .001) { const stepLen = Math.min(len, (mv || 1.2) * dt * 1.0); a.pos.addScaledVector(d.normalize(), stepLen); a.vel = dt > 0 ? stepLen / dt : 0; }
       if(!nativeBlock)for (const o of this.actors) { if (o === a || !o.pos) continue; const sx = a.pos.x - o.pos.x, sz = a.pos.z - o.pos.z, sd = Math.hypot(sx, sz); if (sd < .9) { const k2 = (.9 - sd) * .6; if (sd > .001) { a.pos.x += sx / sd * k2; a.pos.z += sz / sd * k2; } else a.pos.x += k2; } }
-      const walking = moving && (len > .02 || (a.stageLegs && nx && Math.hypot(nx.x-k.x,nx.z-k.z)>.03));
+      /* đời thường: người còn đang dời chỗ thì phải bước, không trượt trong dáng đứng */
+      const catching = false;
+      const walking = life ? going : moving && (len > .02 || (a.stageLegs && nx && Math.hypot(nx.x-k.x,nx.z-k.z)>.03));
       if (walking) { a.stepT = (a.stepT ?? 0) - dt; if (a.stepT <= 0) { a.stepT = 1.44; (window.__ev = window.__ev || []).push({ t: this.T, kind: 'steps', gain: .42, pan: Math.max(-1, Math.min(1, (a.pos.x - this.cam.position.x) / 12)) }); } }
-      const look = k.look && this.actors.find(o => o.id === k.look);
-      let yaw = 0; if (walking) yaw = Math.atan2(d.x || 0, d.z || 0); else if (look) yaw = Math.atan2(look.pos.x - a.pos.x, look.pos.z - a.pos.z); else if (k.ry != null) yaw = k.ry;
-      if (this.lifePlan && !walking) yaw = THREE.MathUtils.clamp(Math.atan2(Math.sin(yaw), Math.cos(yaw)), -1.02, 1.02);   /* đời thường: quay vừa đủ về nhau, vẫn thấy mặt */
-      let dy = yaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += dy * Math.min(1, dt * 6); a.root.rotation.y = a.yaw; a.root.position.set(a.pos.x, (this.autoFilm && sc.nativeStage ? ((k.py||0) + (walking&&nx ? ((nx.py||0)-(k.py||0))*Math.min(1,(u-k.f)/Math.max(.001,nx.f-k.f)) : 0)) : (a.baseY || 0)) + (this.autoFilm && sc.place === 'warroom' ? .20 : 0) + ((this.env && this.env.hgt && !this.env.sea ? this.env.hgt(a.pos.x, a.pos.z) : 0) + (this.env && this.env.sea ? 2.3 : 0)), a.pos.z);
+      const look = here.look && this.actors.find(o => o.id === here.look);
+      let yaw = 0; if (walking) yaw = Math.atan2(d.x || 0, d.z || 0); else if (turning != null) yaw = turning; else if (look) yaw = Math.atan2(look.pos.x - a.pos.x, look.pos.z - a.pos.z); else if (here.ry != null) yaw = here.ry;
+      if (this.lifePlan && !walking && turning == null) yaw = THREE.MathUtils.clamp(Math.atan2(Math.sin(yaw), Math.cos(yaw)), -1.02, 1.02);   /* đời thường: quay vừa đủ về nhau, vẫn thấy mặt */
+      let dy = yaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      if (!this.lifePlan) a.yaw += dy * Math.min(1, dt * 6);
+      else if (!a.turned) { a.turned = true; a.yaw = yaw; }   /* đầu cảnh đã đứng đúng hướng, không quay người ngay khi vừa cắt cảnh */
+      else a.yaw += THREE.MathUtils.clamp(dy * Math.min(1, dt * (walking || turning != null ? 6 : 2.6)), -dt * (walking || turning != null ? 3.2 : 1.8), dt * (walking || turning != null ? 3.2 : 1.8)); a.root.rotation.y = a.yaw; a.root.position.set(a.pos.x, (this.autoFilm && sc.nativeStage ? ((k.py||0) + (walking&&nx ? ((nx.py||0)-(k.py||0))*Math.min(1,(u-k.f)/Math.max(.001,nx.f-k.f)) : 0)) : (a.baseY || 0)) + (this.autoFilm && sc.place === 'warroom' ? .20 : 0) + ((this.env && this.env.hgt && !this.env.sea ? this.env.hgt(a.pos.x, a.pos.z) : 0) + (this.env && this.env.sea ? 2.3 : 0)), a.pos.z);
       const plannedY=a.root.position.y;
       const supportDeck=nativeBlock?this.env.floorAt?.(a.pos.x,a.pos.z,plannedY+1.12):null;
       if(supportDeck!=null)a.root.position.y=supportDeck;
       const turnStep=Boolean(a.stageLegs?.length && !walking && k.pose==='stand' && Math.abs(dy)>.34);
-      const displayPose=turnStep?'walk':k.pose, stepping=walking||turnStep;
-      const lifeSeat=Boolean(this.people && !this.isWar && /^(seat|sofa)/.test(k.at));
+      let displayPose=turnStep||(catching&&!/^walk/.test(k.pose))?'walk':k.pose, stepping=walking||turnStep;
+      if (life) displayPose = rising || (!a.chair && !walking && /^(seat|sofa)/.test(here.at)) ? 'stand' : walking ? (/^walk/.test(here.pose) ? here.pose : /^walk/.test(k.pose) ? k.pose : 'walk') : here.pose === 'walk' || here.pose === 'walk_bag' ? 'stand' : here.pose;
+      const lifeSeat=life ? Boolean(a.chair) : Boolean(this.people && !this.isWar && /^(seat|sofa)/.test(here.at));
       if (a.cur !== null && (a.pose !== displayPose || a.walking !== stepping || Boolean(a.lifeSeat) !== lifeSeat)) { a.lifeSeat=lifeSeat; this.pose(a, displayPose, stepping); a.pose = displayPose; a.walking = stepping; if (a.nade) a.nade.visible = /grenade/.test(k.pose || ''); }
       if (a.act && /^move_/.test(a.cur || '')) { const nat = MOVE_NAT[a.cur.slice(5)] || 1.3; a.act.timeScale = a.nativeLegs?.length && k.pose==='roll' && nx ? a.act.getClip().duration/Math.max(.25,(nx.f-k.f)*this.dur) : walking ? Math.max(.55, Math.min(1.45, (a.vel || mv || .8) / nat)) : turnStep ? .67 : 1; }   // nhịp bước khớp tốc độ đi: chân không trượt
       if(a.nativeGaze)restoreGaze(a);
       if(a.humanPolish)resetNativeHuman(a);
-      a.mixer.update(dt); if (!walking) this.idleLife(a);
+      a.mixer.update(dt); if (!walking && !this.lifePlan) this.idleLife(a);
       if(a.humanPolish)nativeHumanPosture(a,k.pose,walking||turnStep);
       if(a.humanPolish&&(k.pose==='walk'||a.gait)){
         const g=a.root.position.y;

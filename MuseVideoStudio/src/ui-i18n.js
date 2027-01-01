@@ -271,6 +271,42 @@ Thả ảnh sản phẩm, chọn mẫu: các cảnh quay hiện ngay bên dướ
 Chọn ảnh sản phẩm trước.|Choose a product image first.
 Chưa có lời quảng cáo. Bấm «Muse viết lời quảng cáo» hoặc dán lời vào ô.|There is no ad script yet. Click “Muse writes the ad script” or paste one into the box.
 Mẫu quảng cáo|Ad template
+Tên sản phẩm (nên nhập để quay đúng chỗ)|Product name (helps pick the location)
+Ví dụ: áo mưa hai mảnh, áo sơ mi nam, đồ tập nữ|E.g. two-piece raincoat, men’s shirt, women’s gym set
+Tùy chỉnh thêm: máy quay, phong cách, lời đọc (không bắt buộc)|More options: camera, look, narration (optional)
+Trời se lạnh|Chilly outdoors
+Phố cổ, vườn hoa|Old town / flower garden
+Công sở|Office wear
+Tiệc, sự kiện|Party / event
+Phố, quán cà phê|Street / café
+Xưởng, công trường|Workshop / building site
+Bối cảnh quay|Shooting location
+Tự chọn theo sản phẩm|Match the product
+Ngoài trời mưa|Outdoors in rain
+Biển, hồ bơi|Beach / pool
+Thiên nhiên, cắm trại|Nature / camping
+Đi xe, đi đường|On the road
+Ngoài trời nắng|Sunny outdoors
+Sân tập, thể thao|Sports
+Xưởng, sân vườn|Workshop / garden
+Trong bếp|Kitchen
+Phòng tắm|Bathroom
+Phòng ngủ|Bedroom
+Bàn làm việc|Desk / office
+Trong nhà|At home
+Tạo bằng|Create with
+Tài khoản dùng để tạo|Account used to create
+Tự động (chia đều)|Automatic (spread out)
+Chỉ TK 1|Only account 1
+Chỉ TK 2|Only account 2
+Chỉ TK 3|Only account 3
+Chỉ TK 4|Only account 4
+Chỉ TK 5|Only account 5
+Chỉ TK 6|Only account 6
+Chỉ TK 7|Only account 7
+Chỉ TK 8|Only account 8
+Chỉ TK 9|Only account 9
+Chỉ TK 10|Only account 10
 Giới thiệu sản phẩm|Product intro
 Review sản phẩm|Product review
 Vấn đề → giải pháp|Problem → solution

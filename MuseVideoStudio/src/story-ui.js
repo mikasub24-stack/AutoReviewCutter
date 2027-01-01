@@ -87,6 +87,7 @@
   let adCamera = (Array.isArray(saved.adCamera) ? saved.adCamera : []).filter(id => AD.AD_CAMERA.some(c => c.id === id)).slice(0, AD.AD_MAX_CAMERA);
   let adLook = AD.AD_LOOK.some(l => l.id === saved.adLook) ? saved.adLook : '';
   // Luôn có một mẫu đang chọn (mặc định mẫu đầu tiên) để thả ảnh vào là ra cảnh ngay.
+  let adScene = AD.AD_SCENES.some(x => x.id === saved.adScene) ? saved.adScene : '';
   let adTemplate = (AD.AD_TEMPLATES.find(t => t.id === saved.adTemplate) || AD.AD_TEMPLATES[0]).id;
   if (!AD.AD_TEMPLATES.some(t => t.id === saved.adTemplate)) {
     const t = AD.AD_TEMPLATES[0];
@@ -117,7 +118,7 @@
     }
   }
   for (const id of KIND_IDS) for (const event of ['input', 'change']) $(id).addEventListener(event, () => { saved[kindKey(id, TIP_MODES.includes(mode) ? mode : 'tip')] = $(id).value; persist(); });
-  const adFields = () => ({ product: $('adProduct').value, points: $('adPoints').value, audience: $('adAudience').value, offer: $('adOffer').value, cta: $('adCta').value, tone: $('adTone').value, length: Number($('adLength').value), camera: [...adCamera], look: adLook, template: adTemplate });
+  const adFields = () => ({ product: $('adProduct').value, points: $('adPoints').value, audience: $('adAudience').value, offer: $('adOffer').value, cta: $('adCta').value, tone: $('adTone').value, length: Number($('adLength').value), camera: [...adCamera], look: adLook, scene: adScene, seed: refs[0] || '', template: adTemplate });
   // Mẹo vặt: mỗi ảnh/clip dài tối đa «Mỗi ảnh chuyển động» giây (ô chọn); các chế độ khác dùng mức tối đa của Muse.
   const capSeconds = () => (isTip() ? Number($('tipSecs').value) || plan().MAX_SECONDS : plan().MAX_SECONDS);
   const tipFields = () => ({ tipTitle: $('tipTitle').value, tipMinutes: Number($('tipMinutes').value), tipLanguage: $('tipLanguage').value, tipMotion: $('tipMotion').value, tipPrompt: $('tipPrompt').value, tipKind: KIND_OF[mode] || 'tip', ...(isHist() ? { histLook: $('tipLook').value } : {}) });
@@ -335,6 +336,7 @@
   }
   function refsChanged() {
     refInfo();
+    sceneNote();
     relockDrafts();
     detectLook();
     if (refs.length) autoAd(60);
@@ -432,8 +434,16 @@
     Object.assign(saved, { adTemplate, adTone: t.tone, adLength: String(t.length), adCamera, adLook });
     persist(); renderChips(); autoAd();
   }
+  // Cho thấy ngay video sẽ quay ở đâu, khỏi tạo xong mới biết sai chỗ.
+  function sceneNote() {
+    const place = plan().adScene({ ...adFields(), scene: adScene });
+    $('adSceneNote').textContent = place.id ? `Sẽ quay: ${place.prompt}.` : 'Chưa rõ là món gì: nhập tên sản phẩm hoặc bấm một chỗ quay.';
+  }
   function renderChips() {
+    sceneNote();
     $('adTemplate').replaceChildren(...AD.AD_TEMPLATES.map(t => chip(t, adTemplate === t.id, () => pickTemplate(t))));
+    // Bối cảnh quay: mặc định tự chọn theo sản phẩm (áo mưa thì ra ngoài mưa); bấm lại ô đang chọn là về tự chọn.
+    $('adScene').replaceChildren(...[{ id: '', label: 'Tự chọn theo sản phẩm' }, ...AD.AD_SCENES].map(x => chip(x, adScene === x.id, () => { adScene = adScene === x.id ? '' : x.id; saved.adScene = adScene; persist(); renderChips(); autoAd(); })));
     $('adCamera').replaceChildren(...AD.AD_CAMERA.map(c => chip(c, adCamera.includes(c.id), () => {
       if (adCamera.includes(c.id)) adCamera = adCamera.filter(id => id !== c.id);
       else if (adCamera.length >= AD.AD_MAX_CAMERA) return toast(`Chọn tối đa ${AD.AD_MAX_CAMERA} chuyển động máy quay.`);
@@ -1406,7 +1416,7 @@
   $('storyVideo').addEventListener('loadeddata', () => { $('storyVideoError').hidden = true; });
   $('storyAspect').addEventListener('change', drawPreview);
   for (const id of ['adLength', 'storyAspect']) $(id).addEventListener('change', () => autoAd());
-  for (const id of ['adProduct', 'storyStyle', 'storyCharacter']) $(id).addEventListener('input', () => autoAd(500));
+  for (const id of ['adProduct', 'storyStyle', 'storyCharacter']) $(id).addEventListener('input', () => { autoAd(500); if (id === 'adProduct') sceneNote(); });
   $('storyForm').addEventListener('change', relockDrafts);
   $('storyCharacter').addEventListener('change', relockDrafts);   // đổi mô tả nhân vật chính thì dòng NHÂN VẬT CHÍNH ở các cảnh đang soạn đổi theo
   $('adMore').addEventListener('toggle', () => $('storyCompose').classList.toggle('adOpen', $('adMore').open));

@@ -4,15 +4,15 @@ import * as THREE from 'three';
 
 const ease = x => x * x * (3 - 2 * x);
 
-// chia cảnh thành các đoạn 3–6 giây, cắt đúng chỗ bắt đầu câu kể
+// chia cảnh thành các đoạn 6–12 giây, cắt đúng chỗ bắt đầu câu kể
 export function planShots(sc, dur, seed = 0) {
   const t0 = Number(sc.t0) || 0;
   let marks = (sc.captions || []).map(c => Number(c.t0) || 0);
   if (marks.length && t0 > 0 && marks[0] >= t0 - .05) marks = marks.map(m => m - t0);
   const cuts = [0];
-  for (const m of marks) if (m - cuts[cuts.length - 1] >= 3 && dur - m >= 2.4) cuts.push(m);
+  for (const m of marks) if (m - cuts[cuts.length - 1] >= 6 && dur - m >= 5) cuts.push(m);
   const all = [];
-  cuts.forEach((a, i) => { const b = i + 1 < cuts.length ? cuts[i + 1] : dur, n = Math.max(1, Math.round((b - a) / 4.6)); for (let k = 0; k < n; k++) all.push({ a: a + (b - a) * k / n, b: a + (b - a) * (k + 1) / n }); });
+  cuts.forEach((a, i) => { const b = i + 1 < cuts.length ? cuts[i + 1] : dur, n = Math.max(1, Math.round((b - a) / 8)); for (let k = 0; k < n; k++) all.push({ a: a + (b - a) * k / n, b: a + (b - a) * (k + 1) / n }); });
   const cycle = seed % 2 ? ['two', 'close', 'shoulder', 'close', 'wide'] : ['close', 'two', 'close', 'shoulder', 'wide'];
   let c = 0, close = 0;
   all.forEach((s, i) => { s.type = i === 0 ? 'wide' : cycle[c++ % cycle.length]; s.i = i; s.who = s.type === 'close' || s.type === 'shoulder' ? close++ : 0; });
@@ -76,10 +76,11 @@ export function lifeCamera(story) {
       if (dz < .45) dz = .45;
       const L = Math.hypot(dx, dz), d = 1.75 - .22 * u; p.set(h.x + dx / L * d, h.y + .02, h.z + dz / L * d); la.set(h.x, h.y - .11, h.z);
     }
-    if (!hold) story._shot = { key, mid: mid.clone(), a, p0: p.clone(), la0: la.clone(), h0: h.clone() };
-    else { // giữ khung, chỉ bám nhẹ theo đầu
-      const drift = h.clone().sub(hold.h0).multiplyScalar(.8); const push = p.clone().sub(h);
-      p.copy(hold.h0).add(drift).add(push); la.copy(hold.la0).add(drift);
+    if (!hold) story._shot = { key, mid: mid.clone(), a, off: p.clone().sub(h), la0: la.clone(), h0: h.clone(), drift: new THREE.Vector3(), last: t };
+    else {   // giữ nguyên góc máy đã chọn (đầu quay không kéo máy theo), chỉ trôi êm theo khi người đổi chỗ
+      const dt = THREE.MathUtils.clamp(t - hold.last, 0, .25); hold.last = t;
+      hold.drift.lerp(h.clone().sub(hold.h0).multiplyScalar(.8), 1 - Math.exp(-dt * 1.6));
+      p.copy(hold.h0).add(hold.drift).addScaledVector(hold.off, 1 - .11 * u); la.copy(hold.la0).add(hold.drift);
     }
   }
   if (!story._shot || story._shot.key !== key) story._shot = { key, mid: mid.clone(), a: null, la0: la.clone(), h0: mid.clone() };

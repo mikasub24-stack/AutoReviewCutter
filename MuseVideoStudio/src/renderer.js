@@ -325,7 +325,7 @@ function updateCard(row,job,index){
   text(row.error,job.error||'');row.error.hidden=!job.error;
   row.reveal.hidden=!(job.output||job.previousOutput);
   row.cancelBtn.hidden=!['running','pending'].includes(job.status)||(job.status==='pending'&&Boolean(job.mayHaveSubmitted||job.submittedAt));row.restartBtn.hidden=job.status!=='running';row.cancelBtn.disabled=row.restartBtn.disabled=Boolean(state.stopping||state.merging||state.packaging);
-  row.otherBtn.hidden=job.status!=='running'||!(Number(state.settings.accountCount)>1);row.otherBtn.disabled=row.cancelBtn.disabled;
+  row.otherBtn.hidden=job.status!=='running'||!(Number(state.settings.accountCount)>1)||Boolean(Number(state.settings.createAccount));row.otherBtn.disabled=row.cancelBtn.disabled;
   row.upload.hidden=photo||job.kind==='image'||job.status==='completed';row.upload.disabled=Boolean(state.stopping||state.merging||state.packaging);
   const rmeta=job.kind==='restore'&&job.phase==='clip'?state.restore?.stories?.[job.storyId]:null,left=Boolean(rmeta&&(rmeta.excluded||[]).map(Number).includes(Number(job.number)));
   // Chỉ thẻ cảnh dọn nhà mới đụng tới nút này; nhãn chỉ đặt lại khi đổi trạng thái (đặt lại mỗi lần cập nhật sẽ bắt bộ dịch dịch lại hàng trăm thẻ liên tục).
@@ -444,8 +444,11 @@ function render(next){
   $('testBrowsers').disabled=Boolean(busy);$('testBrowsers').textContent=state.testing?'Đang gửi câu bắt đầu…':'Gửi câu bắt đầu';
   $('browserTests').replaceChildren(...Array.from({length:state.settings.accountCount},(_,index)=>{const t=state.browserTests?.find(t=>t.index===index);return el('span','browserTest '+(t?.status||''),'Trình duyệt '+(index+1)+': '+(t?.message||'Chưa gửi câu bắt đầu'));}));
   if(state.testing&&!state.active){$('queueState').textContent=state.starting?'Chuẩn bị gửi cảnh…':'Đang gửi câu bắt đầu · bạn có thể bấm Chạy';$('pause').disabled=Boolean(state.stopping);}
-  $('parallelAccounts').value=String(state.settings.accountCount);$('parallelAccounts').disabled=busy;
-  $('openAll').textContent=`Mở ${state.settings.accountCount} trình duyệt`;$('openAll').disabled=busy;
+  const only=Number(state.settings.createAccount)||0;   // chọn đích danh một tài khoản thì số «Chạy song song» không dùng tới
+  $('createAccount').value=String(only);$('createAccount').disabled=busy;
+  $('parallelAccounts').value=String(state.settings.accountCount);$('parallelAccounts').disabled=busy||Boolean(only);
+  $('openAll').textContent=only?`Mở trình duyệt TK ${only}`:`Mở ${state.settings.accountCount} trình duyệt`;$('openAll').disabled=busy;
+  if(only)$('parallelInfo').textContent=`Chỉ dùng TK ${only} · làm lần lượt từng cảnh`;
   $('openOutput').disabled=!state.settings.output;$('folder').disabled=busy;
   const unfinished=jobs.length>done.length;
   $('start').textContent=unfinished&&(restoredQueue||interrupted.length||jobs.some(j=>j.startedAt))?'▶ Tiếp tục':'▶ Chạy hàng đợi';
@@ -536,7 +539,8 @@ $('diagnostics').onclick=async()=>{if(await call('diagnostics',Number($('account
 
 $('openOutput').onclick=()=>call('openOutput',{kind:mode});
 $('toggleEditor').onclick=()=>{$('editorPanel').open=!$('editorPanel').open;if($('editorPanel').open)$('editorPanel').scrollIntoView({block:'nearest',behavior:'smooth'});};
-$('openAll').onclick=async()=>{await Promise.all(Array.from({length:Number(state.settings.accountCount)},(_,index)=>call('browser',index)));};
+$('openAll').onclick=async()=>{const only=Number(state.settings.createAccount)||0;if(only){await call('browser',only-1);return;}await Promise.all(Array.from({length:Number(state.settings.accountCount)},(_,index)=>call('browser',index)));};
+$('createAccount').onchange=async()=>{const result=await call('createAccount',Number($('createAccount').value));if(result)render(result);else render(state);};
 $('parallelAccounts').onchange=async()=>{const result=await call('settings',{...state.settings,accountCount:Number($('parallelAccounts').value),dispatchMode:'parallel',finishAction:state.settings.autoMerge?'merge':state.settings.autoPackage?'package':'keep'});if(result)render(result);else render(state);};
 for(const event of ['wheel','touchstart','pointerdown','keydown'])$('jobs').addEventListener(event,()=>{manualScrollUntil=Date.now()+10000;},{passive:true});
 

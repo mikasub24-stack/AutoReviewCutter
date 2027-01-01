@@ -52,6 +52,20 @@ const root=path.resolve(__dirname,'../src');
     await page.evaluate(()=>{Object.assign(window.s.jobs[99],{status:'running',stage:'waiting',output:'',startedAt:Date.now()-45000});window.push();});
     await page.waitForFunction(()=>document.querySelectorAll('#runningNow .runChip').length===2);
 
+    // ---- ô «Tạo bằng»: chọn đích danh một tài khoản
+    await page.evaluate(()=>{window.s.active=false;window.s.paused=true;window.s.settings.createAccount=0;window.push();});
+    await page.waitForFunction(()=>!document.getElementById('createAccount').disabled);
+    await page.selectOption('#createAccount','2');
+    assert.deepEqual(await calls('createAccount'),[2]);
+    await page.evaluate(()=>{window.s.settings.createAccount=2;window.push();});
+    await page.waitForFunction(()=>document.getElementById('openAll').textContent==='Mở trình duyệt TK 2');
+    assert.equal(await page.locator('#parallelInfo').textContent(),'Chỉ dùng TK 2 · làm lần lượt từng cảnh');
+    assert.equal(await page.locator('#parallelAccounts').isDisabled(),true);
+    await page.evaluate(()=>{window.calls.length=0;document.getElementById('openAll').click();});
+    assert.deepEqual(await calls('browser'),[1],'chỉ mở đúng trình duyệt TK 2');
+    await page.evaluate(()=>{window.s.active=true;window.s.paused=false;window.s.settings.createAccount=0;window.push();});
+    await page.waitForFunction(()=>document.getElementById('openAll').textContent==='Mở 5 trình duyệt');
+
     // ---- «Thử TK khác» + ô chọn TK trên thẻ đang chạy
     const sel=id=>page.locator(`[data-job-id=${id}] .previewActions select.acctSel`);
     assert.equal(await sel('s44').isVisible(),true);

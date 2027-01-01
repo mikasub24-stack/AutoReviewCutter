@@ -88,20 +88,82 @@
     { id: 'dolly-in', label: 'Tiến sát', en: 'Dolly in', prompt: 'máy quay tiến chậm về phía sản phẩm (dolly in)' },
     { id: 'pull-back', label: 'Lùi xa', en: 'Pull back', prompt: 'máy quay lùi ra từ từ để lộ toàn cảnh (pull back)' },
     { id: 'orbit', label: 'Xoay quanh', en: 'Orbit', prompt: 'máy quay xoay chậm quanh sản phẩm (orbit) để thấy nhiều góc' },
-    { id: 'pan', label: 'Lia ngang', en: 'Pan', prompt: 'máy quay lia ngang thật mượt (pan)' },
+    { id: 'pan', label: 'Lia ngang', en: 'Pan', prompt: 'máy quay lia ngang thật chậm và mượt (pan)' },
     { id: 'top', label: 'Từ trên cao', en: 'Top-down', prompt: 'góc quay từ trên cao nhìn xuống (top-down / flycam)' },
     { id: 'slow', label: 'Quay chậm', en: 'Slow motion', prompt: 'chuyển động quay chậm (slow motion) ở khoảnh khắc nổi bật' },
-    { id: 'handheld', label: 'Cầm tay', en: 'Handheld', prompt: 'máy quay cầm tay tự nhiên như người thật quay (handheld)' },
+    { id: 'handheld', label: 'Cầm tay', en: 'Handheld', prompt: 'máy quay cầm tay tự nhiên, giữ chắc, không rung lắc (handheld)' },
     { id: 'static', label: 'Cố định', en: 'Static', prompt: 'máy quay cố định trên chân máy, khung hình vững' }
   ];
   const AD_LOOK = [
-    { id: 'tvc', label: 'Quảng cáo TVC', en: 'TV commercial', prompt: 'phong cách quảng cáo TVC cao cấp: ánh sáng studio mềm, nền gọn sạch, sản phẩm nổi bật, màu sắc sang và nhất quán' },
+    { id: 'tvc', label: 'Quảng cáo TVC', en: 'TV commercial', prompt: 'phong cách quảng cáo TVC cao cấp: ánh sáng đẹp có chủ đích, hậu cảnh gọn, sản phẩm nổi bật, màu sắc sang và nhất quán' },
     { id: 'cinematic', label: 'Điện ảnh', en: 'Cinematic', prompt: 'phong cách điện ảnh: ánh sáng tương phản nhẹ, chiều sâu trường ảnh nông, tông màu ấm' },
-    { id: 'ugc', label: 'Review đời thường', en: 'UGC review', prompt: 'phong cách review đời thường (UGC): như quay bằng điện thoại, ánh sáng tự nhiên, bối cảnh thật trong nhà, người dùng bình thường' },
-    { id: 'minimal', label: 'Tối giản, nền trơn', en: 'Minimal', prompt: 'phong cách tối giản: nền trơn một màu, ít vật thể, sản phẩm là trung tâm' },
+    { id: 'ugc', label: 'Review đời thường', en: 'UGC review', prompt: 'phong cách review đời thường (UGC): như quay bằng điện thoại, ánh sáng tự nhiên, bối cảnh thật đúng chỗ dùng, người dùng bình thường' },
+    { id: 'minimal', label: 'Tối giản, nền trơn', en: 'Minimal', prompt: 'phong cách tối giản: hậu cảnh đơn giản, ít vật thể, sản phẩm là trung tâm' },
     { id: 'bright', label: 'Tươi sáng, trẻ trung', en: 'Bright & young', prompt: 'phong cách tươi sáng, trẻ trung: màu rực, ánh sáng tự nhiên, năng động' },
     { id: 'luxury', label: 'Sang trọng', en: 'Luxury', prompt: 'phong cách sang trọng: tông tối ấm, ánh sáng điểm nhấn, vật liệu bóng, chuyển động chậm và tinh tế' }
   ];
+  /* Bối cảnh quay: sản phẩm phải ở đúng nơi người ta dùng nó (áo mưa đứng ngoài mưa, không đứng trong phòng khách).
+     `at` chen vào câu tả cảnh quay, `prompt` là dòng bắt buộc trong prompt, `words` để tự nhận từ tên / điểm nổi bật sản phẩm (xét theo thứ tự). */
+  const AD_SCENES = [
+    { id: 'rain', label: 'Ngoài trời mưa', at: 'ở ngoài trời đang mưa', places: ['ngoài trời đang mưa thật: đường phố ướt, hạt mưa rơi rõ, vũng nước, trời âm u', 'ngoài trời đang mưa thật: đường làng, hàng cây ướt đẫm, hạt mưa rơi rõ', 'ngoài trời đang mưa thật: trước cổng nhà, nước mưa chảy thành dòng, xe máy dựng bên cạnh'],
+      words: ['áo mưa', 'quần áo mưa', 'bộ mưa', 'bộ quần áo mưa', 'đi mưa', 'che mưa', 'chống mưa', 'ô gấp', 'ô che mưa', 'cây dù', 'ủng', 'raincoat', 'rain coat', 'umbrella', 'poncho'] },
+    { id: 'beach', label: 'Biển, hồ bơi', at: 'ở bãi biển hoặc hồ bơi', places: ['bãi biển cát trắng, nắng đẹp, sóng nhẹ phía sau', 'bên hồ bơi ngoài trời, nước xanh, nắng đẹp'],
+      words: ['đồ bơi', 'áo tắm', 'quần bơi', 'kính bơi', 'phao bơi', 'cứu sinh', 'đi biển', 'bikini', 'swimsuit'] },
+    { id: 'road', label: 'Đi xe, đi đường', at: 'ở ngoài đường', places: ['đường phố Việt Nam ban ngày, bên xe máy hoặc đang đi xe', 'đường ven đồi ban ngày, bên xe máy đang đi phượt'],
+      words: ['mũ bảo hiểm', 'nón bảo hiểm', 'găng tay đi xe', 'áo giáp đi phượt', 'đi phượt', 'xe máy', 'helmet'] },
+    { id: 'sun', label: 'Ngoài trời nắng', at: 'ở ngoài trời nắng', places: ['ngoài trời nắng to: đường phố, vỉa hè, bóng nắng rõ', 'ngoài trời nắng: sân và vườn cây, nắng chiếu rõ'],
+      words: ['chống nắng', 'chống uv', 'kính râm', 'kính mát', 'mũ rộng vành', 'nón rộng vành', 'sunglasses'] },
+    { id: 'sleep', label: 'Phòng ngủ', at: 'ở trong phòng ngủ', places: ['phòng ngủ ấm cúng, đèn ngủ dịu', 'phòng ngủ sáng buổi sớm, rèm trắng'],
+      words: ['đồ ngủ', 'váy ngủ', 'pijama', 'pyjama', 'đồ mặc nhà', 'chăn', 'ga giường', 'gối ngủ', 'gối ôm', 'vỏ gối', 'áo gối', 'nệm', 'đèn ngủ'] },
+    { id: 'sport', label: 'Sân tập, thể thao', at: 'ở nơi tập luyện', places: ['đường chạy trong công viên buổi sớm', 'phòng tập gym sáng sủa', 'sân thể thao ngoài trời'],
+      words: ['đồ tập', 'đồ thể thao', 'đồ gym', 'quần legging', 'áo thể thao', 'quần thể thao', 'giày chạy', 'giày thể thao', 'chạy bộ', 'thảm yoga', 'yoga', 'gym', 'quả tạ', 'tạ tay', 'xe đạp', 'bóng đá', 'cầu lông', 'pickleball', 'tennis'] },
+    { id: 'work', label: 'Xưởng, công trường', at: 'ở nơi làm việc tay chân', places: ['công trường đang thi công, ánh sáng ban ngày', 'xưởng cơ khí có máy móc và bàn thợ', 'sân vườn đang chăm cây'],
+      words: ['bảo hộ', 'công nhân', 'lao động', 'máy khoan', 'máy cưa', 'máy mài', 'đồ nghề', 'cờ lê', 'máy cắt cỏ', 'cắt cành', 'vòi tưới', 'phân bón', 'chậu cây', 'rửa xe'] },
+    { id: 'nature', label: 'Thiên nhiên, cắm trại', at: 'ở ngoài thiên nhiên', places: ['bãi cắm trại bên bờ suối', 'đồi cỏ lộng gió', 'rừng thông có nắng xuyên'],
+      words: ['lều', 'cắm trại', 'dã ngoại', 'leo núi', 'võng', 'cần câu', 'câu cá', 'camping', 'hiking'] },
+    { id: 'cold', label: 'Trời se lạnh', at: 'ở ngoài trời se lạnh', places: ['ngoài trời se lạnh: đồi thông mờ sương', 'ngoài trời se lạnh: phố sáng sớm có sương, người đi mặc ấm', 'ngoài trời se lạnh: bờ hồ mùa đông, lá rụng'],
+      words: ['áo ấm', 'áo len', 'áo phao', 'áo dạ', 'áo nỉ', 'áo giữ nhiệt', 'khăn len', 'khăn quàng', 'mũ len', 'mùa đông'] },
+    { id: 'aodai', label: 'Phố cổ, vườn hoa', at: 'ở nơi có nét xưa', places: ['phố cổ tường vàng, đèn lồng', 'vườn hoa nở, lối đi lát gạch', 'sân đình cổ, mái ngói rêu'],
+      words: ['áo dài(?! tay)', 'áo bà ba', 'cổ phục'] },
+    { id: 'officewear', label: 'Công sở', at: 'ở nơi công sở', places: ['sảnh tòa nhà văn phòng cửa kính lớn', 'phố công sở buổi sáng, cao ốc phía sau', 'văn phòng hiện đại nhiều ánh sáng'],
+      words: ['công sở', 'sơ mi', 'vest', 'blazer', 'com lê', 'quần âu', 'quần tây', 'chân váy bút chì', 'cà vạt', 'cặp da'] },
+    { id: 'party', label: 'Tiệc, sự kiện', at: 'ở buổi tiệc', places: ['sảnh tiệc đèn ấm', 'ban công nhà hàng buổi tối, đèn phố phía sau'],
+      words: ['dạ hội', 'dự tiệc', 'đi tiệc', 'đầm tiệc', 'váy cưới', 'giày cao gót', 'trang sức', 'nước hoa'] },
+    { id: 'kitchen', label: 'Trong bếp', at: 'ở trong bếp', places: ['trong bếp gia đình đang nấu nướng, ánh sáng cửa sổ'],
+      words: ['nồi', 'chảo', 'bếp', 'dao thái', 'thớt', 'máy xay', 'máy ép', 'ấm đun', 'lò vi sóng', 'lò nướng', 'gia vị', 'nước mắm', 'hộp đựng thực phẩm', 'tạp dề', 'kitchen'] },
+    { id: 'bath', label: 'Phòng tắm', at: 'ở trong phòng tắm', places: ['phòng tắm sạch, sáng, có bồn rửa và gương'],
+      words: ['sữa rửa mặt', 'dầu gội', 'sữa tắm', 'kem đánh răng', 'bàn chải', 'vòi sen', 'khăn tắm', 'dao cạo', 'máy cạo râu'] },
+    { id: 'office', label: 'Bàn làm việc', at: 'ở bên bàn làm việc', places: ['bàn làm việc sáng sủa cạnh cửa sổ'],
+      words: ['bàn phím', 'chuột máy tính', 'laptop', 'màn hình', 'sổ tay', 'bút', 'ghế văn phòng', 'công thái học'] },
+    { id: 'home', label: 'Trong nhà', at: 'ở trong nhà', places: ['trong nhà gọn gàng, ánh sáng cửa sổ'],
+      words: ['tủ quần áo', 'móc quần áo', 'giá phơi', 'máy giặt', 'máy sấy', 'bàn ủi', 'bàn là', 'máy hút bụi', 'quạt', 'sofa'] },
+    // Xét cuối: quần áo, giày túi thường ngày.
+    { id: 'casual', label: 'Phố, quán cà phê', at: 'ở ngoài phố', places: ['phố đi bộ ban ngày, hàng cây và cửa hiệu phía sau', 'quán cà phê vỉa hè nhiều cây', 'công viên, lối đi lát đá, nắng nhẹ', 'ngõ nhỏ tường vàng có giàn hoa giấy', 'đường ven hồ buổi chiều'],
+      words: ['áo', 'quần', 'váy', 'đầm', 'giày', 'dép', 'sandal', 'túi xách', 'balo', 'ba lô', 'mũ', 'nón', 'đồng hồ', 'thắt lưng'] }
+  ];
+  const AD_SCENE_ANY = { at: 'ở đúng nơi người ta dùng nó', prompt: 'nhìn ảnh tham chiếu để biết là món gì rồi quay đúng nơi người ta thật sự dùng nó, cả video cùng một chỗ. Quần áo thì theo đúng loại: đồ mưa ngoài trời đang mưa; đồ bơi ở biển, hồ bơi; đồ tập ở phòng gym, đường chạy; đồ công sở, sơ mi, vest ở văn phòng, phố công sở; áo thun, quần bò, váy thường ngày ở ngoài phố, quán cà phê; áo len, áo phao ngoài trời se lạnh; đồ ngủ trong phòng ngủ; áo dài ở phố cổ, vườn hoa; đồ bảo hộ ở công trường, xưởng. Món khác cũng vậy (đồ bếp trong bếp, đồ cắm trại ngoài thiên nhiên). Không mặc định quay trong phòng khách' };
+  // Một loại có vài chỗ quay: mỗi sản phẩm (tên + ảnh) một chỗ, cả video giữ nguyên chỗ đó.
+  function pickPlace(entry, seed) {
+    let h = 2166136261;
+    for (const c of String(seed)) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0;
+    return { id: entry.id, label: entry.label, at: entry.at, prompt: entry.places[h % entry.places.length] };
+  }
+  // Bối cảnh người dùng chọn; để «tự chọn» thì nhận theo chữ trong tên / điểm nổi bật sản phẩm.
+  function adScene(ad) {
+    if (!ad) return null;
+    const seed = `${ad.product}|${ad.seed || ''}`;
+    const picked = AD_SCENES.find(x => x.id === ad.scene);
+    if (picked) return pickPlace(picked, seed);
+    const has = (text, word) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${word})(?![\\p{L}\\p{N}])`, 'u').test(text);
+    // Tên sản phẩm nói lên món gì; chỉ khi tên không rõ mới xét tới điểm nổi bật.
+    for (const source of [ad.product, ad.points]) {
+      const text = String(source || '').normalize('NFC').toLowerCase();
+      const hit = text && AD_SCENES.find(x => x.words.some(word => has(text, word)));
+      if (hit) return pickPlace(hit, seed);
+    }
+    return AD_SCENE_ANY;
+  }
+  const AD_SLOW = 'Cả clip chỉ một chuyển động máy, CHẬM và êm: không lia nhanh, không xoay nhanh, không zoom giật, không rung lắc, không đổi góc đột ngột.';
   const AD_TONE = [
     { id: 'hype', label: 'Hào hứng, thuyết phục', en: 'Enthusiastic', prompt: 'hào hứng, thuyết phục nhưng không phóng đại' },
     { id: 'warm', label: 'Thân mật, chân thành', en: 'Warm & sincere', prompt: 'thân mật, chân thành như người quen giới thiệu' },
@@ -115,62 +177,62 @@
     { id: 'intro', label: 'Giới thiệu sản phẩm', en: 'Product intro', tone: 'expert', length: 30, camera: ['dolly-in', 'macro'], look: 'tvc',
       structure: 'Mở đầu bằng nhu cầu của người xem, rồi giới thiệu sản phẩm với 2–4 điểm nổi bật, kết bằng lời mời xem chi tiết.',
       shots: [
-        "Mở đầu thu hút: {p} hiện ra từ nền mờ vào vùng sáng, nằm chính giữa khung hình, nền gọn sạch, ánh sáng studio mềm.",
-        "Toàn cảnh {p} đặt trên mặt bàn sạch, ánh sáng mềm làm rõ hình dạng và màu sắc đúng như ảnh tham chiếu.",
+        "Mở đầu thu hút: {p} hiện ra rõ dần ngay {noi}, nằm chính giữa khung hình.",
+        "Toàn cảnh {p} {noi}, đúng hình dạng và màu sắc như ảnh tham chiếu; đồ mặc, đội, đi thì người mẫu đang mặc, đội, đi nó.",
         "Cận cảnh chi tiết, chất liệu và bề mặt của {p}, độ sâu trường ảnh nông, nền mờ.",
-        "Bàn tay nhẹ nhàng cầm {p} lên và xoay chậm để thấy các mặt của sản phẩm.",
-        "{p} đặt trong không gian sống phù hợp (bàn làm việc, kệ hoặc phòng khách), ánh sáng tự nhiên, bố cục gọn gàng.",
-        "Khung hình đẹp nhất của {p}: đặt chính giữa, ánh sáng điểm nhấn, nền sạch, giữ yên vài giây cho người xem nhớ sản phẩm."
+        "Người mẫu dùng {p} đúng công dụng {noi}, động tác chậm rãi, rõ ràng.",
+        "{p} đang phát huy công dụng trong tình huống thật {noi}, sản phẩm nổi bật.",
+        "Khung hình đẹp nhất của {p} {noi}: sản phẩm chính giữa, ánh sáng đẹp, giữ yên vài giây cho người xem nhớ sản phẩm."
       ] },
     { id: 'review', label: 'Review sản phẩm', en: 'Product review', tone: 'warm', length: 30, camera: ['handheld', 'macro'], look: 'ugc',
       structure: 'Giọng thân mật như người quen giới thiệu: sản phẩm này là gì, điểm đáng chú ý nhất, ai hợp dùng, rồi mời xem chi tiết. KHÔNG bịa trải nghiệm cá nhân, thời gian đã dùng hay kết quả.',
       shots: [
-        "Quay kiểu điện thoại cầm tay: người mẫu giơ {p} về phía ống kính, nhìn thẳng và mỉm cười thân thiện, bối cảnh trong nhà ánh sáng tự nhiên.",
-        "Cận cảnh {p} đặt trên bàn tay người dùng, máy quay cầm tay rung nhẹ tự nhiên.",
-        "Người mẫu xoay {p} trong tay, chỉ vào các chi tiết, nét mặt hào hứng.",
-        "{p} đặt trên bàn trong nhà cùng vài vật dụng đời thường xung quanh, quay từ góc nghiêng.",
-        "Người mẫu gật đầu hài lòng, đưa {p} lại gần ống kính.",
-        "Cận cảnh {p} trên tay người mẫu hướng về ống kính, nền mờ ấm cúng, giữ yên vài giây."
+        "Quay kiểu điện thoại: người mẫu {noi}, đang dùng {p} (đồ mặc thì mặc trên người, đồ cầm thì cầm trên tay), nhìn ống kính và mỉm cười thân thiện.",
+        "Cận cảnh {p} đang được dùng, thấy rõ chi tiết, khung hình giữ ổn định.",
+        "Người mẫu chỉ vào các chi tiết của {p}, nét mặt hào hứng.",
+        "Người mẫu dùng {p} đúng công dụng {noi}, quay từ góc nghiêng.",
+        "Người mẫu gật đầu hài lòng khi đang dùng {p}.",
+        "Cận cảnh người mẫu cùng {p} hướng về ống kính {noi}, nền mờ, giữ yên vài giây."
       ] },
     { id: 'problem', label: 'Vấn đề → giải pháp', en: 'Problem → solution', tone: 'hype', length: 30, camera: ['pull-back', 'dolly-in'], look: 'bright',
       structure: 'Mở bằng một tình huống khó chịu quen thuộc liên quan tới nhu cầu của người xem, rồi sản phẩm là cách giải quyết, nêu các điểm nổi bật, kết bằng lời mời xem chi tiết. Không phóng đại tình huống.',
       shots: [
-        "Một tình huống đời thường hơi bất tiện (người mẫu nhăn mặt, nhìn đồng hồ, bàn làm việc bừa bộn), không phóng đại.",
-        "{p} xuất hiện trong khung hình, ánh sáng sáng lên nhẹ nhàng, khung cảnh trở nên gọn gàng hơn.",
+        "Một tình huống bất tiện quen thuộc {noi} khi chưa có món này (người mẫu nhăn mặt, xoay xở), không phóng đại.",
+        "{p} xuất hiện và được đưa vào dùng, người mẫu dễ chịu hơn hẳn.",
         "Cận cảnh {p} với các chi tiết nổi bật, nền mờ, ánh sáng mềm.",
-        "Người mẫu cầm {p} lên với vẻ nhẹ nhõm, mỉm cười.",
-        "{p} nằm trong không gian sống đã gọn gàng, ánh sáng tự nhiên buổi sáng.",
-        "Khung hình đẹp nhất của {p}: đặt chính giữa, nền sạch, ánh sáng sáng và tươi, giữ yên vài giây."
+        "Người mẫu đang dùng {p} {noi} với vẻ nhẹ nhõm, mỉm cười.",
+        "{p} phát huy công dụng rõ ràng ngay trong tình huống đó.",
+        "Khung hình đẹp nhất của {p} {noi}: sản phẩm chính giữa, ánh sáng sáng và tươi, giữ yên vài giây."
       ] },
     { id: 'promo', label: 'Khuyến mãi nhanh', en: 'Quick promo', tone: 'fun', length: 15, camera: ['dolly-in', 'slow'], look: 'bright',
       structure: 'Ngắn gọn: một câu thu hút, 1–2 điểm nổi bật, nhắc đúng giá / ưu đãi người dùng đưa (nếu có), rồi kêu gọi hành động. Không tạo áp lực giả như «chỉ còn vài suất» hay «sắp hết hàng».',
       shots: [
-        "{p} xuất hiện bất ngờ giữa nền màu tươi, chuyển động năng động, nổi bật chính giữa khung hình.",
-        "Cận cảnh {p} thật nổi bật, ánh sáng rực rỡ, màu sắc đúng như ảnh tham chiếu.",
-        "Máy quay lướt nhanh quanh {p}, nhịp nhanh, vui mắt.",
-        "Người mẫu giơ {p} lên với vẻ vui tươi, nhìn thẳng vào ống kính.",
-        "{p} đặt cạnh vài vật dụng gọn gàng trên nền màu tươi, bố cục thoáng.",
-        "{p} đặt chính giữa nền màu tươi, chừa khoảng trống phía trên khung hình, giữ yên vài giây."
+        "{p} xuất hiện nổi bật chính giữa khung hình {noi}, màu sắc tươi.",
+        "Cận cảnh {p} thật nổi bật, màu sắc đúng như ảnh tham chiếu.",
+        "Máy quay đi vòng chậm quanh {p} để thấy trọn sản phẩm.",
+        "Người mẫu dùng {p} {noi} với vẻ vui tươi, nhìn thẳng vào ống kính.",
+        "{p} đang được dùng đúng công dụng, bố cục thoáng.",
+        "{p} chính giữa khung hình {noi}, chừa khoảng trống phía trên, giữ yên vài giây."
       ] },
-    { id: 'unbox', label: 'Mở hộp, nhìn kỹ', en: 'Unboxing', tone: 'warm', length: 30, camera: ['top', 'macro', 'orbit'], look: 'minimal',
+    { id: 'unbox', table: 4, label: 'Mở hộp, nhìn kỹ', en: 'Unboxing', tone: 'warm', length: 30, camera: ['top', 'macro', 'orbit'], look: 'minimal',
       structure: 'Dẫn theo từng bước: mở hộp, nhìn bao bì, cầm sản phẩm lên, xem kỹ chất liệu và chi tiết, rồi nêu điểm nổi bật và mời xem chi tiết. Chỉ tả những gì có trong thông tin người dùng đưa.',
       shots: [
         "Quay từ trên cao: hộp hoặc bao bì của {p} đặt trên mặt bàn gọn gàng, bàn tay bắt đầu mở ra.",
         "Bàn tay lấy {p} ra khỏi bao bì, nhẹ nhàng, rõ từng động tác.",
         "Cận cảnh chất liệu và chi tiết của {p} ngay sau khi mở hộp, độ sâu trường ảnh nông.",
         "{p} được xoay chậm trên mặt bàn để thấy các góc khác nhau.",
-        "{p} đặt cạnh bao bì, bố cục ngay ngắn, nhìn từ trên cao xuống.",
-        "Khung hình đẹp nhất của {p} bên cạnh bao bì, nền sạch, ánh sáng mềm, giữ yên vài giây."
+        "{p} đang được dùng đúng công dụng {noi}.",
+        "Khung hình đẹp nhất của {p} {noi}: sản phẩm chính giữa, ánh sáng mềm, giữ yên vài giây."
       ] },
     { id: 'premium', label: 'Cao cấp, tinh tế', en: 'Premium', tone: 'premium', length: 30, camera: ['slow', 'orbit', 'pull-back'], look: 'luxury',
       structure: 'Ít lời, câu ngắn, nhấn chất liệu và cảm giác sử dụng; không dùng từ rẻ, giảm sâu hay ép mua trừ khi người dùng đưa giá / ưu đãi. Kết nhẹ nhàng bằng lời mời.',
       shots: [
-        "{p} nổi lên từ nền tối, ánh sáng điểm nhấn lướt chậm qua bề mặt.",
+        "{p} hiện lên từ vùng tối {noi}, ánh sáng điểm nhấn lướt chậm qua bề mặt.",
         "Cận cảnh chất liệu và các đường nét của {p}, phản chiếu ánh sáng tinh tế, chuyển động rất chậm.",
-        "Máy quay xoay chậm quanh {p} đặt trên bệ tối, ánh sáng điểm nhấn.",
+        "Máy quay xoay chậm quanh {p} đang được dùng {noi}, ánh sáng điểm nhấn.",
         "Bàn tay nhẹ nhàng chạm vào {p}, cử chỉ chậm rãi, tinh tế.",
-        "{p} trong một không gian sang trọng, ánh đèn ấm, bố cục thoáng, ít vật thể.",
-        "Khung hình tĩnh của {p}: ánh sáng điểm nhấn, bóng đổ mềm, nền tối, giữ yên lâu."
+        "{p} trong khung cảnh đẹp và thoáng {noi}, ít vật thể.",
+        "Khung hình tĩnh của {p} {noi}: ánh sáng điểm nhấn, bóng đổ mềm, giữ yên lâu."
       ] }
   ];
   const AD_MAX_CAMERA = 3;
@@ -191,6 +253,8 @@
       length: AD_LENGTHS.includes(length) ? length : 30,
       camera,
       look: ids(AD_LOOK).has(raw.look) ? raw.look : '',
+      scene: ids(AD_SCENES).has(raw.scene) ? raw.scene : '',
+      seed: adText(raw.seed, 300),
       template: ids(AD_TEMPLATES).has(raw.template) ? raw.template : ''
     };
   }
@@ -507,7 +571,7 @@
   }
 
   // `fixed` = số giây cố định của cảnh không có lời đọc (cảnh quay quảng cáo từ ảnh).
-  function scenePrompt(voiceover, config, visual = '', fixed = 0) {
+  function scenePrompt(voiceover, config, visual = '', fixed = 0, table = false) {
     const seconds = fixed || sceneSeconds(voiceover || visual, config.seconds);
     if (config.tip) return tipScenePrompt(voiceover, config, seconds);
     const ad = config.ad;
@@ -524,6 +588,7 @@
       voiceover || '',
       '',
       ad ? `Sản phẩm quảng cáo: ${productName(ad)}. Sản phẩm hiện rõ, là trung tâm chú ý của khung hình.` : '',
+      ad && !table ? `Bối cảnh (bắt buộc): ${adScene(ad).prompt}.` : '',
       config.character ? `${ad ? 'Người mẫu' : 'Nhân vật'}: ${config.character}` : '',
       config.style ? `Phong cách hình ảnh: ${config.style}` : '',
       look ? `Phong cách quảng cáo: ${look}.` : '',
@@ -532,6 +597,7 @@
       `Chỉ một khoảnh khắc liên tục trong ${seconds} giây, không chuyển cảnh; thể hiện đúng ${ad ? 'sản phẩm, bối cảnh, hành động và cảm xúc' : 'người, nơi chốn, thời gian, hành động và nét mặt'} được nêu.`,
       ad ? 'Chuyển động: tự nhiên, mượt; không thêm tính năng, chi tiết hay công dụng mà sản phẩm không có.' : 'Chuyển động: tự nhiên, mượt; không tự thêm nhân vật, sự kiện hay địa điểm, không bỏ chi tiết quan trọng.',
       camera.length ? `Máy quay (chọn hợp với cảnh): ${camera.join('; ')}.` : 'Máy quay: khung hình rõ ràng, chuyển động nhẹ hoặc cố định.',
+      ad ? AD_SLOW : '',
       NO_SPEECH,
       ad ? 'Không thêm chữ, giá, phụ đề hay logo mới vào hình (nhãn thật trên sản phẩm giữ nguyên như ảnh).' : 'Không chèn chữ, phụ đề hoặc logo vào hình.'
     ].filter((line, index, lines) => line !== '' || (index > 0 && lines[index - 1] !== '')).join('\n');
@@ -564,9 +630,11 @@
     const list = template.shots;
     const picked = count >= list.length ? list : [...list.slice(0, count - 1), list[list.length - 1]];
     const name = productName(ad);
+    const noi = adScene(ad).at;
     return picked.map((text, index) => {
-      const visual = text.split('{p}').join(name);
-      return { title: `Cảnh ${index + 1}`, source: '', voiceover: '', visual, prompt: scenePrompt('', config, visual, seconds), durationSeconds: seconds, fixedSeconds: seconds, shot: true };
+      const table = list.indexOf(text) < (template.table || 0);
+      const visual = text.split('{p}').join(name).split('{noi}').join(noi);
+      return { title: `Cảnh ${index + 1}`, source: '', voiceover: '', visual, prompt: scenePrompt('', config, visual, seconds, table), durationSeconds: seconds, fixedSeconds: seconds, shot: true };
     });
   }
 
@@ -591,6 +659,7 @@
     if (ad.offer) lines.push(`Giá / ưu đãi (chỉ để hiểu, không vẽ chữ giá lên hình): ${ad.offer}`);
     if (camera.length) lines.push(`Chuyển động máy quay đã chọn: ${camera.join('; ')}`);
     if (look) lines.push(`Phong cách quảng cáo: ${look}`);
+    lines.push(`Bối cảnh bắt buộc của mọi cảnh: ${adScene(ad).prompt}.`, AD_SLOW);
     return lines.length ? ['', 'THÔNG TIN QUẢNG CÁO (do người dùng cung cấp):', ...lines] : [];
   }
 
@@ -1441,5 +1510,5 @@
     return entries.map((entry, index) => `${index + 1}\n${srtTime(entry.start)} --> ${srtTime(entry.end)}\n${entry.text}\n`).join('\n');
   }
 
-  return { refreshPrompt, hasShapeLock, hasStyleLine, hasNarratorLine, narratorLine, mainOf, isLocked, styleLine, knownLook, LOOKS, setRate, ASPECTS, AD_CAMERA, AD_LOOK, AD_TONE, AD_LENGTHS, AD_TEMPLATES, adShotPlan, planAdShots, AD_MAX_CAMERA, adOptions, buildAdScriptInstruction, scriptFromReply, stripStepLabels, TIP_MINUTES, PLANT_MINUTES, HIST_MINUTES, TIP_SECS, tipPlan, tipParts, buildTipScriptInstruction, tipScriptFromReply, tipTrim, tipCheck, tipFix, MAX_SECONDS, MIN_SECONDS, sceneSeconds, sceneFloor, shortRuns, shortFix, NO_SPEECH, CHARS_PER_SECOND, options, detectLanguage, charsPerSecond, estimateSeconds, speechText, storyText, storyUnits, groupRanges, splitSentences, scriptVoice, scenePrompt, planStory, lockLine, buildMuseInstruction, buildUnderstandInstruction, parseUnderstanding, understandRanges, understandingText, parseReply, parseMuseReply, assembleScenes, scenesFromReply, checkAgainstScript, alignToScript, lintScenes, motionIssues, stripBeatTags, tipImagePrompt, finalImagePrompt, tipStartLine, subtitleChunks, srtTime, toSrt };
+  return { refreshPrompt, hasShapeLock, hasStyleLine, hasNarratorLine, narratorLine, mainOf, isLocked, styleLine, knownLook, LOOKS, setRate, ASPECTS, AD_CAMERA, AD_LOOK, AD_SCENES, adScene, AD_TONE, AD_LENGTHS, AD_TEMPLATES, adShotPlan, planAdShots, AD_MAX_CAMERA, adOptions, buildAdScriptInstruction, scriptFromReply, stripStepLabels, TIP_MINUTES, PLANT_MINUTES, HIST_MINUTES, TIP_SECS, tipPlan, tipParts, buildTipScriptInstruction, tipScriptFromReply, tipTrim, tipCheck, tipFix, MAX_SECONDS, MIN_SECONDS, sceneSeconds, sceneFloor, shortRuns, shortFix, NO_SPEECH, CHARS_PER_SECOND, options, detectLanguage, charsPerSecond, estimateSeconds, speechText, storyText, storyUnits, groupRanges, splitSentences, scriptVoice, scenePrompt, planStory, lockLine, buildMuseInstruction, buildUnderstandInstruction, parseUnderstanding, understandRanges, understandingText, parseReply, parseMuseReply, assembleScenes, scenesFromReply, checkAgainstScript, alignToScript, lintScenes, motionIssues, stripBeatTags, tipImagePrompt, finalImagePrompt, tipStartLine, subtitleChunks, srtTime, toSrt };
 });

@@ -53,6 +53,7 @@ class Queue {
     this.jobs=jobs.map((j,index)=>({...j,kind:kindOf(j.kind),order:Number.isSafeInteger(j.order)&&j.order>0?j.order:index+1,status:j.status==='running'?'interrupted':j.status}));
     this.save=save;this.run=run;this.notify=notify;this.active=false;this.paused=true;this.kind=null;this.concurrency=concurrency;this.writes=Promise.resolve();this.controllers=new Map();this.cancels=new Map();this.runningPromise=null;
     this.noVideo=new Set();this.failedJobs=new Set();this.onCancelled=onCancelled;
+    this.only=0;   // >0: người dùng chọn «Chỉ TK n», mọi cảnh chạy ở đúng tài khoản đó
     this.accounts=accounts;this.exhausted=new Map();if(gateWaitMs!==undefined)this.gateWaitMs=gateWaitMs;
     this.autoSwitch=autoSwitch;   // {ms, max, pollMs, hold(job), done(job, fromAccount)}: cảnh chờ quá ms thì tự «Thử TK khác»
   }
@@ -79,13 +80,14 @@ class Queue {
   accountTotal(){return Math.max(1,Number(typeof this.accounts==='function'?this.accounts():this.accounts)||this.concurrency||1);}
   exhaustedAccounts(){const now=Date.now();for(const [a,t] of this.exhausted)if(t<=now)this.exhausted.delete(a);return [...this.exhausted.keys()];}
   isExhausted(account){return this.exhaustedAccounts().includes(Number(account));}
-  allExhausted(){return this.exhaustedAccounts().length>=this.accountTotal();}
+  allExhausted(){return this.only?this.isExhausted(this.only):this.exhaustedAccounts().length>=this.accountTotal();}
   nextExhaustedAt(){return Math.min(...this.exhausted.values());}
   videoBlocked(job,account){
     return job.provider!=='flow'&&!isPhoto(job)&&this.noVideo.has(Number(account));
   }
   videoSlots(job){
-    return Array.from({length:this.accountTotal()},(_,i)=>i+1).filter(a=>!this.videoBlocked(job,a)&&!(chained(job)&&this.isExhausted(a)));
+    const list=this.only?[this.only]:Array.from({length:this.accountTotal()},(_,i)=>i+1);
+    return list.filter(a=>!this.videoBlocked(job,a)&&!(chained(job)&&this.isExhausted(a)));
   }
   async publish(){const p=this.writes.then(()=>this.save(this.jobs));this.writes=p.catch(()=>{});await p;this.notify(this.jobs);}
   async add(items){
@@ -266,7 +268,7 @@ class Queue {
         job.stageMessage='TK '+from+' chưa hỗ trợ video · đang chờ tài khoản khác';
         if(!this.videoSlots(job).length){
           job.status=job.stage='failed';
-          job.error=job.stageMessage='Không còn tài khoản tạo được video. Kiểm tra tài khoản rồi bấm Tiếp tục.';
+          job.error=job.stageMessage=this.only?'TK '+this.only+' chưa tạo được video. Đổi tài khoản ở ô «Tạo bằng» rồi bấm Tiếp tục.':'Không còn tài khoản tạo được video. Kiểm tra tài khoản rồi bấm Tiếp tục.';
         }
       }else if(error?.code==='MUSE_SAVE_ONLY'&&!controller.signal.aborted){
         job.status=job.stage='failed';job.saveOnly=true;job.error=job.stageMessage=error.message;

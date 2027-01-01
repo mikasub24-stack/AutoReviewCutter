@@ -109,7 +109,7 @@ const accountTag = index => `TK${Number(index) + 1}`;
 const accountTitle = (index, pageTitle) => { const t = String(pageTitle || '').replace(/^TK\d+\s*[·\-—]\s*/, '').trim(); return `${accountTag(index)} · ${t || 'Muse'}`; };
 const resettingAccounts = new Set(), accountResets = new Map();
 const AUTO_SWITCH_MINUTES = 10;   // cảnh chờ Muse quá chừng này mà chưa có kết quả thì tự chuyển sang tài khoản khác (cần chạy song song từ 2 tài khoản)
-const defaults = { language:'en', accountSessionIds:{}, dispatchMode:'parallel', cooldownSeconds:3, messageSelector:'', stopSelector:'', attachmentReadySelector:'', browserChoice: 'builtin', browserPath: '', output: '', autoMerge: false, autoPackage: false, ffmpeg: 'ffmpeg', restoreStories: {}, accountCount: 2, composer: 'textarea, [contenteditable="true"][role="textbox"], [contenteditable="true"][data-placeholder]', fileInput: 'input[type="file"]', submit: '', video: 'video', image: 'img', timeoutMinutes: 15, flowProjectUrl: '', flowParallel: 3, flowModel: 'lite', proxyMode: 'off', proxyCustom: '' };
+const defaults = { language:'en', accountSessionIds:{}, createAccount:0, dispatchMode:'parallel', cooldownSeconds:3, messageSelector:'', stopSelector:'', attachmentReadySelector:'', browserChoice: 'builtin', browserPath: '', output: '', autoMerge: false, autoPackage: false, ffmpeg: 'ffmpeg', restoreStories: {}, accountCount: 2, composer: 'textarea, [contenteditable="true"][role="textbox"], [contenteditable="true"][data-placeholder]', fileInput: 'input[type="file"]', submit: '', video: 'video', image: 'img', timeoutMinutes: 15, flowProjectUrl: '', flowParallel: 3, flowModel: 'lite', proxyMode: 'off', proxyCustom: '' };
 function ui(vi,en){return settings?.language==='vi'?vi:en;}
 async function atomic(file, data) { await fs.writeFile(file + '.tmp', typeof data === 'string' ? data : JSON.stringify(data, null, 2)); await fs.rename(file + '.tmp', file); }
 // Mẹo Mộc: thư mục Muse đã viết có script.json mà chưa có video dài .mp4 thì còn dở, bấm «Làm tiếp» là dựng tiếp không viết lại.
@@ -493,25 +493,36 @@ function hasSavedLogin(index) {
   if (settings.browserChoice !== 'builtin') return false;
   try { return require('node:fs').existsSync(path.join(app.getPath('userData'), 'account-sessions', `account-${index + 1}.enc`)); } catch { return false; }
 }
-function leaseMuseAccount(owner) {
-  if (testing || starting || stopping || externalLaunches.size || resettingAccounts.size || opening.size) return null;
-  // Các việc viết / phân tích đều thuê tài khoản qua museLeases nên tài khoản 1 không còn bị coi là bận chỉ vì có việc đang chạy ở tài khoản khác.
-  const taken = takenAccounts({ leases: [...museLeases.keys()], queueActive: queue.active, jobs: queue.jobs, accountCount: settings.accountCount });
-  const isOpen = i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); };
-  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, prefer: orderAccounts({ user: userMuseAccount, preferred: preferredMuseAccounts(), isOpen, max: MAX_ACCOUNTS }), isOpen, canOpen: hasSavedLogin, unusable: unusableMuseAccounts() });
-  if (pick < 0) return null;
+// Ô «Tạo bằng»: 0 = tự chọn; n = mọi việc (viết, phân tích, tạo cảnh) chỉ dùng TK n.
+function onlyAccount() {
+  const n = Math.trunc(Number(settings.createAccount) || 0);
+  return n >= 1 && n <= MAX_ACCOUNTS ? n : 0;
+}
+function museLease(pick, owner) {
   museLeases.set(pick, owner); notify();
   let released = false;
   const release = () => { if (released) return; released = true; if (museLeases.get(pick) === owner) museLeases.delete(pick); notify(); };
   // fail(): tài khoản này không dùng được (thiếu ô chat / chưa đăng nhập) → nhả tài khoản và bỏ qua nó một lúc.
   return { index: pick, release, good() { goodMuseAccounts.delete(pick); goodMuseAccounts.add(pick); badMuseAccounts.delete(pick); rememberMuseAccount(pick, true); }, fail() { goodMuseAccounts.delete(pick); badMuseAccounts.set(pick, Date.now() + BAD_ACCOUNT_MS); rememberMuseAccount(pick, false); release(); } };
 }
+function leaseMuseAccount(owner) {
+  if (testing || starting || stopping || externalLaunches.size || resettingAccounts.size || opening.size) return null;
+  const only = onlyAccount();   // đã chọn đích danh thì không nhảy sang tài khoản khác
+  if (only) return museLeases.has(only - 1) || (queue.active && queue.only === only) ? null : museLease(only - 1, owner);
+  // Các việc viết / phân tích đều thuê tài khoản qua museLeases nên tài khoản 1 không còn bị coi là bận chỉ vì có việc đang chạy ở tài khoản khác.
+  const taken = takenAccounts({ leases: [...museLeases.keys()], queueActive: queue.active, jobs: queue.jobs, accountCount: settings.accountCount });
+  const isOpen = i => { const browser = browsers.get(i); return Boolean(browser && !browser.isDestroyed() && browser.museStarted); };
+  const pick = pickAccount({ taken, max: MAX_ACCOUNTS, prefer: orderAccounts({ user: userMuseAccount, preferred: preferredMuseAccounts(), isOpen, max: MAX_ACCOUNTS }), isOpen, canOpen: hasSavedLogin, unusable: unusableMuseAccounts() });
+  if (pick < 0) return null;
+  return museLease(pick, owner);
+}
 // Ảnh bìa: dùng cửa sổ Muse đang mở và đã vào được (anh tự mở hay tool đã mở), không mở thêm tài khoản khác.
 function leaseOpenMuseAccount(owner) {
   if (testing || starting || stopping || externalLaunches.size || resettingAccounts.size || opening.size) return null;
   const taken = new Set(takenAccounts({ leases: [...museLeases.keys()], queueActive: queue.active, jobs: queue.jobs, accountCount: settings.accountCount }));
   const isOpen = i => { const b = browsers.get(i); return Boolean(b && !b.isDestroyed() && b.museStarted); };
-  const order = [...(userMuseAccount != null ? [userMuseAccount] : []), ...goodMuseAccounts, ...Array.from({ length: MAX_ACCOUNTS }, (_, i) => i)];
+  const only = onlyAccount();
+  const order = only ? [only - 1] : [...(userMuseAccount != null ? [userMuseAccount] : []), ...goodMuseAccounts, ...Array.from({ length: MAX_ACCOUNTS }, (_, i) => i)];
   const pick = order.find(i => isOpen(i) && !taken.has(i) && !(badMuseAccounts.get(i) > Date.now()));
   if (pick == null) return null;
   museLeases.set(pick, owner); notify();
@@ -864,8 +875,9 @@ async function runJobOnce(job,worker,signal,{recover=false}={}) {
   };
   const want=Math.trunc(Number(job.wantAccount)||0);delete job.wantAccount;   // «Thử TK khác» có chọn đích danh tài khoản
   // oneOff: việc lẻ (ảnh bìa) chạy trên tài khoản vừa thuê, kể cả tài khoản ngoài số luồng đang chọn.
-  const slot=want>=1&&want<=(job.oneOff?MAX_ACCOUNTS:settings.accountCount)?want-1:pinned&&job.account?Number(job.account)-1:settings.dispatchMode==='parallel'?worker:pickNext();
-  if(job.oneOff)validLoginAccount(slot);else validAccount(slot);
+  const only=recover||job.oneOff?0:queue.only;   // «Chỉ TK n»: cảnh mới hay gửi lại đều chạy ở TK n; lấy lại video đã gửi thì vẫn ở tài khoản cũ
+  const slot=want>=1&&want<=(job.oneOff?MAX_ACCOUNTS:settings.accountCount)?want-1:only?only-1:pinned&&job.account?Number(job.account)-1:settings.dispatchMode==='parallel'?worker:pickNext();
+  if(job.oneOff||only||recover)validLoginAccount(slot);else validAccount(slot);
   const muse=browsers.get(slot),check=()=>{if(signal.aborted)throw stoppedError();},step=p=>abortable(p,signal);
   check();job.account=slot+1;assertMuse(muse);muse.pinPage?.(job.id);
   const profileKey=accountProfileKey(slot),currentSession=sessionId(profileKey);
@@ -2000,13 +2012,15 @@ app.whenReady().then(async () => {
       if(!queue.active&&queue.gate(job)!=='ready')throw Error('Chưa có ảnh hoặc khung cuối cho cảnh này. Tạo xong cảnh tham chiếu trước rồi bấm Tạo lại.');
       const oldIndex=Math.max(0,Number(job.account||1)-1);
       if(want&&want!==Number(job.account||0)){job.account=want;delete job.avoidAccounts;delete job.wantAccount;}   // gắn cảnh sang tài khoản được chọn; «tránh» cũ không còn đúng nữa
-      const index=Math.max(0,Number(job.account||1)-1);validAccount(index);
+      const only=want||queue.active?0:onlyAccount();
+      if(only)job.account=only;
+      const index=Math.max(0,Number(job.account||1)-1);if(only||(queue.active&&queue.only===index+1))validLoginAccount(index);else validAccount(index);
       // Cảnh dọn nhà đã loại khỏi video mà được tạo lại: bản mới là bản người dùng muốn dùng, đưa lại vào video.
       const reinclude=async()=>{const em=job.kind==='restore'?settings.restoreStories?.[job.storyId]:null;if(em?.excluded?.length){em.excluded=em.excluded.filter(n=>Number(n)!==Number(job.number));await save();}};
       // Cả lô đang chạy: không bắt người dùng dừng lô. Xếp lại đúng cảnh này, worker rảnh (đúng tab tài khoản cũ) nhặt ngay.
       if(queue.active){
         if(queue.kind&&job.kind!==queue.kind)throw Error('Hàng đợi đang chạy loại việc khác. Chờ xong hoặc dừng rồi tạo lại cảnh này.');
-        if(Number(job.account||0)>settings.accountCount)throw Error('Cảnh này gắn với tài khoản '+job.account+'. Chọn đủ tài khoản trước khi tạo lại.');
+        if(!queue.only&&Number(job.account||0)>settings.accountCount)throw Error('Cảnh này gắn với tài khoản '+job.account+'. Chọn đủ tài khoản trước khi tạo lại.');
         await reinclude();
         if(job.kind==='video')invalidateOutputs();
         await queue.requeue(id);
@@ -2018,6 +2032,7 @@ app.whenReady().then(async () => {
         await licenseManager.ensureAllowed();await openMuse(index);
         if(epoch!==runEpoch||flushingQuit||stopping)return snapshot();
         await reinclude();
+        queue.only=only;
         if(job.kind==='video')invalidateOutputs();queue.regenerate(id).catch(e=>dialog.showErrorBox(ui('Tạo lại','Regenerate'),e.message)).finally(notify);
       }finally{starting=false;notify();}
       return snapshot();
@@ -2028,6 +2043,7 @@ app.whenReady().then(async () => {
       if(stopping||merging||packaging)throw Error('Chờ xử lý hiện tại hoàn tất.');
       const job=queue.jobs.find(j=>j.id===id);
       if(!job||job.status!=='running')throw Error('Cảnh này không còn đang chạy.');
+      if(mode==='other'&&queue.only)throw Error('Đang chọn «Chỉ TK '+queue.only+'». Đổi ô «Tạo bằng» sang Tự động để chuyển cảnh sang tài khoản khác.');
       if(mode==='other'&&settings.accountCount<2)throw Error('Cần chạy song song từ 2 tài khoản trở lên để chuyển cảnh sang tài khoản khác.');
       const want=mode==='other'?Math.trunc(Number(data?.account)||0):0;   // 0 = để hàng đợi tự chọn tài khoản khác
       if(want&&(want<1||want>settings.accountCount))throw Error('Chọn tài khoản từ 1 đến '+settings.accountCount+'.');
@@ -2150,6 +2166,14 @@ app.whenReady().then(async () => {
       shell.showItemInFolder?.(result.filePath);return true;
     },
     logoutAccount: async index => {await logoutAccount(Number(index??0));return snapshot();},
+    createAccount: async value => {
+      const n=Math.trunc(Number(value)||0);
+      if(n<0||n>MAX_ACCOUNTS)throw Error('Tài khoản không hợp lệ.');
+      if(queue.active||starting||stopping)throw Error('Dừng hàng đợi rồi mới đổi tài khoản tạo.');
+      settings.createAccount=n;queue.only=0;
+      if(n){userMuseAccount=n-1;badMuseAccounts.delete(n-1);closedMuseAccounts.delete(n-1);queue.exhausted.delete(n);}
+      await save();notify();return snapshot();
+    },
     crewProgramStart,
     crewProgramOpen: async()=>{const out=settings.crewProgram?.outputFile;if(!out)throw Error('Chưa có video MP4.');await fs.access(out);shell.showItemInFolder(out);return true;},
     crewProgramStop: async()=>{if(crewProgramInFlight&&settings.crewProgram?.phase==='clips'){crewProgramStopRequested=true;if(queue.kind==='crew'&&queue.active)await stopAll();}return snapshot();},
@@ -2174,8 +2198,9 @@ app.whenReady().then(async () => {
         const flowMode=pendingRestore.some(j=>j.provider==='flow');
         const thumbOnly=pendingRestore.length>0&&pendingRestore.every(j=>j.phase==='image'&&j.number>=restorePlan.THUMB_NUMBER);   // chỉ còn việc tạo thumbnail: mở 1 trình duyệt là đủ
         if(flowMode&&pendingRestore.some(j=>j.provider!=='flow'))throw Error('Hàng đợi đang có cảnh chạy bằng Flow lẫn cảnh chạy bằng Muse. Chạy xong hoặc xóa một loại trước.');
+        const only=flowMode?0:onlyAccount();
         if(flowMode){await ensureFlowBrowser();if(epoch!==runEpoch||flushingQuit)return snapshot();}
-        else await Promise.all(Array.from({length:thumbOnly?1:settings.accountCount},async(_,index)=>{
+        else await Promise.all((only?[only-1]:Array.from({length:thumbOnly?1:settings.accountCount},(_,i)=>i)).map(async index=>{
           if(epoch!==runEpoch||flushingQuit)return;
           if(opening.has(index))await opening.get(index);
           const browser=browsers.get(index);if(!browser||browser.isDestroyed()||!browser.museStarted)await openMuse(index);
@@ -2184,11 +2209,12 @@ app.whenReady().then(async () => {
         if(epoch!==runEpoch||flushingQuit)return snapshot();
         if(settings.autoMerge&&kind==='video') await checkTools(settings.ffmpeg);
         if(epoch!==runEpoch || flushingQuit || queue.active || merging || packaging || resettingAccounts.size) return snapshot();
-        const unavailable=queue.jobs.find(j=>j.kind===kind&&(!scope||j.storyId===scope)&&j.account>settings.accountCount&&(['failed','interrupted'].includes(j.status)||j.resumeMode));
+        const unavailable=!only&&queue.jobs.find(j=>j.kind===kind&&(!scope||j.storyId===scope)&&j.account>settings.accountCount&&(['failed','interrupted'].includes(j.status)||j.resumeMode));
         if(unavailable)throw Error('Cảnh đang dở gắn với tài khoản '+unavailable.account+'. Chọn đủ tài khoản trước khi Tiếp tục.');
         queue.prepareResume(kind,{storyId:scope});
         if(!data?.auto){queue.exhausted.clear();badMuseAccounts.clear();}   // người dùng bấm chạy tay: thử lại mọi tài khoản, kể cả tài khoản đang nghỉ
-        queue.concurrency=flowMode?settings.flowParallel:thumbOnly?1:settings.dispatchMode==='parallel'?settings.accountCount:1;
+        queue.only=only;
+        queue.concurrency=flowMode?settings.flowParallel:only||thumbOnly?1:settings.dispatchMode==='parallel'?settings.accountCount:1;
         if(kind==='restore'&&queue.concurrency>1){try{const n=await resegmentRestore(queue.concurrency);if(n)notify();}catch{}}
         // Đang chạy mà có ô rảnh (đoạn của ô đó đã xong, đoạn khác còn dài): chia nốt phần còn lại của đoạn dài cho ô rảnh, để các ô «xoay vòng» sang chỗ còn việc.
         clearTimeout(rebalanceTimer);rebalanceTimer=null;const rebalanceNow=++rebalanceEpoch;

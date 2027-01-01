@@ -84,8 +84,8 @@ const { chromium } = require('playwright-core'), http = require('http'), fs = re
     assert.equal(await page.locator('#adTone').inputValue(), 'expert');
     assert.equal(await page.locator('#adCamera .chip[aria-pressed=true]').count(), 2);
     assert.deepEqual(await pressed('adLook'), ['Quảng cáo TVC']);
-    for (const sel of ['#adCamera', '#adLook', '#adProduct', '#adWrite', '#storyScript', '#storyOptionsRow', '#storyAnalyze', '#storyMuse']) assert.equal(await page.locator(sel).isHidden(), true, sel + ' phải được cất khi chưa mở «Tùy chỉnh thêm»');
-    for (const sel of ['#adTemplate', '#adLength', '#storyAspect', '#adQuick', '#storyInfo', '#storyScenes']) assert.equal(await page.locator(sel).evaluate(e => e.getClientRects().length > 0 || e.id === 'storyScenes'), true, sel);
+    for (const sel of ['#adCamera', '#adLook', '#adWrite', '#storyScript', '#storyOptionsRow', '#storyAnalyze', '#storyMuse']) assert.equal(await page.locator(sel).isHidden(), true, sel + ' phải được cất khi chưa mở «Tùy chỉnh thêm»');
+    for (const sel of ['#adTemplate', '#adProduct', '#adScene', '#adSceneNote', '#adLength', '#storyAspect', '#adQuick', '#storyInfo', '#storyScenes']) assert.equal(await page.locator(sel).evaluate(e => e.getClientRects().length > 0 || e.id === 'storyScenes'), true, sel);
     // Chế độ kể chuyện không bị ảnh hưởng: ô câu chuyện luôn hiện.
     await page.locator('#modeStory').click();
     assert.equal(await page.locator('#storyScript').isVisible(), true); assert.equal(await page.locator('#storyAnalyze').isVisible(), true);
@@ -154,7 +154,8 @@ const { chromium } = require('playwright-core'), http = require('http'), fs = re
     assert.match(await page.locator('#storyInfo').textContent(), /Muse đã viết lời quảng cáo\. Đọc và sửa/);
     const write = (await called('storyAdWrite')).at(-1).data;
     assert.equal(write.reference, true); assert.equal(write.seconds, 10); assert.equal(write.aspect, '16:9');
-    assert.deepEqual(write.ad, { product: 'Bình giữ nhiệt Aqua 500ml', points: 'Giữ nóng 12 giờ\nNắp chống tràn', audience: 'Dân văn phòng', offer: '', cta: 'Bấm vào giỏ hàng để xem chi tiết', tone: 'warm', length: 45, camera: ['macro', 'orbit'], look: 'ugc', template: 'intro' });
+    assert.match(write.ad.seed, /\S/, 'ảnh sản phẩm quyết định chỗ quay'); delete write.ad.seed;
+    assert.deepEqual(write.ad, { product: 'Bình giữ nhiệt Aqua 500ml', points: 'Giữ nóng 12 giờ\nNắp chống tràn', audience: 'Dân văn phòng', offer: '', cta: 'Bấm vào giỏ hàng để xem chi tiết', tone: 'warm', length: 45, camera: ['macro', 'orbit'], look: 'ugc', scene: '', template: 'intro' });
     assert.equal(dialogs.length, 0, 'ô trống thì không hỏi xác nhận');
 
     // 6. Viết lại khi ô đã có chữ → hỏi xác nhận, thay lời, xóa cảnh cũ.
@@ -226,6 +227,13 @@ const { chromium } = require('playwright-core'), http = require('http'), fs = re
     assert.match(shot, /^Tạo video quảng cáo sản phẩm dài 6 giây, tỷ lệ 16:9/); assert.match(shot, /Sản phẩm quảng cáo: Bình giữ nhiệt Aqua 500ml/);
     assert.match(shot, /Máy quay \(chọn hợp với cảnh\): chuyển động quay chậm[^\n]*; máy quay xoay chậm[^\n]*; máy quay lùi ra từ từ/);
     assert.match(shot, /Phong cách quảng cáo: sang trọng/); assert.match(shot, /như trong ảnh tham chiếu/); assert.match(shot, /Audio: no speech/);
+    assert.match(shot, /không lia nhanh/);
+    const firstPrompt = () => page.locator('#storyScenes .draftRow').nth(0).locator('textarea').nth(1).inputValue();
+    await page.locator('#adScene button', { hasText: 'Ngoài trời mưa' }).click();
+    await page.waitForFunction(() => /Bối cảnh \(bắt buộc\): ngoài trời đang mưa/.test(document.querySelectorAll('#storyScenes .draftRow textarea')[1].value));
+    assert.match(await firstPrompt(), /ở ngoài trời đang mưa/);
+    await page.locator('#adScene button', { hasText: 'Tự chọn theo sản phẩm' }).click();
+    await page.waitForFunction(() => !/ngoài trời đang mưa thật/.test(document.querySelectorAll('#storyScenes .draftRow textarea')[1].value));
     assert.equal(await page.locator('#storyScenes .storyTag:visible').count(), 0);
     await page.waitForTimeout(400);
     assert.doesNotMatch(await page.locator('#storyCheck').textContent(), /prompt mẫu|Chưa khớp/);
@@ -317,11 +325,11 @@ const { chromium } = require('playwright-core'), http = require('http'), fs = re
     assert.deepEqual(await page.locator('#adCamera .chip').allTextContents(), ['Macro close-up', 'Dolly in', 'Pull back', 'Orbit', 'Pan', 'Top-down', 'Slow motion', 'Handheld', 'Static']);
     assert.deepEqual(await page.locator('#adTemplate .chip').allTextContents(), ['Product intro', 'Product review', 'Problem → solution', 'Quick promo', 'Unboxing', 'Premium']);
     assert.equal(await page.locator('#adQuick').textContent(), 'Create ad from photo');
-    assert.match(await page.locator('.adMore summary').textContent(), /More options: product name, camera, look, narration \(optional\)/);
+    assert.match(await page.locator('.adMore summary').textContent(), /More options: camera, look, narration \(optional\)/);
     assert.deepEqual(await page.locator('#adLook .chip').allTextContents(), ['TV commercial', 'Cinematic', 'Everyday review (UGC)', 'Minimal, plain background', 'Bright and young', 'Luxury']);
     assert.equal(await page.locator('#adTone option').first().textContent(), 'Enthusiastic, persuasive');
     assert.match(await page.locator('#storyRefInfo').textContent(), /No product image chosen/);
-    assert.equal(await page.locator('#adProduct').getAttribute('placeholder'), 'e.g. Aqua 500 ml thermos bottle');
+    assert.equal(await page.locator('#adProduct').getAttribute('placeholder'), 'E.g. two-piece raincoat, men’s shirt, women’s gym set');
     assert.match(await page.locator('#storyScript').getAttribute('placeholder'), /^Optional\. For a voice and subtitles, open “More options” and click “Muse writes the ad script”/);
     // Đang viết (kể cả khi giao diện vừa tải lại): nút và tiến độ đúng, có dịch tiếng Anh.
     await page.evaluate(() => { window.s.story.analyze = { busy: true, kind: 'write', progress: 'Viết lời quảng cáo · Muse đang viết…', part: 0, parts: 1, error: '' }; window.push(); });

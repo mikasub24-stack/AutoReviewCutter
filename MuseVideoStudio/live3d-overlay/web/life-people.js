@@ -5,6 +5,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { clothTint, tintGLSL } from './life-variety.js';
 import { blob } from './life-fx.js';
+import { setupActing, act } from './life-acting.js';
+import { setupGait, gait } from './life-gait.js';
 
 // vai -> mô hình (chọn theo mã nhân vật khi một vai có nhiều mô hình), chiều cao (m), độ còng lưng, kính
 export const CAST = {
@@ -28,7 +30,7 @@ for (const [S, s] of [['Left', 'L'], ['Right', 'R']]) {
     [S + 'Hand' + f + '1', s + '_Finger' + i, S + 'Hand' + f + '2'], [S + 'Hand' + f + '2', s + '_Finger' + i + '1', S + 'Hand' + f + '3'], [S + 'Hand' + f + '3', s + '_Finger' + i + '2', 'prev']));
   PAIRS.push([S + 'UpLeg', s + '_Thigh', S + 'Leg'], [S + 'Leg', s + '_Calf', S + 'Foot'], [S + 'Foot', s + '_Foot', null], [S + 'ToeBase', s + '_Toe0', null]);
 }
-const STOOP = { Spine1: .05, Spine2: .11, Neck: .12, Head: .03 };
+const STOOP = { Spine1: .03, Spine2: .07, Neck: .06, Head: 0 };
 
 export async function loadPeople(tl, base = './assets/people/') {
   if (!tl || tl.era || tl.look === 'toon') return null;
@@ -90,12 +92,12 @@ class People {
       if (!sb || !tb || !sr || !tr) continue;
       let adj = Q();
       if (child === 'prev') adj = (links.length ? links[links.length - 1].adj : Q()).clone();
-      else if (child) {
+      else if (child && !/^(Spine|Neck)/.test(from)) {   // lưng, cổ giữ độ cong của chính người đó: ép theo h01 thì gù lưng, rụt cổ
         const sc = src.get('mixamorig' + child), pair = PAIRS.find(x => x[0] === child), tc = pair ? rest.get('Bip01_' + pair[1]) : null;
         if (sc && tc) adj.setFromUnitVectors(tc.p.clone().sub(tr.p).normalize(), sc.p.clone().sub(sr.p).normalize());
       }
       adjOf.set(from, adj);
-      links.push({ from, sb, tb, adj, srcRestInv: sr.q.clone().invert(), tgtRest: adj.clone().multiply(tr.q), thigh: /UpLeg$/.test(from) ? tr.p.clone() : null });
+      links.push({ from, sb, tb, restLocal: tb.quaternion.clone(), adj, srcRestInv: sr.q.clone().invert(), tgtRest: adj.clone().multiply(tr.q), thigh: /UpLeg$/.test(from) ? tr.p.clone() : null });
     }
     if (!links.length || links[0].from !== 'Hips') return;
     // Người hay đứng ngược sáng (nắng chiếu từ cửa sổ phía sau): cho da, quần áo sáng thêm, cảnh phía sau giữ nguyên.
@@ -117,16 +119,14 @@ class People {
     const foot = blob(.62, .62, .5); a.root.add(foot);
     a.m.traverse(o => { if (o.isSkinnedMesh) o.visible = false; });
     a.root.add(body);
-    const lids = [];
-    for (const side of ['L', 'R']) for (const [part, dy] of [['Top', -.0075], ['Bottom', .002]]) {
-      const b = find(body, 'Bip01_' + side + 'EyeBlink' + part);
-      if (b) lids.push({ b, base: b.position.clone(), d: new THREE.Vector3(0, dy, 0).applyQuaternion(b.parent.getWorldQuaternion(Q()).invert()).divideScalar(b.parent.getWorldScale(V()).x || 1) });
-    }
     const hips = src.get('mixamorigHips'), pelvis = rest.get('Bip01_Pelvis');
     a.person = {
-      foot, body, links, lids, k, stoop: look.stoop || 0, hipsRest: hips.p.clone(), pelvisRest: pelvis.p.clone(), phase: (hash(row.id) % 1000) / 1000 * 4,
+      foot, body, links, k, stoop: look.stoop || 0, hipsRest: hips.p.clone(), pelvisRest: pelvis.p.clone(), 
       update: story2 => this.update(story2, a), legs: null, T: 0, by: Object.fromEntries(links.map(l => [l.from, l])), kneeY: rest.get('Bip01_L_Calf').p.y,
     };
+    setupActing(a.person, body, row.id);
+    setupGait(a.person, body, rest, /^elder/.test(row.role || ''));
+    a.fade = .8;   /* đổi dáng chậm rãi, không bật sang dáng mới */
     a.m.updateMatrixWorld(true);
   }
 
@@ -139,7 +139,9 @@ class People {
     const dt = Math.max(0, (story.T || 0) - P.T); P.T = story.T || 0;
     const low = /sit|kneel|crouch|lie|prone|crawl|duck|pick|get_up|roll/.test(a.cur || '');
     const aim = low ? 0 : a.walking ? .42 : 1;
-    P.legs = P.legs == null || dt <= 0 || dt > .5 ? aim : P.legs + THREE.MathUtils.clamp(aim - P.legs, -dt * 3, dt * 3);
+    const rate = a.trans ? 1.5 : 3;   // đứng lên, ngồi xuống thì chân và hông đi thong thả, khởi động êm
+    P.legs = P.legs == null || dt <= 0 || dt > .5 ? aim : P.legs + THREE.MathUtils.clamp(aim - P.legs, -dt * rate, dt * rate);
+    const soft = P.legs * P.legs * (3 - 2 * P.legs);
     // Các clip của h01 xoay lệch thân trên khoảng 55 độ so với hướng đi / ngồi của chân: xoay thân, đầu, tay về thẳng hướng.
     const sideYaw = (l, r) => { const L = P.by[l], R = P.by[r]; if (!L || !R) return 0; const v = L.sb.getWorldPosition(V()).sub(R.sb.getWorldPosition(V())).applyQuaternion(srcInv); return Math.atan2(-v.z, v.x); };
     const twist = (sideYaw('LeftUpLeg', 'RightUpLeg') + sideYaw('LeftArm', 'RightArm')) / 2;
@@ -150,10 +152,15 @@ class People {
       const want = d.clone().multiply(L.tgtRest);
       const leg = /(UpLeg|Leg|Foot|ToeBase)$/.test(L.from);
       if (!leg) want.premultiply(fix);
+      const mv = P.gait ? P.gait.move : 0;   // đang đi: lưng thẳng theo người thật, không theo dáng khom của h01
+      const straight = Math.max(mv, low ? 0 : .65);   // đứng thì thân cũng gần thẳng như lúc đi: dừng chân không chúi người ra trước
+      if (straight > 0 && /^(Spine|Spine1|Spine2|Neck|Head|LeftShoulder|RightShoulder)$/.test(L.from)) want.slerp(L.tgtRest, straight);
+      const loose = /hold|cup|sip|phone|letter|menu|cane|bag/.test(a.cur || '') ? mv : Math.max(mv, .8);   // không cầm gì thì bàn tay buông tự nhiên, không xoè như vuốt
+      if (loose > 0 && /Hand/.test(L.from)) want.slerp(d.identity().multiply(L.tb.parent.getWorldQuaternion(Q()).premultiply(bodyInv)).multiply(L.restLocal), loose);
       const s = P.stoop && STOOP[L.from];
-      if (s) want.premultiply(Q().setFromAxisAngle(new THREE.Vector3(1, 0, 0), s * P.stoop));
-      if (P.legs > 0 && leg) want.slerp(L.tgtRest, P.legs);
-      else if (P.legs > 0 && L.from === 'Hips') want.slerp(L.tgtRest, P.legs * .7);
+      if (s) want.premultiply(Q().setFromAxisAngle(new THREE.Vector3(1, 0, 0), s * P.stoop * (1 - .6 * mv)));
+      if (P.legs > 0 && leg) want.slerp(L.tgtRest, soft);
+      else if (P.legs > 0 && L.from === 'Hips') want.slerp(L.tgtRest, soft * .7);
       const parent = L.tb.parent;
       const parentQ = bodyInv.clone().multiply(parent.getWorldQuaternion(Q()));
       L.tb.quaternion.copy(parentQ.invert().multiply(want));
@@ -166,8 +173,15 @@ class People {
         const standing = THREE.MathUtils.smoothstep(now.y / (P.hipsRest.y || 1), .62, .95);
         const seatY = now.y * a.m.scale.y / P.k;
         moved.y = THREE.MathUtils.lerp(seatY, moved.y, standing);
-        if (a.lifeSeat && /sit/.test(a.cur || '')) moved.y = (Math.max(P.kneeY * P.k, .46) + .025 + (a.baseY || 0) - a.root.position.y) / P.k;   // hông sát mặt ghế (trẻ con ngồi cao hơn đầu gối)
-        if (P.legs > 0) moved.y = THREE.MathUtils.lerp(moved.y, P.pelvisRest.y + ((a.baseY || 0) - a.root.position.y) / P.k, P.legs);   // bàn chân đúng mặt sàn
+        const seated = a.lifeSeat && /sit/.test(a.cur || '');   // hông sát mặt ghế (trẻ con ngồi cao hơn đầu gối)
+        if (seated) P.seatY = (Math.max(P.kneeY * P.k, .46) + .025 + (a.baseY || 0) - a.root.position.y) / P.k;
+        P.seatW = dt <= 0 || dt > .5 || P.seatScene !== a ? (seated ? 1 : 0) : THREE.MathUtils.clamp(P.seatW + (seated ? dt : -dt) / .45, 0, 1);   // đứng lên, ngồi xuống thì hông đi dần, không nảy
+        P.seatScene = a;
+        if (P.seatW > 0 && P.seatY != null) moved.y = THREE.MathUtils.lerp(moved.y, P.seatY, P.seatW * P.seatW * (3 - 2 * P.seatW));
+        if (P.legs > 0) moved.y = THREE.MathUtils.lerp(moved.y, P.pelvisRest.y + ((a.baseY || 0) - a.root.position.y) / P.k, soft);   // bàn chân đúng mặt sàn
+        if (dt <= 0 || dt > .5 || P.hipOf !== a) { P.hipY = moved.y; P.hipV = 0; P.hipOf = a; }
+        else for (let i = 0; i < 2; i++) { const h = dt / 2; P.hipV += (81 * (moved.y - P.hipY) - 18 * P.hipV) * h; P.hipY += P.hipV * h; }   // hông lên xuống như có sức nặng, không nảy phắt
+        moved.y = P.hipY;
         L.tb.position.copy(parent.worldToLocal(body.localToWorld(moved)));
       } else if (L.thigh && pelvisDelta) {
         const pelvis = P.links[0].tb;
@@ -176,11 +190,12 @@ class People {
       }
       L.tb.updateWorldMatrix(false, false);
     }
+    body.updateMatrixWorld(true);
+    gait(story, a, !low, Boolean(a.trans));   // chân trụ đứng yên, bước thật, không trượt
+    body.updateMatrixWorld(true);
+    act(story, a);   // cử động, tay diễn, nét mặt, mắt, môi
     // bóng sẫm dưới chân, đi theo hông
     const at = P.links[0].tb.getWorldPosition(V()); at.y = (a.baseY || 0) + .018; P.foot.position.copy(a.root.worldToLocal(at));
-    // chớp mắt
-    const T = (story.T || 0) + P.phase, cycle = T % 3.7, shut = cycle < .16 ? Math.sin(cycle / .16 * Math.PI) : 0;
-    for (const lid of P.lids) lid.b.position.copy(lid.base).addScaledVector(lid.d, shut);
     body.updateMatrixWorld(true);
     // đồ cầm tay (thư, cốc, ảnh...) đi theo tay của người thật
     if (a.props) {
