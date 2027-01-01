@@ -34,6 +34,25 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
     catch (e) { if (e.noComposer || !e.infra || attempt) throw e; await wait(2000, signal); return null; }   // không thấy ô chat (chưa đăng nhập): đổi tài khoản ngay, không chờ thêm 45 giây
   }
 
+  // Muse đọc lại dàn ý, sửa chỗ vô lý trước khi viết cảnh. Lượt này hỏng thì vẫn dùng dàn ý gốc.
+  async function reviewOutline(muse, config, outline, signal) {
+    check(signal);
+    const marker = newMarker();
+    const request = plan.buildLogicCheckInstruction?.(config, outline, { marker });
+    if (!request) return outline;
+    say('Muse soát lại truyện cho hợp lý…', { phase: 'outline' });
+    try {
+      const better = plan.parseOutline(await ask(muse, request, marker, signal, 'Soát truyện'), config);
+      check(signal);
+      // lượt soát quên lệnh vẽ thì giữ lệnh vẽ của dàn ý gốc
+      if (!better.look && outline.look) better.look = outline.look;
+      better.scenes.forEach((s, i) => { if (!s.props && outline.scenes[i]?.props) s.props = outline.scenes[i].props; });
+      if (Math.abs(better.scenes.length - outline.scenes.length) <= Math.max(2, Math.round(outline.scenes.length * .1))) return better;
+    } catch (e) { if (e.name === 'AbortError') throw e; check(signal); }
+    say('Bản soát chưa dùng được, giữ dàn ý gốc.', { phase: 'outline' });
+    return outline;
+  }
+
   async function writeOutline(muse, config, signal) {
     let fix = '', last = null;
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
@@ -42,8 +61,10 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       say(attempt && fix ? 'Đang sửa dàn ý cho khác và rõ chuyện hơn…' : 'Lập dàn ý · chuẩn bị yêu cầu…', { phase: 'outline' });
       const reply = await askOnce(muse, plan.buildOutlineInstruction(config, { marker, fix }), marker, signal, 'Lập dàn ý', attempt);
       if (reply == null) continue;
-      try { return plan.parseOutline(reply, config); }
-      catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; }
+      let outline;
+      try { outline = plan.parseOutline(reply, config); }
+      catch (e) { if (!e.fixable) throw e; last = e; fix = e.fix; continue; }
+      return reviewOutline(muse, config, outline, signal);
     }
     throw last || Error('Muse chưa lập được dàn ý. Bấm làm lại.');
   }
@@ -97,7 +118,9 @@ function createLifeWriter({ plan = defaultPlan, dom, openMuse, getMuse, getSetti
       const marker = newMarker();
       say(`${label} · chuẩn bị yêu cầu…`, { phase: 'scenes' });
       const prior = good.get(want[0]-1) || have.get(want[0]-1) || previous;
-      const request = plan.buildScenesInstruction(config, outline, { marker, range: want, previous: prior, fix });
+      const earlier = [];
+      for (let n = Math.max(1, want[0] - 4); n < want[0]; n++) { const s = good.get(n) || have.get(n); if (s?.narration) earlier.push({ n, narration: String(s.narration) }); }
+      const request = plan.buildScenesInstruction(config, outline, { marker, range: want, previous: prior, earlier, fix });
       const briefs = config.nativeStage ? [...drawings.values()].filter(b => b.n >= want[0] && b.n <= want[1] && !good.has(b.n)) : [];
       const reply = await askOnce(muse, config.nativeStage ? Drawing.forDrawing(request, briefs) : request, marker, signal, label, attempt);
       if (reply == null) continue;

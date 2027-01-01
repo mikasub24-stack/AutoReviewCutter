@@ -1,6 +1,7 @@
 // Tab «Truyện đời thường» ở tiến trình chính: danh sách truyện (settings.lifeRuns), soạn truyện bằng Muse, dựng video, các lệnh IPC.
 // Gom riêng khỏi main.cjs: main.cjs chỉ tạo bộ này, thêm `handlers` và `status()` vào ảnh chụp trạng thái.
 const Plan = require('./life-plan.js');
+const Memory = require('./life-memory.cjs');
 const Subtitle = require('./life-subtitle.js');
 const { assetsDir } = require('./life-blender.cjs');
 const { parseChatterbox, normExaggeration } = require('./story-voice.cjs');
@@ -32,7 +33,8 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
   let state = { busy: false, phase: '', progress: '', error: '', runId: '' };
   const set = next => { state = { ...next }; notify(); };
   const runs = () => { const s = getSettings(); return s.lifeRuns || (s.lifeRuns = {}); };
-  const historyOf = id => Plan.storyHistory(Object.entries(runs()).filter(([k,r]) => k !== id && r).map(([,r]) => ({ ...r, ...(r.storySignature || {}) })));
+  const historyOf = id => Memory.pastStories(runs(), getSettings().lifeLedger, id);
+  const memorize = (id, meta, script) => { getSettings().lifeLedger = Memory.remember(getSettings().lifeLedger, Memory.entryOf(id, meta, script)); };
   const dirOf = id => lifeFolder(getSettings().output, id);
   const draftFile = id => path.join(dirOf(id), 'ban-nhap.json');
   const scriptFile = id => path.join(dirOf(id), 'kich-ban.json');
@@ -159,6 +161,10 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
         }
       });
       await draftChain;
+      // lệnh vẽ: giữ ý của Muse, chỗ nào trùng video trước thì đổi (chỉ truyện đời thường; truyện chiến tranh có bộ cảnh riêng)
+      if (!result.script.era) result.script.look = Memory.freshLook(result.script.look, history, `${id}|${result.script.title}`, (result.script.cast || []).map(c => c.id));
+      memorize(id, meta, result.script);
+      if (result.script.look) meta.storySignature = { ...(meta.storySignature || {}), look: result.script.look };
       await fs.mkdir(dirOf(id), { recursive: true });
       await atomic(scriptFile(id), result.script);
       meta.name = meta.name || result.script.title || meta.topic;
@@ -470,6 +476,8 @@ function createLifeFeature({ fs, path, getSettings, getVoice, notify, save, atom
       const id = String(data?.runId || ''), meta = runs()[id];
       if (!meta) throw Error(ui('Không thấy truyện này.', 'That story was not found.'));
       if (state.busy && state.runId === id) throw Error(ui('Truyện này đang được làm. Bấm Dừng trước khi xóa.', 'This story is in progress. Press Stop before deleting.'));
+      // xóa video nhưng sổ nhớ vẫn giữ, để truyện sau không lặp lại đề tài và bộ cảnh đã dùng
+      if (meta.storySignature || meta.title) memorize(id, meta, null);
       delete runs()[id];
       const trashed = data?.deleteFiles === true ? await trashSaved({ folders: [dirOf(id)] }) : 0;
       await save(); notify();

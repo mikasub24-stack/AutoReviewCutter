@@ -264,8 +264,26 @@ def open_chatterbox(model):
         from chatterbox.tts import ChatterboxTTS
 
         tts = ChatterboxTTS.from_pretrained(device=device)
-    emit({"event": "loaded", "device": device})
+    info = {"event": "loaded", "device": device}
+    if device == "cuda":   # chỗ trống trên card và phần mô hình đang chiếm: để biết có mở thêm được tiến trình nữa không
+        try:
+            import torch
+
+            info["free"] = int(torch.cuda.mem_get_info()[0])
+            info["used"] = int(torch.cuda.memory_reserved())
+        except Exception:  # noqa: BLE001
+            pass
+    emit(info)
     return tts
+
+
+def claim(path):
+    """Hai tiến trình cùng đọc một danh sách: ai tạo được file đánh dấu trước thì đọc câu đó."""
+    try:
+        os.close(os.open(path + ".claim", os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        return True
+    except FileExistsError:
+        return False
 
 
 def run_chatterbox(job):
@@ -295,6 +313,8 @@ def run_chatterbox(job):
     gap = np.zeros(int(rate * 0.18), dtype=np.float32)
     spent = audio = 0.0
     for item in job["items"]:
+        if job.get("claim") and not claim(item["out"]):
+            continue
         text = clean_for_speech(item["text"]) if model == "original" else re.sub(r"[*_#~`^|<>{}\\]+", " ", item["text"])
         if not speakable(text):
             emit({"skip": item["id"]})

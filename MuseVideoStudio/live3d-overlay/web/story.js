@@ -4,6 +4,8 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { buildEnv, rng } from './env.js';
 import * as NAT from './nature.js';
 import { Battle, fixWorldMats, crossMode } from './battle.js';
+import { buildLifeSet, hasLifeSet, isIndoorSet } from './life-sets.js';
+import { planShots, lifeCamera } from './life-shots.js';
 import { NativeBattle } from './native-battle.js';
 import { buildKit, bareLegGeometry, footGeometry } from './kit-build.js';
 import { FX } from './fx.js';
@@ -135,12 +137,14 @@ export class Story {
     this.dispose(); this._airCameraLift = null; this._airCameraSide = null; this.covers = []; this.scenerySolids = []; this._airViewSubject = null; const tl = this.tl, sc = tl.scenes[i]; this.sceneIx = i; this.t0 = sc.t0; this.T = Number.isFinite(sc.t0) ? sc.t0 : (this.T || 0); /* T là giờ trên cả video: tiếng súng, nổ, bước chân ghi theo T; vẽ một phần các cảnh (nhiều cửa sổ, tiếp tục dựng) mà không đặt T thì giờ sự kiện lệch và Muse bỏ hết */ this.dur = Math.max(.1, sc.t1 - sc.t0); this.sc = sc; this.local = 0; this.mixers = [];
     const war = this.POSES.warPlaces.includes(sc.place), weather = sceneWeather(sc); this.weather = weather;
     const rough = ['battlefield', 'ruins', 'fortress', 'jungle', 'mountain', 'hamlet', 'trench', 'warcamp', 'landing'].includes(sc.place);
+    this.lifePlan = null; this._shot = null; if (this.cam.fov !== (this._fov0 ??= this.cam.fov)) { this.cam.fov = this._fov0; this.cam.updateProjectionMatrix(); }
     const native = this.autoFilm && sc.nativeStage && flattenFightHills(sc.nativeStage);   /* đồi cao nằm đúng chỗ đánh nhau thì hạ thành gò: thấy lính, không chỉ thấy vách đồi */
     this.env = native ? buildNativeScene(this.scene,this.renderer,native,sc.actors.map(a=>a.id),this.hdri?.(sc.tod||"day",""),this.world,fixWorldMats,this.mtex) : sc.noenv ? { hgt: () => 0, groundY: 0, update() { }, flatR: 60, sun: null, hemi: null } : buildEnv(this.scene, this.renderer, { aerialCamera: this.autoFilm && sc.place === 'sky', tod: sc.tod || 'day', weather, terrain: ['mountain', 'jungle', 'landing'].includes(sc.place) ? 'mountain' : 'plain', river: sc.place === 'river' || sc.place === 'lakeside', riverDeep: sc.place === 'river' && crossMode(sc, (sc.war && sc.war.vehicles) || []) !== 'wade',   /* qua bằng thuyền / cầu thì sông phải sâu; lội thì sông cạn */ indoor: sc.place === 'warroom', enclosedSet: this.autoFilm && sc.place === 'warroom', riverZ: sc.place === 'river' ? (crossMode(sc, (sc.war && sc.war.vehicles) || []) !== 'wade' ? -14 : -8) : 9,   /* bến sông thời chiến: sông chảy trước mặt người diễn, không nằm sau lưng máy quay */ seed: 11 + i * 7, craters: ['battlefield', 'ruins', 'trench', 'hamlet'].includes(sc.place) ? 10 : 0, jungle: sc.place === 'jungle' || (this.autoFilm && sc.place === 'sky' && sc.aerialTerrain === 'forest'), sea: sc.place === 'sea', pits: sc.place === 'jungle' ? vcPits(11 + i * 7) : [], trench: sc.place === 'trench' ? (sc.trench || {}) : null, world: this.world, fixMats: fixWorldMats, hdri: this.hdri ? this.hdri(sc.tod || 'day', weather) : null, groundTex: this.groundTex ? this.groundTex(this.autoFilm && sc.place === 'sky' && sc.aerialTerrain === 'forest' ? 'jungle' : sc.place) : null });
     if (native && this.env && this.env.solids) moveBlockersOffFight(this.env, native);   /* khối đá, vách cao nằm đúng chỗ lính đứng thì dời ra làm phông nền phía sau bên đang tiến */
     if (!native && !sc.noenv) buildPlace(this.scene, sc.place, sc.tod, this);
     const seatSet = new Set(); this.actors = [];
     sc.actors.forEach((row, ai) => this.actors.push(this.makeActor(row, ai, sc, tl)));
+    if (this.people && !native && !war && hasLifeSet(sc.place)) { this.lifePlan = planShots(sc, this.dur, i); this.lifeIndoor = isIndoorSet(sc.place); this.lifeTod = sc.tod || 'day'; }
     this.camState = null; this.autoPlan = null; this.fxOn = sc.fx; this.blasts = []; this.rig = null; this._lastMove = null;
     { const ev = window.__ev = window.__ev || [], rain = /rain|storm/.test(weather), storm = /storm/.test(weather), water = /sea|beach|river|coast|harbo|port|ship/.test(sc.place || '') || !!(this.env && this.env.riverZ != null), ph = Math.random(); for (let tt = 0; tt < this.dur; tt += 37.5) ev.push({ t: this.T + tt, kind: 'warbed', seconds: Math.min(38, this.dur - tt + .6), tod: sc.tod, place: sc.place, rain, storm, water, phase: (i * 1.7 + tt) % 6.28, gain: 1 }); }
     if (native) { if (native.battle) { this.battle = new NativeBattle(this, sc, this.sides[this.sideIds[0]], this.sides[this.sideIds[1]], native.battle); this.battle.stage = native; this.addNativeFlags(native); } }   /* cách dựng mới: chỉ có trận khi kịch bản ghi rõ từng đơn vị đi đâu, làm gì, lúc nào */
@@ -243,6 +247,7 @@ export class Story {
       if (K.hideHair) m.traverse(o => { if (o.isMesh && o.name.toLowerCase().includes('short02')) o.visible = false; }); }
     else if (war && !kit0 && PRE_GUN.test(era)) { a.gear.push(...ancientArms(m, side, R)); a.spear = true; }   /* thời trước thuốc súng: giáo và khiên dựng tại chỗ, màu khiên theo phe */
     root.position.copy(a.pos); a.baseY = keys[0].py || 0; root.position.y = a.baseY;
+    a.lifeSeat = Boolean(this.people && !war && /^(seat|sofa)/.test(keys[0].at));
     const staged = this.autoFilm && !!sc.nativeStage;
     if(staged){
       const k=keys[0], next=keys[1];
@@ -264,6 +269,7 @@ export class Story {
       a.pose=k.pose;a.walking=walk;
       this.pose(a,k.pose,walk,true);
     } else this.pose(a, keys[0].pose, false, true);
+    if (this.people && !war && !row.ancientKit) this.people.attach(this, a, row);   /* đời thường: người thật thay h01 */
     return a;
   }
 
@@ -275,8 +281,9 @@ export class Story {
 
   pose(a, pose, moving, instant = false) {
     if (a.spear && SPEAR_POSE[pose] && this.has((moving ? 'move_' : 'pose_') + SPEAR_POSE[pose])) pose = SPEAR_POSE[pose];   /* lính cầm giáo không đứng dáng cầm súng */
-    const want = moving && this.has('move_' + pose) ? 'move_' + pose : (this.has('once_' + pose) ? 'once_' + pose : (this.has('pose_' + pose) ? 'pose_' + pose : 'pose_stand'));
-    if (a.cur === want) return; const cl = this.clips[want], act = a.mixer.clipAction(cl); const once = want.startsWith('once_') || (a.nativeLegs?.length && want==='move_roll');
+    let want = moving && this.has('move_' + pose) ? 'move_' + pose : (this.has('once_' + pose) ? 'once_' + pose : (this.has('pose_' + pose) ? 'pose_' + pose : 'pose_stand'));
+    if (a.lifeSeat && !moving && !/^sit|kneel/.test(pose)) { const s = /hold|letter|photo|order|offer|read/.test(pose) ? 'sit_hold_up' : /cup|sip/.test(pose) ? 'sit_cup' : /phone/.test(pose) ? 'sit_phone' : 'sit'; if (this.has('pose_' + s)) want = 'pose_' + s; }   /* đang ngồi ghế thì mọi cử chỉ đều làm trong tư thế ngồi */
+    if (a.cur === want) { if (a.lifeSeat) this.handProp(a, pose); return; } const cl = this.clips[want], act = a.mixer.clipAction(cl); const once = want.startsWith('once_') || (a.nativeLegs?.length && want==='move_roll');
     act.reset(); act.setLoop(once ? THREE.LoopOnce : (want.startsWith('move_') ? THREE.LoopRepeat : THREE.LoopPingPong), Infinity); act.clampWhenFinished = once; act.time = once ? 0 : (a.row.id.charCodeAt(0) % 7) * .1; act.play();
     if (a.act && !instant) { act.crossFadeFrom(a.act, a.fade ?? .25, false); } else if (a.act) a.act.stop(); a.act = act; a.cur = want; this.handProp(a, pose);
   }
@@ -364,13 +371,15 @@ export class Story {
       if (walking) { a.stepT = (a.stepT ?? 0) - dt; if (a.stepT <= 0) { a.stepT = 1.44; (window.__ev = window.__ev || []).push({ t: this.T, kind: 'steps', gain: .42, pan: Math.max(-1, Math.min(1, (a.pos.x - this.cam.position.x) / 12)) }); } }
       const look = k.look && this.actors.find(o => o.id === k.look);
       let yaw = 0; if (walking) yaw = Math.atan2(d.x || 0, d.z || 0); else if (look) yaw = Math.atan2(look.pos.x - a.pos.x, look.pos.z - a.pos.z); else if (k.ry != null) yaw = k.ry;
+      if (this.lifePlan && !walking) yaw = THREE.MathUtils.clamp(Math.atan2(Math.sin(yaw), Math.cos(yaw)), -1.02, 1.02);   /* đời thường: quay vừa đủ về nhau, vẫn thấy mặt */
       let dy = yaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.yaw += dy * Math.min(1, dt * 6); a.root.rotation.y = a.yaw; a.root.position.set(a.pos.x, (this.autoFilm && sc.nativeStage ? ((k.py||0) + (walking&&nx ? ((nx.py||0)-(k.py||0))*Math.min(1,(u-k.f)/Math.max(.001,nx.f-k.f)) : 0)) : (a.baseY || 0)) + (this.autoFilm && sc.place === 'warroom' ? .20 : 0) + ((this.env && this.env.hgt && !this.env.sea ? this.env.hgt(a.pos.x, a.pos.z) : 0) + (this.env && this.env.sea ? 2.3 : 0)), a.pos.z);
       const plannedY=a.root.position.y;
       const supportDeck=nativeBlock?this.env.floorAt?.(a.pos.x,a.pos.z,plannedY+1.12):null;
       if(supportDeck!=null)a.root.position.y=supportDeck;
       const turnStep=Boolean(a.stageLegs?.length && !walking && k.pose==='stand' && Math.abs(dy)>.34);
       const displayPose=turnStep?'walk':k.pose, stepping=walking||turnStep;
-      if (a.cur !== null && (a.pose !== displayPose || a.walking !== stepping)) { this.pose(a, displayPose, stepping); a.pose = displayPose; a.walking = stepping; if (a.nade) a.nade.visible = /grenade/.test(k.pose || ''); }
+      const lifeSeat=Boolean(this.people && !this.isWar && /^(seat|sofa)/.test(k.at));
+      if (a.cur !== null && (a.pose !== displayPose || a.walking !== stepping || Boolean(a.lifeSeat) !== lifeSeat)) { a.lifeSeat=lifeSeat; this.pose(a, displayPose, stepping); a.pose = displayPose; a.walking = stepping; if (a.nade) a.nade.visible = /grenade/.test(k.pose || ''); }
       if (a.act && /^move_/.test(a.cur || '')) { const nat = MOVE_NAT[a.cur.slice(5)] || 1.3; a.act.timeScale = a.nativeLegs?.length && k.pose==='roll' && nx ? a.act.getClip().duration/Math.max(.25,(nx.f-k.f)*this.dur) : walking ? Math.max(.55, Math.min(1.45, (a.vel || mv || .8) / nat)) : turnStep ? .67 : 1; }   // nhịp bước khớp tốc độ đi: chân không trượt
       if(a.nativeGaze)restoreGaze(a);
       if(a.humanPolish)resetNativeHuman(a);
@@ -431,6 +440,7 @@ export class Story {
       if(a.nativeGaze)nativeStageGaze(a,stepping?null:k.gaze,dt);
       this.updateRifle(a, k);
       this.dieFX(a, k, u); this.throwFX(a, k, u);
+      a.person?.update(this);
     }
     for (const f of this.flags || []) { const pa = f.geometry.attributes.position, b = f.userData.base; for (let i = 0; i < pa.count; i++) { const px = b[i * 3] + 1.2; pa.array[i * 3 + 2] = Math.sin(px * 2.6 - this.T * 5) * .11 * px / 2.4 + Math.sin(px * 5 - this.T * 7 + b[i * 3 + 1]) * .03; } pa.needsUpdate = true; f.geometry.computeVertexNormals(); const rz = f.userData.rise; if (rz) { if (rz.t0 == null) rz.t0 = this.T; const u = Math.min(1, Math.max(0, (this.T - rz.t0 - .6) / 4.2)); f.position.y = rz.lo + (rz.hi - rz.lo) * (u * u * (3 - 2 * u)); } }
     this.battle?.update(dt);
@@ -675,6 +685,7 @@ export class Story {
     if (Array.isArray(sc.cam?.fix) && sc.cam.fix.length === 6) { p.set(sc.cam.fix[0], sc.cam.fix[1], sc.cam.fix[2]); la.set(sc.cam.fix[3], sc.cam.fix[4], sc.cam.fix[5]); this.camState = null; }   /* máy quay cố định (dùng cho ảnh kiểm tra / bìa) */
     if (!this.camState || this.rig) this.camState = { p: p.clone(), la: la.clone() }; else { const a = 1 - Math.exp(-dt * 3.2); this.camState.p.lerp(p, a); this.camState.la.lerp(la, a); }   /* có cú máy đặt sẵn thì không trôi thêm: chuyển động máy đã mượt, cắt cú là cắt hẳn */
     this.cam.position.copy(this.camState.p).add(this.shake || new THREE.Vector3()); this.cam.lookAt(this.camState.la.clone().addScaledVector(this.shake || new THREE.Vector3(), .6));
+    if (this.lifePlan) lifeCamera(this);
   }
 }
 
@@ -823,6 +834,7 @@ function buildPlace(scene, place, tod, S) {
   const put = (gl, x, z) => { if (!gl) return; const g = gl.scene.clone(true); g.position.set(x, 0, z); g.traverse(q => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; } }); scene.add(g); };
   for (const at of seats) { const p = slotPos(at); put((S.places && (place === 'train' ? S.places['seat_train_nb'] : S.places['seat_' + place])) || S.places?.seat_home, p.x, p.z); if (TABLEP.has(place)) put(S.places?.table, p.x, p.z + .68); }
   };
+  if (!S.isWar && S.people && hasLifeSet(place)) { buildLifeSet(scene, place, tod, S, slotPos); return; }   /* đời thường có người thật: dựng cảnh thật */
   if (!S.isWar && S.places && S.places[place]) { for (const o of [...scene.children]) if (!o.isLight) scene.remove(o); const g = S.places[place].scene.clone(true); g.traverse(q => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; const ms = Array.isArray(q.material) ? q.material : [q.material]; ms.forEach(m => { if (!m) return; m.roughness = Math.max(m.roughness ?? .8, .8); m.metalness = 0; m.envMapIntensity = .3; if (m.map) m.map.anisotropy = 16; }); } }); scene.add(g); for (const o of scene.children) { if (o.isHemisphereLight) o.intensity *= .55; if (o.isDirectionalLight) o.intensity *= .7; } if ('environmentIntensity' in scene) scene.environmentIntensity = .35; S.flick = []; S.flags = []; addSeats(); return; }
   const R = rng(5), add = o => { o.traverse(q => { if (q.isMesh) { q.castShadow = true; q.receiveShadow = true; } }); scene.add(o); return o; };
   const mat = (c, r = .9, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });

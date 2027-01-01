@@ -8,6 +8,7 @@ const fsSync = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomUUID, createHash } = require('node:crypto');
+const os = require('node:os');
 const { command } = require('./merge.cjs');
 const { parseSayVoices } = require('./mac-support.cjs');
 
@@ -19,6 +20,10 @@ const CHATTERBOX_MODELS = {
 };
 const CHATTERBOX_VOICES = Object.entries(CHATTERBOX_MODELS).map(([model, m]) => ({ id: model + ':builtin', model, name: m.name + ' – giọng gốc', desc: m.desc }));
 const EXAGGERATION = { min: 0.25, max: 2, def: 0.5 };
+// Chatterbox đọc từng câu một; card đồ họa còn đủ chỗ thì mở thêm một tiến trình nữa để đọc 2 câu cùng lúc.
+const CB_SHARE_MIN = 12;            // còn ít câu hơn thế thì nạp thêm mô hình không bõ công
+const CB_SPARE = 3 * 1024 ** 3;     // chỗ trống trên card phải dư ngần này so với phần một mô hình đang chiếm
+const CB_RAM = 6 * 1024 ** 3;       // RAM máy còn trống tối thiểu để nạp thêm
 const normExaggeration = v => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(EXAGGERATION.max, Math.max(EXAGGERATION.min, n)) * 100) / 100 : EXAGGERATION.def; };
 // Mã giọng Chatterbox: "<model>:builtin", "<model>:clone:<key>" (giọng từ file mẫu đã thêm ở mục clone)
 // hoặc "<model>:cat:<key>" (giọng trong danh mục đi kèm app: assets/voices/catalog, giọng tổng hợp Kokoro Apache 2.0).
@@ -150,7 +155,7 @@ function slug(name) {
   return String(name || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/Đ/g, 'D').replace(/đ/g, 'd').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'giong';
 }
 
-function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = process.platform, notify = () => {}, runner = exec, helperSource = path.join(__dirname, 'voice_helper.py'), catalogDir = defaultCatalogDir() }) {
+function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = process.platform, notify = () => {}, runner = exec, helperSource = path.join(__dirname, 'voice_helper.py'), catalogDir = defaultCatalogDir(), freeRam = os.freemem }) {
   let cbCatalog = [];
   const envDir = path.join(dataDir, 'voice-env');
   const voicesDir = path.join(dataDir, 'voices');
@@ -448,7 +453,7 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
     }
     const todo = jobs.filter(j => !cached.has(j.id));
     const jobFile = path.join(dir, `job-${randomUUID().slice(0, 6)}.json`);
-    let run, ref = '', sayRun = false;
+    let run, ref = '', sayRun = false, writeJob = null;
     if (engine === 'windows' && mac) {
       sayRun = true;   // giọng có sẵn của macOS (lệnh say), đọc từng cảnh rồi đổi sang wav bằng FFmpeg
     } else if (engine === 'windows') {
@@ -482,7 +487,8 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
         if (!found) throw Error('Chưa chọn giọng clone. Thêm file giọng mẫu trước.');
         ref = found.file;
       } else if (!edgeList().some(v => v.id === voice)) throw Error('Chọn một giọng Microsoft trong danh sách.');
-      await fs.writeFile(jobFile, JSON.stringify({ engine, voice, ref, ...extra, items: todo }), 'utf8');
+      writeJob = (list, claim) => fs.writeFile(jobFile, JSON.stringify({ engine, voice, ref, ...extra, ...(claim ? { claim: true } : {}), items: list }), 'utf8');
+      await writeJob(todo, engine === 'chatterbox');
       run = { file: venvPython, args: [helperFile, jobFile] };
     }
     const done = new Set(cached), skipped = new Set();
@@ -506,19 +512,52 @@ function createVoiceService({ dataDir, getFfmpeg = () => 'ffmpeg', platform = pr
       }
       return { code: 0, out: '', err: '' };
     };
-    const result = todo.length ? (sayRun ? await sayJobs(todo) : await runner(run.file, run.args, {
+    let second = null, shared = false;
+    // extra = tiến trình phụ: lỗi của nó không làm hỏng lượt đọc, câu nào còn thiếu sẽ được đọc nốt.
+    const listen = extra => line => {
+      let msg; try { msg = JSON.parse(line); } catch { return; }
+      if (msg.done !== undefined) { done.add(String(msg.done)); onProgress(`Đã đọc ${done.size}/${jobs.length} cảnh`); }
+      else if (msg.skip !== undefined) { skipped.add(String(msg.skip)); onProgress(`Bỏ qua cảnh ${jobs.find(j => j.id === String(msg.skip))?.label || msg.skip}: lời đọc không có chữ để đọc`); }
+      else if (extra) { if (msg.event === 'loaded') onProgress('Đã nạp thêm một mô hình: đọc 2 câu cùng lúc.'); }
+      else if (msg.error) failure = msg.error;
+      else if (msg.event === 'loading') { state.loadedModel = false; onProgress('Đang nạp mô hình giọng (lần đầu phải tải nên lâu, vài phút)…'); }
+      else if (msg.event === 'loaded') {
+        state.loadedModel = true; onProgress('Đã nạp mô hình giọng' + (msg.device ? ` (${msg.device === 'cuda' ? 'card đồ họa' : msg.device === 'cpu' ? 'CPU' : msg.device})` : '') + '.');
+        const left = todo.filter(j => !done.has(j.id) && !skipped.has(j.id)).length;
+        if (engine === 'chatterbox' && !second && msg.device === 'cuda' && left >= CB_SHARE_MIN && msg.used > 0 && msg.free >= msg.used + CB_SPARE && freeRam() >= CB_RAM) {
+          shared = true;
+          second = helper(listen(true)).catch(error => ({ code: 1, out: '', err: error.message }));
+        }
+      }
+      else if (msg.event === 'speed' && msg.ratio > 0) { state.cbSpeed = Number(msg.ratio) / (shared ? 2 : 1); saveReady().catch(() => {}); }
+    };
+    const helper = onLine => runner(run.file, run.args, {
       timeout: Math.max(3600000, todo.length * 900000), signal,   // máy không card đồ hoạ đọc một cảnh dài có thể mất vài phút: đủ thời gian cho cả bài
       env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', HF_HUB_DISABLE_XET: '1', HF_HUB_DISABLE_PROGRESS_BARS: '1', HF_HUB_DISABLE_TELEMETRY: '1', TOKENIZERS_PARALLELISM: 'false' },
-      onLine: line => {
-        let msg; try { msg = JSON.parse(line); } catch { return; }
-        if (msg.error) failure = msg.error;
-        else if (msg.event === 'loading') { state.loadedModel = false; onProgress('Đang nạp mô hình giọng (lần đầu phải tải nên lâu, vài phút)…'); }
-        else if (msg.event === 'loaded') { state.loadedModel = true; onProgress('Đã nạp mô hình giọng' + (msg.device ? ` (${msg.device === 'cuda' ? 'card đồ họa' : msg.device === 'cpu' ? 'CPU' : msg.device})` : '') + '.'); }
-        else if (msg.event === 'speed' && msg.ratio > 0) { state.cbSpeed = Number(msg.ratio); saveReady().catch(() => {}); }
-        else if (msg.done !== undefined) { done.add(String(msg.done)); onProgress(`Đã đọc ${done.size}/${jobs.length} cảnh`); }
-        else if (msg.skip !== undefined) { skipped.add(String(msg.skip)); onProgress(`Bỏ qua cảnh ${jobs.find(j => j.id === String(msg.skip))?.label || msg.skip}: lời đọc không có chữ để đọc`); }
+      onLine
+    });
+    const failed = error => { if (error.name === 'AbortError') throw error; throw Error('Không chạy được giọng đọc: ' + error.message); };
+    const readAll = async () => {
+      const first = await helper(listen(false)).catch(error => ({ error }));
+      if (!second) return first.error ? failed(first.error) : first;
+      await second;
+      if (first.error?.name === 'AbortError' || signal?.aborted) throw Object.assign(Error('Đã dừng.'), { name: 'AbortError' });
+      const missing = todo.filter(j => !done.has(j.id) && !skipped.has(j.id));
+      failure = ''; shared = false;
+      if (!missing.length) return { code: 0, out: '', err: '' };
+      // một trong hai tiến trình hỏng giữa chừng (thường do hết bộ nhớ card): đọc nốt câu còn thiếu bằng một mô hình
+      onProgress(`Đọc nốt ${missing.length} cảnh bằng một mô hình…`);
+      await writeJob(missing, false);
+      return helper(listen(false)).catch(failed);
+    };
+    let result = { code: 0, out: '', err: '' };
+    if (todo.length) {
+      try { result = sayRun ? await sayJobs(todo) : await readAll(); }
+      finally {
+        await saveCache();
+        if (engine === 'chatterbox') for (const job of todo) await fs.rm(job.out + '.claim', { force: true });
       }
-    }).catch(error => { if (error.name === 'AbortError') throw error; throw Error('Không chạy được giọng đọc: ' + error.message); }).finally(saveCache)) : { code: 0, out: '', err: '' };
+    }
     await fs.rm(jobFile, { force: true });
     if (failure) throw Error(failure);
     if (result.code !== 0) throw Error('Giọng đọc thất bại (' + result.code + '): ' + tail(result.err || result.out));

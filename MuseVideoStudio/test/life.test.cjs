@@ -39,6 +39,8 @@ function fakeMuse({ count = 16, breakFirst = 0, failScenes = 0, log = [] } = {})
       outlineCalls++;
       if (outlineCalls <= breakFirst) return 'Sure! Here is the outline: {"title": "oops"';   // JSON hỏng
       body = fakeOutline(count);
+    } else if (instruction.includes('SOÁT LÔ-GÍC')) {
+      body = fakeOutline(count);
     } else if (instruction.includes('CÁC CẢNH CẦN VIẾT BÂY GIỜ')) {
       sceneCalls++;
       const [a, b] = /CÁC CẢNH CẦN VIẾT BÂY GIỜ: (\d+)–(\d+)/.exec(instruction).slice(1).map(Number);
@@ -1076,4 +1078,27 @@ test('tab Chiến tranh 2D: kiểu tập đi vào dàn ý, tab khác không có'
   assert.equal(Plan.options({ toonKind: 'vehicle' }).toonKind, '');
   const out = Plan.buildWarOutlineInstruction ? Plan.buildWarOutlineInstruction(c) : null;
   if (out != null) { const txt = Array.isArray(out) ? out.join('\n') : String(out); assert.match(txt, /ĐỜI SỐNG BÊN TRONG/); }
+});
+
+test('truyện hợp lý: dàn ý có luật nhân quả, Muse soát lại rồi mới viết cảnh; cảnh sau đọc lại cảnh trước', async () => {
+  const opts = Plan.options({ category: 'aging', minutes: 6 });
+  assert.match(Plan.buildOutlineInstruction(opts, { marker: 'aa11bb' }), /TRUYỆN PHẢI HỢP LÝ/);
+  assert.equal(Plan.buildLogicCheckInstruction(Plan.options({ category: 'war' }), { scenes: [], cast: [] }), '', 'chiến tranh giữ nguyên');
+  const log = [], base = fakeMuse({ count: 16 });
+  const fixedTitle = 'Why I Took The Bus Instead Of Calling My Daughter';
+  const ask = async (muse, q, marker, signal, label) => {
+    log.push(q);
+    if (!q.includes('SOÁT LÔ-GÍC')) return base.ask(muse, q, marker, signal, label);
+    assert.ok(q.includes('DÀN Ý CẦN SOÁT') && q.includes(`MSEND${marker}`) && q.includes(`MSDONE${marker}`));
+    return JSON.stringify({ ...JSON.parse(fakeOutline(16)), title: fixedTitle });
+  };
+  const out = await writerOf({ ask }).write({ options: opts });
+  assert.equal(out.outline.title, fixedTitle, 'dùng bản đã soát');
+  assert.ok(log[1].includes('SOÁT LÔ-GÍC'), 'soát ngay sau dàn ý, trước khi viết cảnh');
+  const second = log.find(q => q.includes('CÁC CẢNH CẦN VIẾT BÂY GIỜ: 5–8'));
+  assert.ok(second.includes('CÁC CẢNH ĐÃ VIẾT NGAY TRƯỚC') && second.includes('4: Scene 4:') && second.includes('HỢP LÝ VÀ LIỀN MẠCH'));
+  // lượt soát trả lời hỏng → vẫn viết bằng dàn ý gốc
+  const other = fakeMuse({ count: 16 });
+  const broken = await writerOf({ ask: async (m, q, mk, sg, lb) => q.includes('SOÁT LÔ-GÍC') ? 'xin lỗi' : other.ask(m, q, mk, sg, lb) }).write({ options: opts });
+  assert.equal(broken.script.scenes.length, 16);
 });

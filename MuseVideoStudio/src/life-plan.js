@@ -156,7 +156,7 @@
 
   const CATEGORIES = [
     { id: 'kindness', label: 'Lòng tốt giữa người lạ', ask: 'một khoảnh khắc tử tế nhỏ giữa hai người xa lạ khiến người kể nghĩ mãi' },
-    { id: 'aging', label: 'Cảm giác già đi', ask: 'quyền tự quyết, niềm vui mới, thay đổi thói quen hoặc một giới hạn thực tế sau 60' },
+    { id: 'aging', label: 'Cảm giác già đi', ask: 'một việc rất thật của tuổi già (ví dụ: thôi lái xe, máy trợ thính, cầu thang và chỗ ngủ, thuốc và lịch khám, điện thoại và ngân hàng, sống một mình, ngày đầu nghỉ hưu, con muốn đón về ở chung, mảnh vườn quá sức), xoay quanh quyền tự quyết, niềm vui mới hoặc một giới hạn thực tế sau 60' },
     { id: 'family', label: 'Gia đình & con cháu', ask: 'quan hệ gia đình hôm nay: kỳ vọng, việc nhà, ranh giới, tiền nong, chăm sóc, hoặc một niềm vui chung' },
     { id: 'friends', label: 'Bạn cũ', ask: 'tình bạn lâu năm đang tiếp diễn: làm chung, bất đồng, san sẻ, hoặc thử điều mới cùng nhau' },
     { id: 'work', label: 'Công việc & nghỉ hưu', ask: 'việc làm, nghề tay trái, tình nguyện hoặc một vai trò mới sau nghỉ hưu' },
@@ -272,8 +272,9 @@
         premise: flat(r.premise).slice(0, 220), turn: flat(r.turn).slice(0, 180),
         opening: Object.hasOwn(PLACES, r.opening) ? r.opening : '',
         era: WAR_ERAS[r.era] ? r.era : '', warKind: WAR_KINDS.includes(r.warKind) ? r.warKind : '', vantage: flat(r.vantage).slice(0, 120), weather: flat(r.weather).slice(0, 80), sides: Array.isArray(r.sides) ? r.sides.map(String).slice(0, 2) : [], signature: flat(r.signature).slice(0, 200), event: flat(r.event).slice(0, 160),
-        createdAt: Number(r.createdAt) || 0
-      })).sort((a,b) => b.createdAt - a.createdAt).slice(0, 36);
+        createdAt: Number(r.createdAt) || 0,
+        ...(cleanLook(r.look) ? { look: cleanLook(r.look) } : {}), ...(flat(r.first) ? { first: flat(r.first).slice(0, 160) } : {}), ...(flat(r.last) ? { last: flat(r.last).slice(0, 160) } : {})
+      })).sort((a,b) => b.createdAt - a.createdAt).slice(0, 200);
   }
 
   function selectRecipe({ category = '', history = [], kind = '', era = '' } = {}) {
@@ -343,6 +344,29 @@
 
   const STYLE_IDS = ['clear', 'flat', 'felt', 'paper', 'ink', 'water', 'crayon', 'film'];     // khớp life-draw.js STYLES; flat = «Hoạt hình phẳng» (mặc định)
   const BYLINE = 'The Quiet Years';
+
+  // «Lệnh vẽ»: Muse chọn mùa, màu nhà, màu áo và đồ vật từng cảnh; bộ vẽ Live3D làm theo (tên khớp life-variety.js / life-props.js).
+  const LOOK = {
+    season: ['spring', 'summer', 'autumn'],
+    wall: ['cream', 'sage', 'blue', 'peach', 'mustard', 'rose', 'mint', 'grey', 'brick', 'teal'],
+    paper: ['plain', 'stripes', 'dots', 'pattern'],
+    floor: ['honey', 'oak', 'walnut', 'cherry', 'pale', 'dark'],
+    curtain: ['rust', 'linen', 'mustard', 'navy', 'wine', 'green', 'plum', 'ivory', 'denim', 'terracotta'],
+    outfit: ['natural', 'blue', 'green', 'red', 'mustard', 'teal', 'plum', 'tan', 'slate', 'rust'],
+    props: ['radio', 'phone', 'tablet', 'letters', 'photo', 'album', 'medicine', 'calendar', 'newspaper', 'book', 'glasses', 'keys', 'bills', 'box', 'suitcase', 'basket', 'groceries', 'knitting', 'cake', 'bread', 'fruit', 'flowers', 'toolbox', 'watering_can', 'cane', 'laptop', 'clock', 'pot'],
+  };
+  function cleanLook(raw, cast = []) {
+    if (!raw || typeof raw !== 'object') return null;
+    const word = (list, v) => { const k = key(v); return list.includes(k) ? k : ''; };
+    const out = {};
+    for (const f of ['season', 'wall', 'paper', 'floor', 'curtain']) { const v = word(LOOK[f], raw[f]); if (v) out[f] = v; }
+    const outfits = {};
+    for (const [id, c] of Object.entries(raw.outfits && typeof raw.outfits === 'object' ? raw.outfits : {})) { const v = word(LOOK.outfit, c); if (v && (!cast.length || cast.includes(slug(id)))) outfits[slug(id)] = v; }
+    if (Object.keys(outfits).length) out.outfits = outfits;
+    return Object.keys(out).length ? out : null;
+  }
+  const cleanProps = list => [...new Set((Array.isArray(list) ? list : []).map(key).filter(x => LOOK.props.includes(x)))].slice(0, 3);
+  const lookText = l => l ? [l.season, l.wall && 'tường ' + l.wall, l.curtain && 'rèm ' + l.curtain, l.floor && 'sàn ' + l.floor, l.outfits && 'áo ' + Object.values(l.outfits).join('/')].filter(Boolean).join(', ') : '';
   const sceneCount = minutes => clamp(Math.round(clamp(num(minutes, DEFAULT_MINUTES), MIN_MINUTES, MAX_MINUTES) * 60 / SCENE_SECONDS), 8, 70);
 
   const FILM_SHOTS = ['wide', 'medium', 'close', 'two', 'insert'];
@@ -658,13 +682,48 @@
     '- Kết bằng hình ảnh, hành động, câu đáp hoặc tiếng cười tùy câu chuyện. Không chốt bằng bài học chung hoặc câu hỏi bình luận rập khuôn trong lời kể.'
   ];
 
+  // Truyện đời thường phải hợp lý: dùng cho dàn ý và cho lượt Muse tự soát lại dàn ý.
+  const LOGIC_RULES = [
+    'TRUYỆN PHẢI HỢP LÝ (người xem lớn tuổi nhận ra ngay chỗ vô lý):',
+    '- Nguyên nhân và hệ quả: mỗi cảnh xảy ra VÌ cảnh trước (nên…, nhưng…), không phải «rồi thì». Cảnh nào cắt đi mà truyện không đổi thì thay bằng cảnh có việc thật.',
+    '- Người kể muốn MỘT việc cụ thể, có lý do riêng. Nếu có cách dễ hơn (gọi điện, nhờ con, thuê người) thì truyện phải cho thấy vì sao không làm cách đó.',
+    '- Người khác cũng có lý do của họ; không ai tốt hay xấu vô cớ, không ai đổi ý chỉ sau một câu nói.',
+    '- Tuổi già thật: đầu gối, mắt, tai, tay, sức lực đúng với tuổi đã ghi; không leo trèo, bê vác, chạy như người trẻ; không đột nhiên bệnh nặng, ngã, chết hay trúng lớn để tạo kịch tính.',
+    '- Tiền, giờ, quãng đường, việc nhà đúng như ngoài đời: sửa một món đồ, đi một chuyến xe, học một thứ mới đều mất thời gian và có bước ở giữa.',
+    '- Liền mạch: tên, tuổi, nghề, quan hệ, ai ở đâu, vật gì ở đâu giữ nguyên; vật quan trọng phải xuất hiện trước khi dùng; giờ trong ngày chỉ đi tới, hồi tưởng phải nói rõ.',
+    '- Không gỡ rối bằng trùng hợp (đúng lúc có người tới, tìm thấy thư cũ, gặp lại người xưa). Kết đến từ việc nhân vật tự làm với điều đã có từ đầu, và trả lời đúng điều mở đầu.'
+  ];
+
+  // Lượt soát: Muse đọc lại dàn ý như một khán giả khó tính rồi trả bản đã sửa (chỉ truyện đời thường).
+  function buildLogicCheckInstruction(config, outline, { marker = '' } = {}) {
+    if (isWarConfig(config)) return '';
+    const film = isFilm(outline);
+    const draft = { title: outline.title, hook: outline.hook, premise: outline.premise, turn: outline.turn, payoff: outline.payoff, ...(outline.look ? { look: outline.look } : {}),
+      cast: outline.cast.map(({ id, role, note }) => ({ id, role, note })),
+      scenes: outline.scenes.map((s, i) => ({ n: i + 1, place: s.place, tod: s.tod, title: s.title, ...(film ? { silent: s.silent, pace: s.pace } : {}), summary: s.summary, ...(s.props ? { props: s.props } : {}) })) };
+    return [
+      'Bạn là biên tập viên kênh «The Quiet Years», đọc như một khán giả 70 tuổi hay bắt lỗi. SOÁT LÔ-GÍC dàn ý truyện đời thường ở cuối tin nhắn rồi viết lại bản đã sửa.',
+      '',
+      ...LOGIC_RULES,
+      '',
+      'CÁCH SOÁT: đi từng cảnh và tự hỏi «vì sao việc này xảy ra?», «người thật ở tuổi đó có làm vậy không?», «có trái với cảnh trước không?», «cái kết có đến từ việc đã làm không?». Sửa mọi chỗ không qua được; cảnh đã ổn giữ nguyên.',
+      `Giữ đúng ${outline.scenes.length} cảnh, giữ id nhân vật và đề tài. Chữ trong JSON viết TIẾNG ANH (trừ «note»). «place» chỉ chọn trong: ${placeNames(false).join(', ')}. «tod» chỉ chọn trong: ${Object.keys(TODS).join(', ')}. «role» chỉ chọn trong: ${roleNames(false).join(', ')}.`,
+      'Chỉ trả lời DUY NHẤT một khối JSON cùng khuôn với dàn ý (đủ title, hook, premise, turn, payoff, cast, scenes).',
+      ...tail(marker),
+      '',
+      'DÀN Ý CẦN SOÁT:',
+      JSON.stringify(draft),
+      marker ? `MSEND${marker}` : ''
+    ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
+  }
+
   function buildOutlineInstruction(config, { marker = '', fix = '' } = {}) {
     if (isWarConfig(config)) return buildWarOutlineInstruction(config, { marker, fix });
     const film = isFilm(config), n = film ? filmCount(config.minutes) : sceneCount(config.minutes);
     const places = placeNames(false).map(p => `   ${vocabText(p)}`);
     const narrator = config.narrator === 'woman' ? 'Người kể «me» là PHỤ NỮ lớn tuổi (role elder_woman).' : config.narrator === 'man' ? 'Người kể «me» là ĐÀN ÔNG lớn tuổi (role elder_man).' : 'Người kể «me» là một người lớn tuổi: role elder_man hoặc elder_woman, chọn theo câu chuyện.';
     const cat = categoryOf(config.category), recipe = recipeOf(config.storyRecipe);
-    const history = (config.history || []).filter(r => r.title || r.premise).slice(0, 10);
+    const past = (config.history || []).filter(r => r.title || r.premise), history = past.slice(0, 10), older = past.slice(10, 60).map(r => r.title).filter(Boolean);
     return [
       'Bạn là biên kịch cho kênh YouTube «The Quiet Years»: truyện đời thường kể bằng tranh minh họa động, lời đọc TIẾNG ANH. Hãy lập DÀN Ý một truyện ngắn về đề tài ở cuối tin nhắn này.',
       '',
@@ -682,8 +741,12 @@
       `5. Nhân vật (cast): tối đa 5 người, mỗi người có «id» ngắn không dấu (ví dụ me, young, clerk) và «role» CHỌN TRONG:\n   ${roleList()}`,
       `   ${narrator} Người kể có id đúng là «me» và có mặt ở hầu hết các cảnh.`,
       '6. Cảnh 1 cho thấy chuyện đang xảy ra cùng điều đáng quan tâm. Giữa truyện phải có việc làm thay đổi tình hình, không phải hồi tưởng kéo dài. Không ép cùng một loại cao trào, cùng một mốc twist hoặc cùng kiểu kết cho mọi tập.',
-      '7. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
-      '{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, không theo mẫu câu cố định>","hook":"<1 câu mở đầu hút người xem>","premise":"<ai đang muốn gì và vướng gì>","turn":"<việc hiện tại làm đổi hướng>","payoff":"<hành động cuối và hệ quả>","cast":[{"id":"me","role":"elder_man","note":"<tên, tuổi, nghề, tính cách — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"train","tod":"morning","title":"<tên cảnh, 2–6 từ>"' + (film ? ',"silent":true,"pace":"quick"' : '') + ',"summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>"}]}',
+      ...LOGIC_RULES,
+      `- Đủ chuyện cho ${n} cảnh: chia 3–4 chặng, mỗi chặng một việc làm có hậu quả đẩy sang chặng sau; không kéo dài bằng cảnh ngồi nghĩ hoặc lặp việc.`,
+      `7. LỆNH VẼ (phần mềm vẽ đúng theo đó, chọn hợp truyện và KHÁC các tập đã làm):\n   «look» cho cả tập: season (${LOOK.season.join('|')}); nhà người kể: wall (${LOOK.wall.join('|')}), paper (${LOOK.paper.join('|')}), floor (${LOOK.floor.join('|')}), curtain (${LOOK.curtain.join('|')}); outfits: mỗi id trong cast một màu áo (${LOOK.outfit.join('|')}), hai người không trùng màu.\n   «props» của TỪNG cảnh: 1–3 đồ vật đúng với việc đang xảy ra, chỉ chọn trong: ${LOOK.props.join(', ')}. Đồ vật quan trọng của truyện phải xuất hiện; hai cảnh liền nhau không dùng đúng một bộ đồ vật trừ khi đang làm tiếp việc đó.`,
+      '- Cảnh không lặp: không quá 3 cảnh liền nhau ở cùng một nơi; khi quay lại một nơi thì giờ, việc làm hoặc đồ vật phải khác lần trước.',
+      '8. Chỉ trả lời DUY NHẤT một khối JSON, không viết thêm câu dẫn hay giải thích, đúng khuôn:',
+      '{"title":"<tiêu đề YouTube tiếng Anh, 45–85 ký tự, cụ thể và gợi tò mò, không theo mẫu câu cố định>","hook":"<1 câu mở đầu hút người xem>","premise":"<ai muốn gì, vì sao việc đó quan trọng với họ, vướng gì, vì sao không làm cách dễ hơn>","turn":"<việc hiện tại làm đổi hướng>","payoff":"<hành động cuối và hệ quả>","look":{"season":"autumn","wall":"sage","paper":"stripes","floor":"walnut","curtain":"mustard","outfits":{"me":"blue"}},"cast":[{"id":"me","role":"elder_man","note":"<tên, tuổi, nghề, tính cách — tiếng Việt cũng được>"}],"scenes":[{"n":1,"place":"train","tod":"morning","title":"<tên cảnh, 2–6 từ>"' + (film ? ',"silent":true,"pace":"quick"' : '') + ',"summary":"<chuyện gì xảy ra, ai làm gì, 1–2 câu>","props":["letters"]}]}',
       ...tail(marker),
       ...(fix ? ['', 'SỬA LỖI – lần trước còn lỗi sau; viết lại ĐỦ toàn bộ khối JSON:', fix] : []),
       '',
@@ -699,9 +762,12 @@
         `HƯỚNG TẬP DO TOOL CHỌN: ${recipe.label}. Kiểu kể: ${recipe.rhythm}. ${recipe.direction}`,
         `Gợi ý hai bối cảnh phù hợp: ${recipe.places.join(', ')}. Có thể chọn nơi khác nếu hợp hành động hơn; ưu tiên bối cảnh và bố cục khác tập mới đây, không ép nhân vật đi vô cớ.`,
         'Tự nghĩ một tình huống bằng tiếng Anh, không chép nguyên tên thẻ. Thầm cân nhắc ba tình huống khác cơ chế, bỏ hai tình huống giống tập cũ hoặc không có diễn biến nhìn thấy được; chỉ xuất dàn ý của ý mạnh nhất.',
-        ...history.map(h => `TẬP ĐÃ CÓ (chỉ để tránh lặp): ${h.title} | mở: ${h.opening || 'không rõ'} | ${h.premise || h.hook} | chuyển: ${h.turn}`)
+        ...history.map(h => `TẬP ĐÃ CÓ (chỉ để tránh lặp): ${h.title} | mở: ${h.opening || 'không rõ'} | ${h.premise || h.hook} | chuyển: ${h.turn}${lookText(h.look) ? ' | đã vẽ: ' + lookText(h.look) : ''}`)
       ] : []),
+      // đề tài người dùng tự gõ hoặc không có «hướng tập»: vẫn phải khác các tập đã làm
+      ...(!recipe && history.length ? history.map(h => `TẬP ĐÃ CÓ (bài mới phải khác tình huống, diễn biến và cái kết): ${h.title}${h.premise ? ' | ' + h.premise : ''}${lookText(h.look) ? ' | đã vẽ: ' + lookText(h.look) : ''}`) : []),
       ...(config.titles.length ? [`TIÊU ĐỀ CÁC VIDEO TRƯỚC (tiêu đề mới phải KHÁC hẳn khung câu): ${config.titles.join(' | ')}.`] : []),
+      ...(older.length ? [`CÁC TẬP CŨ HƠN (cũng không làm lại đề tài này): ${older.join(' | ')}.`] : []),
       marker ? `MSEND${marker}` : ''
     ].filter((line, index, all) => line !== '' || (index > 0 && all[index - 1] !== '' && index < all.length - 1)).join('\n');
   }
@@ -736,7 +802,7 @@
     return prompt.filter(Boolean).join('\n');
   }
 
-  function buildScenesInstruction(config, outline, { marker = '', range, previous = null, fix = '' } = {}) {
+  function buildScenesInstruction(config, outline, { marker = '', range, previous = null, earlier = [], fix = '' } = {}) {
     if (isFilm(outline)) return filmSceneInstruction(config, outline, { marker, range, previous, fix });
     const [a, b] = range, war = Boolean(outline.era);
     const cast = outline.cast.map(c => `${c.id} = ${c.role}${c.side ? ` [side ${c.side}]` : ''}${c.note ? ` (${c.note})` : ''}`);
@@ -759,6 +825,7 @@
       `7. Đừng lặp pose «stand» ở mọi câu: dùng 2–4 nhịp hành động khác nhau bám lời kể, ví dụ đi rồi dừng lại, quay sang người bên cạnh, đưa tay mời hoặc nhấp một ngụm. Chỉ thêm đạo cụ thực sự có trong lời. «at» CHỌN ĐÚNG TÊN chỗ của bối cảnh cảnh đó (người ngồi dùng chỗ ngồi, người đứng dùng chỗ đứng; hai người không dùng chung một chỗ). Muốn người đi chỗ khác trong cảnh thì beat sau có «at» mới (kèm pose walk).\n   ${used.map(vocabText).join('\n   ')}`,
       `8. «cam»: một trong ${Object.keys(CAMS).join(', ')} (${Object.entries(CAMS).map(([k, v]) => `${k} = ${v}`).join('; ')}). Xen kẽ cho đỡ đơn điệu; «close» chỉ dùng cho khoảnh khắc xúc động nhất. «mood» (tùy chọn): warm, cool, sad. «extras» (chỉ cảnh train): số hành khách phụ 0–6.`,
       '9. Giữ đúng bối cảnh, giờ trong ngày và diễn biến của dàn ý; chỉ viết các cảnh được yêu cầu.',
+      ...(war ? [] : ['9a. HỢP LÝ VÀ LIỀN MẠCH: lời kể làm rõ việc trong dàn ý và cho thấy vì sao nó xảy ra. Không tự thêm biến cố, người, tiền, bệnh hay đồ vật mới. Giữ đúng tên, tuổi, quan hệ, giờ, chỗ và đồ vật như các cảnh trước; người già cử động đúng sức người già.']),
       ...(war ? WAR_SCENE_RULES : []),
       ...(H ? WAR_TRUE_SCENE_RULES : []),
       ...(config.look === 'toon' ? [...TOON_STORY_GUIDE, ...toonKindText(config), ...TOON_SCENE_RULES] : []),
@@ -810,6 +877,8 @@
       ] : []),
       'NHÂN VẬT:', ...cast.map(c => '   ' + c),
       'DÀN Ý (số | bối cảnh | giờ | tên cảnh | diễn biến):', ...rows,
+      ...(!war && earlier.length ? ['', 'CÁC CẢNH ĐÃ VIẾT NGAY TRƯỚC (đọc để không mâu thuẫn và không lặp lại):', ...earlier.map(s => `${s.n}: ${s.narration}`)] : []),
+      ...(!war && (a === 1 || b === outline.scenes.length) && (config.history || []).some(h => h.first || h.last) ? ['', 'CÂU MỞ VÀ CÂU KẾT CỦA CÁC TẬP TRƯỚC (không dùng lại câu, kiểu câu hay hình ảnh này):', ...(config.history || []).filter(h => h.first || h.last).slice(0, 12).map(h => `- mở: ${h.first || '…'} | kết: ${h.last || '…'}`)] : []),
       ...(prev ? ['', prev] : []),
       `CÁC CẢNH CẦN VIẾT BÂY GIỜ: ${a}–${b}.`,
       marker ? `MSEND${marker}` : ''
@@ -1123,7 +1192,7 @@
     }).slice(0, 6);
     const truth = war && warTrueEra(warEraText(config, config.warSetup || {}));
     const history = truth ? historyOf(raw.history) : null;
-    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s, war), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), silent: s?.silent, pace: paceOf(s?.pace), asked: s && s.place, phase: history ? phaseOf(s && s.phase, history.sequence.length) : 0 })).filter(s => s.summary || s.title);
+    const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).map(s => ({ place: precisePlace(s, war), tod: todOf(s && s.tod), title: flat(s && s.title).slice(0, 60), summary: flat(s && s.summary).slice(0, 300), props: cleanProps(s?.props), silent: s?.silent, pace: paceOf(s?.pace), asked: s && s.place, phase: history ? phaseOf(s && s.phase, history.sequence.length) : 0 })).filter(s => s.summary || s.title);
     const film = isFilm(config), want = film ? filmCount(config.minutes) : sceneCount(config.minutes);
     if (film) {
       if (Math.abs(scenes.length-want) > 2) throw fixable('Dàn ý phim có số cảnh không phù hợp.', `Viết đủ ${want} cảnh, hiện có ${scenes.length}. Không lược phần giữa và cuối.`);
@@ -1165,12 +1234,13 @@
     const outline = {
       ...(film ? { mode: 'film2d', minutes: filmMinutes(config.minutes) } : {}),
       storyRecipe: recipeOf(config.storyRecipe)?.id || '',
-      premise: flat(raw.premise).slice(0, 230), turn: flat(raw.turn).slice(0, 190), payoff: flat(raw.payoff).slice(0, 190),
+      premise: flat(raw.premise).slice(0, 360), turn: flat(raw.turn).slice(0, 190), payoff: flat(raw.payoff).slice(0, 190),
       title: flat(raw.title).slice(0, 120) || config.topic, hook: flat(raw.hook).slice(0, 260),
       ...(war ? { era: warEraText(config, config.warSetup || {}), weather: flat(raw.weather).slice(0, 80), signature: sig.slice(0, 200), theme: theme.slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords), sides: (truth && Nations.validSides(warEraText(config, config.warSetup || {}), raw.sides).length ? Nations.validSides(warEraText(config, config.warSetup || {}), raw.sides) : Nations.validSides(warEraText(config, config.warSetup || {}), (config.warSetup || {}).sides)) } : {}),
       ...(history ? { history } : {}),
+      ...(!war && cleanLook(raw.look, cast.map(c => c.id)) ? { look: cleanLook(raw.look, cast.map(c => c.id)) } : {}),
       cast: cast.map(({ id, role, note, side, skin, facial }) => ({ id, role, note, ...(war ? { side: WAR_ROLES.includes(role) ? side || 'a' : '', ...(skin ? { skin } : {}), ...(facial ? { facial } : {}) } : {}) })),
-      scenes: scenes.map(({ place, tod, title, summary, silent, pace, phase }) => ({ place, tod, title, summary, ...(film ? {silent,pace} : {}), ...(history ? { phase } : {}) }))
+      scenes: scenes.map(({ place, tod, title, summary, props, silent, pace, phase }) => ({ place, tod, title, summary, ...(!war && props?.length ? { props } : {}), ...(film ? {silent,pace} : {}), ...(history ? { phase } : {}) }))
     };
     const stale = outlineFreshness(outline, config) || (war ? warFreshness(outline, config) : '');
     if (stale) throw fixable('Dàn ý tự chọn chưa đủ khác hoặc chưa có diễn biến rõ.', stale);
@@ -1256,7 +1326,8 @@
       ...(outline.storyRecipe ? { storyRecipe: outline.storyRecipe, premise: outline.premise, turn: outline.turn, payoff: outline.payoff } : {}),
       ...(outline.era ? { era: outline.era, weather: outline.weather || '', signature: outline.signature || '', theme: outline.theme || '', context: outline.context || '', keywords: keywordsOf(outline.keywords), sides: Nations.validSides(outline.era, outline.sides) } : {}),
       ...(outline.era && outline.history ? { history: outline.history } : {}),
-      scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title, ...(isFilm(outline) ? { action: s.summary, pace: s.pace } : {}), ...(outline.history && s.phase ? { phase: s.phase } : {}) })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
+      ...(outline.look ? { look: outline.look } : {}),
+      scenes: outline.scenes.map((s, i) => Object.assign({}, items.get ? items.get(i + 1) : items[i + 1], { n: i + 1, place: s.place, tod: s.tod, title: s.title, ...(s.props?.length ? { props: s.props } : {}), ...(isFilm(outline) ? { action: s.summary, pace: s.pace } : {}), ...(outline.history && s.phase ? { phase: s.phase } : {}) })).filter((s, i) => (items.get ? items.get(i + 1) : items[i + 1]))
     };
   }
 
@@ -1457,6 +1528,7 @@
       if (!film && w < NARRATION_MIN - 12) issues.push({ n, text: `Cảnh ${n}: lời đọc chỉ ${w} từ (hơi ngắn).` });
       scenes.push({
         n, place, tod: todOf(s.tod), title: flat(s.title).slice(0, 60), narration, cam: camOf(s.cam), mood: moodOf(s.mood),
+        ...(cleanProps(s.props).length ? { props: cleanProps(s.props) } : {}),
         ...(PLACES[place] && PLACES[place].war && sceneFxOf(s.fx) ? { fx: sceneFxOf(s.fx) } : {}),
         ...(PLACES[place] && PLACES[place].war && warSpecFrom(s.war, narration) ? { war: warSpecFrom(s.war, narration) } : {}),
         extras: place === 'train' ? clamp(Math.round(num(s.extras, film ? 0 : 3)), 0, 6) : 0, actors: fixedLook,
@@ -1471,7 +1543,7 @@
         } : {})
       });
     }
-    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(raw.drawnModels && typeof raw.drawnModels === 'object' && !Array.isArray(raw.drawnModels) ? { drawnModels: raw.drawnModels } : {}), ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), sides: Nations.validSides(raw.era, raw.sides), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords), ...(warTrueEra(raw.era) && raw.history && flat(raw.history.event) ? { history: historyOf(raw.history) } : {}) } : {}) };
+    const script = { title: flat(raw.title).slice(0, 120) || 'Untitled story', hook: flat(raw.hook).slice(0, 260), lang: 'en', cast: castList, scenes, ...(cleanLook(raw.look) ? { look: cleanLook(raw.look) } : {}), ...(raw.drawnModels && typeof raw.drawnModels === 'object' && !Array.isArray(raw.drawnModels) ? { drawnModels: raw.drawnModels } : {}), ...(film ? { mode: 'film2d', minutes: filmMinutes(raw.minutes) } : {}), ...(WAR_ERAS[raw.era] ? { era: raw.era, weather: flat(raw.weather).slice(0, 80), sides: Nations.validSides(raw.era, raw.sides), signature: flat(raw.signature).slice(0, 200), theme: flat(raw.theme).slice(0, 220), context: flat(raw.context).slice(0, 460), keywords: keywordsOf(raw.keywords), ...(warTrueEra(raw.era) && raw.history && flat(raw.history.event) ? { history: historyOf(raw.history) } : {}) } : {}) };
     return { script, issues };
   }
 
@@ -1579,7 +1651,7 @@
         })
       }));
       const scene = {
-        t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', ...(sc.fx ? { fx: sc.fx } : {}), ...(sc.war ? { war: sc.war } : {}), cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
+        t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), place: sc.place, tod: sc.tod, mood: sc.mood || '', ...(sc.props?.length ? { props: sc.props } : {}), ...(sc.fx ? { fx: sc.fx } : {}), ...(sc.war ? { war: sc.war } : {}), cam: { mode: cam, focus, amount: cam === 'push' || cam === 'pull' ? 0.16 : 0 },
         ...(!film && Object.hasOwn(sc,'nativeStage') ? {nativeStage:bindNativeCueTimes(sc.nativeStage,sc.narration,spoken,lead,dur)} : {}),
         extras: sc.extras || 0, actors, captions, noFadeIn: i === 0, noFadeOut: i === script.scenes.length - 1,
         ...(sc.view ? { view: sc.view } : {}),
@@ -1610,7 +1682,7 @@
       if (i === 0) { sc.opening = true; return; }
       if (sc.t0 - last >= 75 && title && t - sc.t0 > 40) { last = sc.t0; sc.chapter = { n: ++chap, title }; sc.opening = true; }
     });
-    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), ...(script.era ? { era: script.era, weather: script.weather || '', sides: Nations.sidesOf(script.era, script.sides, storySeed(script.title), sideContext(script)) } : {}), ...(script.drawnModels ? { drawnModels: script.drawnModels } : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
+    return { W: 1920, H: 1080, fps, visualSeed: storySeed(script.title), ...(script.look ? { look: script.look } : {}), total: +t.toFixed(3), scenes, eras, introEnd: film ? 0 : 0.04, lead: LEAD, ...(film ? {mode:'film2d'} : {}), ...(script.era ? { era: script.era, weather: script.weather || '', sides: Nations.sidesOf(script.era, script.sides, storySeed(script.title), sideContext(script)) } : {}), ...(script.drawnModels ? { drawnModels: script.drawnModels } : {}), style: STYLE_IDS.includes(style) ? style : 'flat', title: script.title, byline: BYLINE };
   }
 
   // Cụm từ khóa người xem hay tìm: chữ thường, 1–4 từ, không trùng, tối đa 8
@@ -1686,9 +1758,9 @@
     STORY_DECK, recipeOf, storyHistory, selectRecipe,
     WAR_ROLES, WAR_ERAS, WAR_KINDS, WAR_SPEC, warSpecOf, warSpecFrom, crossCues, WAR_VANTAGE, WAR_WEATHER, selectWarSetup, isWarConfig, isWarPlace, graphicIn, placeNames, roleNames,
     FILM_SHOTS, FILM_SOUNDS, filmMinutes, filmCount, filmTiming, isFilm,
-    STYLE_IDS, options, problems, sceneCount, narrationTempo, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
+    STYLE_IDS, LOOK, cleanLook, cleanProps, storySeed, options, problems, sceneCount, narrationTempo, words, flat, splitSentences, sentenceTimes, captionPieces, estimateSpoken,
     placeOf, placeKnown, roleOf, poseOf, faceOf, camOf, todOf, slotFor,
-    buildOutlineInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles, warTitleMode, warTitleFallback,
+    buildOutlineInstruction, buildLogicCheckInstruction, buildScenesInstruction, buildTitlesInstruction, extractJson, parseOutline, parseScenes, checkScenes, fixText, assemble, parseTitles, warTitleMode, warTitleFallback,
     normalizeScript, bindNativeCueTimes, compile, publishPack, thumbTextOf, thumbTexts, thumbLines, thumbMoments
   };
 });

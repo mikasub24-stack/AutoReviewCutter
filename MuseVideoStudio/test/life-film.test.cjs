@@ -50,6 +50,7 @@ for(const minutes of [15,20]) {
 test('Muse giả: dàn ý phim có cảnh im lặng, sửa cảnh thiếu góc máy; giữ dáng nối lượt',async()=>{
   const x=fixture(15); let asks=0, repaired=0, context=false; const progress=[];
   const writer=createLifeWriter({delay:async()=>{},notify:()=>{},ask:async(_,q)=>{
+    if(q.includes('SOÁT LÔ-GÍC')) return JSON.stringify(x.raw);
     asks++;
     if(q.includes('lập DÀN Ý')) return JSON.stringify(x.raw);
     const [a,b]=/CÁC CẢNH CẦN VIẾT BÂY GIỜ: (\d+)–(\d+)/.exec(q).slice(1).map(Number);

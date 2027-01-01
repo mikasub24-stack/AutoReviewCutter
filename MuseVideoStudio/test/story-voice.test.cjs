@@ -577,3 +577,87 @@ test('danh mục giọng nam tiếng Anh: file mẫu có đủ, có ghi nguồn,
   const pkg = JSON.parse(await fs.readFile(path.join(__dirname, '..', 'package.json'), 'utf8'));
   assert.ok(JSON.stringify(pkg.build.extraResources).includes('life-assets/voices'));
 });
+
+// Card đồ họa giả: from_pretrained ghi lại mỗi lần nạp; CB_FAIL chọn kiểu hỏng cần thử.
+async function cudaLibs(dir) {
+  const libs = path.join(dir, 'gpulibs');
+  for (const name of ['chatterbox', 'torch']) await fs.mkdir(path.join(libs, name), { recursive: true });
+  await fs.writeFile(path.join(libs, 'torch', '__init__.py'), `
+import os
+class cuda:
+    @staticmethod
+    def is_available(): return True
+    @staticmethod
+    def mem_get_info(): return (int(os.environ['CB_FREE_GB']) << 30, 12 << 30)
+    @staticmethod
+    def memory_reserved(): return 3 << 30
+`);
+  await fs.writeFile(path.join(libs, 'soundfile.py'), `
+import wave, numpy as np
+def write(path, data, rate, subtype=None):
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate)
+        w.writeframes((np.clip(data, -1, 1) * 32767).astype('<i2').tobytes())
+`);
+  await fs.writeFile(path.join(libs, 'chatterbox', '__init__.py'), '');
+  await fs.writeFile(path.join(libs, 'chatterbox', 'tts.py'), `
+import os, time, numpy as np
+def note(text):
+    open(os.environ['FAKE_CALLS'], 'a', encoding='utf-8').write('%d|%s\\n' % (os.getpid(), text))
+def first_time(name):
+    try:
+        os.close(os.open(os.environ['FAKE_CALLS'] + name, os.O_CREAT | os.O_EXCL)); return True
+    except FileExistsError:
+        return False
+class _W:
+    def __init__(self, a): self.a = a
+    def squeeze(self, i): return self
+    def cpu(self): return self
+    def numpy(self): return self.a
+class ChatterboxTTS:
+    sr = 24000
+    @classmethod
+    def from_pretrained(cls, device):
+        second = not first_time('.first')
+        note('LOAD')
+        if second and os.environ.get('CB_FAIL') == 'load': raise RuntimeError('CUDA out of memory')
+        return cls()
+    def generate(self, text, **kw):
+        time.sleep(0.12)
+        if os.environ.get('CB_FAIL') == 'speak' and 'number 14 ' in text and first_time('.oom'): raise RuntimeError('CUDA out of memory')
+        note(text)
+        return _W(np.full(2400, 0.1, dtype=np.float32))
+`);
+  return libs;
+}
+
+test('Chatterbox trên card đồ họa: còn chỗ thì 2 tiến trình chia nhau đọc, hỏng giữa chừng thì đọc nốt', { skip: !(hasFfmpeg && hasNumpy) && 'cần ffmpeg + python3 + numpy' }, async t => {
+  const items = Array.from({ length: 30 }, (_, i) => ({ id: 'l' + i, text: `This is line number ${i} of the video.` }));
+  const run = async ({ free = 8, fail = '', ram = 32, count = 30 }) => {
+    const dir = await temp(t);
+    const svc0 = await readyService(dir, await cudaLibs(dir));
+    await fs.writeFile(path.join(dir, 'voice-ready.json'), JSON.stringify({ engines: { edge: true, clone: true, chatterbox: true } }));
+    const svc = v.createVoiceService({ dataDir: dir, platform: 'linux', freeRam: () => ram * 1024 ** 3 });
+    await svc.load();
+    const calls = path.join(dir, 'calls.txt');
+    Object.assign(process.env, { FAKE_CALLS: calls, CB_FREE_GB: String(free), CB_FAIL: fail });
+    const progress = [];
+    const out = await svc.synth({ engine: 'chatterbox', voice: 'original:builtin', items: items.slice(0, count), dir: path.join(dir, 'r'), onProgress: m => progress.push(m) });
+    const rows = (await fs.readFile(calls, 'utf8')).split('\n').filter(Boolean).map(x => x.split('|'));
+    const spoken = rows.filter(r => r[1] !== 'LOAD');
+    assert.deepEqual(out.map(o => o.id), items.slice(0, count).map(i => i.id));
+    assert.equal(spoken.length, count, 'mỗi câu đọc đúng một lần');
+    assert.equal(new Set(spoken.map(r => r[1])).size, count);
+    assert.deepEqual((await fs.readdir(path.join(dir, 'r'))).filter(f => f.endsWith('.claim')), []);
+    return { loads: rows.length - spoken.length, readers: new Set(spoken.map(r => r[0])).size, progress };
+  };
+  t.after(() => { for (const k of ['FAKE_CALLS', 'CB_FREE_GB', 'CB_FAIL']) delete process.env[k]; });
+  const two = await run({});
+  assert.equal(two.loads, 2); assert.equal(two.readers, 2);
+  assert.ok(two.progress.some(m => /2 câu cùng lúc/.test(m)), two.progress.join(' | '));
+  for (const one of [await run({ free: 4 }), await run({ ram: 3 }), await run({ count: 8 })]) { assert.equal(one.loads, 1); assert.equal(one.readers, 1); }
+  const noRoom = await run({ fail: 'load' });
+  assert.equal(noRoom.loads, 2); assert.equal(noRoom.readers, 1);
+  const crashed = await run({ fail: 'speak' });
+  assert.ok(crashed.progress.some(m => /Đọc nốt \d+ cảnh/.test(m)), crashed.progress.join(' | '));
+});

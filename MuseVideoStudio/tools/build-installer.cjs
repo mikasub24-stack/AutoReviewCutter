@@ -16,6 +16,8 @@ if (withLive3D) {
   for (const f of fs.readdirSync(overlay).filter(n => n.endsWith('.js'))) {
     fs.copyFileSync(path.join(overlay, f), path.join(web, f));
   }
+  // Người 3D của «Truyện đời thường» (kèm giấy phép MIT của Microsoft Rocketbox).
+  fs.cpSync(path.join(overlay, 'assets', 'people'), path.join(web, 'assets', 'people'), { recursive: true });
 }
 console.log(withLive3D?'Kèm Live3D từ live3d-bin':'Không có live3d-bin: bộ cài không kèm Live3D');
 console.log(withTips?'Kèm bộ vẽ Video mẹo (Python nhúng)':'Không có build/tips-runtime: tab Video mẹo cần Python của máy');

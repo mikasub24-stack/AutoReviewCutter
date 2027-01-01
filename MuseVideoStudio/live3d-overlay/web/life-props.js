@@ -1,0 +1,51 @@
+// Đồ vật theo «lệnh vẽ» của Muse (scene.props): mỗi tên một món dựng bằng khối đơn giản, đặt trên bàn hoặc dưới sàn cạnh bàn.
+import * as THREE from 'three';
+
+const FLOOR = new Set(['suitcase', 'watering_can', 'cane']);
+
+const DRAW = {
+  radio(k, g) { k.box(.25, .15, .09, k.mat('#8a4a2c', .45), 0, .076, 0, g, .02); k.box(.11, .1, .006, k.mat('#2a2018', .8), -.05, .078, .048, g, 0); for (const y of [.105, .055]) k.cyl(.018, .018, .02, k.mat('#d8c89a', .3, { metalness: .6 }), .065, y, .05, g).rotation.x = Math.PI / 2; k.cyl(.003, .003, .2, k.mat('#c8c8c8', .3, { metalness: .8 }), .09, .235, -.02, g, 6).rotation.z = -.35; },
+  phone(k, g) { k.box(.078, .012, .155, k.mat('#1c1c20', .35), 0, .007, 0, g, .004); k.box(.066, .002, .135, k.mat('#6fa8d8', .25, { emissive: new THREE.Color('#2a5a80') }), 0, .0145, 0, g, 0); },
+  tablet(k, g) { k.box(.2, .012, .27, k.mat('#30323a', .35), 0, .007, 0, g, .006); k.box(.176, .002, .245, k.mat('#a8cce8', .25, { emissive: new THREE.Color('#33607e') }), 0, .0145, 0, g, 0); },
+  letters(k, g) { [['#f4efe2', -.2], ['#e8dcc0', .16], ['#fbf8f0', .42]].forEach(([c, a], i) => { const e = k.box(.17, .004, .115, k.mat(c, .8), i * .018 - .02, .004 + i * .0045, i * .012, g, 0); e.rotation.y = a; }); k.box(.028, .002, .034, k.mat('#a8342a', .6), .06, .017, .0, g, 0).rotation.y = .42; },
+  photo(k, g) { const f = k.grp(0, 0, 0, 0, g); k.box(.15, .19, .018, k.mat('#5a361c', .4), 0, .097, 0, f, .004); k.box(.12, .16, .004, k.mat('#e8e0cc', .6), 0, .097, .011, f, 0); k.box(.1, .06, .002, k.mat('#7a8a5a', .7), 0, .062, .0145, f, 0); for (const [x, c] of [[-.022, '#3a4a62'], [.026, '#8a3b34']]) { k.box(.026, .045, .002, k.mat(c, .7), x, .1, .0155, f, 0); k.mesh(new THREE.CircleGeometry(.012, 16), k.mat('#d8a888', .7), x, .137, .0165, f); } f.rotation.x = -.12; },
+  album(k, g) { k.box(.32, .018, .22, k.mat('#6a2f28', .5), 0, .01, 0, g, .004); for (const s of [-1, 1]) { k.box(.145, .006, .2, k.mat('#f0e8d4', .8), s * .078, .022, 0, g, 0); for (const z of [-.048, .05]) k.box(.09, .002, .07, k.mat(s * z > 0 ? '#7a8a9a' : '#9a8468', .6), s * .078, .0265, z, g, 0); } },
+  medicine(k, g) { [[-.07, 0, .11], [0, -.035, .09], [.04, .045, .07]].forEach(([x, z, h], i) => { k.cyl(.027, .027, h, k.mat(i === 1 ? '#e8e4da' : '#c8762a', .3), x, h / 2, z, g); k.cyl(.029, .029, .022, k.mat('#f4f2ec', .4), x, h + .011, z, g); k.box(.045, h * .45, .002, k.mat('#f4f2ec', .7), x, h * .5, z + .028, g, 0); }); k.box(.14, .025, .045, k.mat('#5a8aa8', .4), .01, .013, .1, g, .006); },
+  calendar(k, g) { for (const s of [1, -1]) { const p = k.box(.2, .17, .006, k.mat('#f6f2e8', .8), 0, .08, s * .032, g, 0); p.rotation.x = -s * .38; } k.box(.2, .036, .004, k.mat('#b8342a', .6), 0, .139, .018, g, 0).rotation.x = -.38; for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) { const t = .11 - r * .025; k.box(.016, .012, .002, k.mat('#55504a', .8), -.065 + c * .026, t, .032 + (.08 - t) * .4 + .004, g, 0).rotation.x = -.38; } },
+  newspaper(k, g) { k.box(.3, .012, .21, k.mat('#d8d4c8', .9), 0, .007, 0, g, 0); k.box(.26, .002, .028, k.mat('#2a2a2a', .9), 0, .0145, -.07, g, 0); k.box(.1, .002, .075, k.mat('#8a8880', .9), -.07, .0145, .005, g, 0); for (let i = 0; i < 6; i++) k.box(.12, .002, .007, k.mat('#6a6862', .9), .065, .0145, -.035 + i * .022, g, 0); },
+  book(k, g) { [['#2c4a62', 0, .15], ['#8a3b34', .04, -.22]].forEach(([c, y, a]) => { const b = k.grp(0, y, 0, a, g); k.box(.2, .036, .14, k.mat(c, .55), 0, .02, 0, b, .004); k.box(.19, .026, .004, k.mat('#f0ead8', .8), .004, .02, .0705, b, 0); }); },
+  glasses(k, g) { const m = k.mat('#3a2a1c', .35, { metalness: .4 }); for (const s of [-1, 1]) { k.mesh(new THREE.TorusGeometry(.034, .0045, 8, 24), m, s * .042, .006, 0, g).rotation.x = Math.PI / 2; const a = k.cyl(.0035, .0035, .11, m, s * .076, .008, -.055, g, 6); a.rotation.x = Math.PI / 2; } k.box(.018, .006, .006, m, 0, .007, -.008, g, 0); },
+  keys(k, g) { const m = k.mat('#c8a23a', .3, { metalness: .85 }); k.mesh(new THREE.TorusGeometry(.028, .005, 8, 24), m, 0, .006, 0, g).rotation.x = Math.PI / 2; [.3, -.5, 1.1].forEach(a => { const b = k.grp(0, .006, 0, a, g); k.box(.014, .005, .075, m, 0, 0, .062, b, 0); k.box(.022, .005, .012, m, .008, 0, .09, b, 0); }); },
+  bills(k, g) { [-.25, .1, .36].forEach((a, i) => { const p = k.grp((i - 1) * .035, i * .004, i * .012, a, g); k.box(.14, .003, .19, k.mat('#fbfaf5', .8), 0, .003, 0, p, 0); k.box(.09, .002, .018, k.mat('#3a6a9a', .8), -.015, .006, -.068, p, 0); for (let j = 0; j < 4; j++) k.box(.11, .002, .005, k.mat('#8a8880', .9), 0, .006, -.025 + j * .025, p, 0); }); },
+  box(k, g) { k.box(.27, .17, .2, k.mat('#b08a5c', .85), 0, .086, 0, g, .006); k.box(.05, .004, .202, k.mat('#d8c49a', .5), 0, .173, 0, g, 0); k.box(.09, .05, .003, k.mat('#f4efe2', .8), -.05, .09, .1015, g, 0); },
+  suitcase(k, g) { k.box(.5, .36, .17, k.mat('#7a4a2a', .55), 0, .2, 0, g, .035); for (const x of [-.14, .14]) k.box(.045, .37, .18, k.mat('#4a2c18', .5), x, .2, 0, g, .006); k.mesh(new THREE.TorusGeometry(.065, .013, 8, 20, Math.PI), k.mat('#3a2414', .5), 0, .38, 0, g); },
+  basket(k, g) { k.lathe([[0, 0], [.085, 0], [.125, .05], [.14, .095], [.13, .095], [.115, .05], [0, .016]], k.mat('#a87a3c', .9), 0, 0, 0, g); k.mesh(new THREE.TorusGeometry(.132, .009, 8, 28, Math.PI), k.mat('#8a5a2c', .9), 0, .095, 0, g); k.mesh(new THREE.SphereGeometry(.07, 16, 10), k.mat('#c8d0c0', .9), 0, .06, 0, g).scale.y = .5; },
+  groceries(k, g) { k.box(.19, .23, .14, k.mat('#c09a66', .9), 0, .116, 0, g, .01); const l = k.cyl(.027, .027, .2, k.mat('#c8903c', .7), -.04, .27, 0, g); l.rotation.z = .3; for (const [x, y, c] of [[.04, .245, '#4c8a38'], [.075, .235, '#5a9a40'], [.02, .235, '#b8402c']]) k.mesh(new THREE.SphereGeometry(.043, 14, 10), k.mat(c, .7), x, y, .01, g); },
+  knitting(k, g) { k.lathe([[0, 0], [.09, 0], [.13, .07], [.12, .07], [0, .018]], k.mat('#9a6a3c', .9), 0, 0, 0, g); for (const [x, z, c] of [[-.045, 0, '#b8485a'], [.05, .02, '#3a6a8a'], [0, -.045, '#d8a83a']]) k.mesh(new THREE.SphereGeometry(.05, 16, 12), k.mat(c, .95), x, .075, z, g); for (const s of [-1, 1]) { const n = k.cyl(.004, .004, .26, k.mat('#d8d0c0', .4), s * .02, .15, 0, g, 6); n.rotation.z = s * .75; } },
+  cake(k, g) { k.cyl(.15, .15, .012, k.mat('#e8e4dc', .25), 0, .006, 0, g, 32); k.cyl(.11, .11, .08, k.mat('#f4e4c8', .6), 0, .052, 0, g, 32); k.cyl(.113, .113, .014, k.mat('#e89aa0', .45), 0, .099, 0, g, 32); for (let i = 0; i < 8; i++) k.mesh(new THREE.SphereGeometry(.014, 10, 8), k.mat('#b82a34', .35), Math.cos(i * .785) * .075, .115, Math.sin(i * .785) * .075, g); k.cyl(.006, .006, .06, k.mat('#5a8ac8', .5), 0, .135, 0, g, 8); k.mesh(new THREE.SphereGeometry(.01, 8, 8), k.mat('#ffb030', .6, { emissive: new THREE.Color('#ff9020'), emissiveIntensity: 2 }), 0, .175, 0, g).scale.y = 1.7; },
+  bread(k, g) { k.box(.3, .018, .18, k.mat('#b89058', .6), 0, .01, 0, g, .006); const m = k.mat('#b8762e', .75); k.mesh(new THREE.SphereGeometry(.075, 20, 14), m, -.01, .06, 0, g).scale.set(1.45, .7, .85); for (const x of [-.045, -.005, .035]) k.box(.012, .004, .08, k.mat('#e0b878', .8), x, .112, 0, g, 0).rotation.y = .4; },
+  fruit(k, g) { k.lathe([[0, 0], [.07, 0], [.14, .06], [.15, .072]], k.mat('#d8c8a8', .3), 0, 0, 0, g); for (let i = 0; i < 6; i++) k.mesh(new THREE.SphereGeometry(.044, 18, 14), k.mat(['#b8402c', '#d89a2c', '#8aa03a'][i % 3], .35), Math.cos(i * 1.1) * .06 * (i ? 1 : 0), .062 + (i > 3 ? .045 : 0), Math.sin(i * 1.1) * .06 * (i ? 1 : 0), g); },
+  flowers(k, g) { k.vase(0, 0, 0, '#dcd4bc', g, true, 7); },
+  toolbox(k, g) { const m = k.mat('#b83a2a', .4); k.box(.32, .11, .15, m, 0, .058, 0, g, .012); k.box(.33, .03, .16, k.mat('#8a2a20', .4), 0, .126, 0, g, .006); k.mesh(new THREE.TorusGeometry(.07, .009, 8, 20, Math.PI), k.mat('#2a2a2c', .4, { metalness: .6 }), 0, .14, 0, g); },
+  watering_can(k, g) { const m = k.mat('#4a8a68', .35, { metalness: .4 }); k.cyl(.11, .12, .22, m, 0, .11, 0, g); const s = k.cyl(.014, .026, .25, m, .18, .18, 0, g, 12); s.rotation.z = -.85; k.cyl(.036, .02, .03, m, .28, .265, 0, g).rotation.z = -.85; k.mesh(new THREE.TorusGeometry(.085, .012, 8, 24, Math.PI), m, -.02, .22, 0, g); },
+  cane(k, g) { const m = k.mat('#5a321a', .4), s = k.grp(0, 0, 0, 0, g); k.cyl(.014, .012, .86, m, 0, .43, 0, s, 12); k.mesh(new THREE.TorusGeometry(.05, .015, 10, 20, Math.PI), m, -.05, .86, 0, s); s.rotation.z = .14; },
+  laptop(k, g) { k.box(.3, .016, .2, k.mat('#a8acb4', .3, { metalness: .6 }), 0, .009, .02, g, .006); const s = k.grp(0, .018, -.078, 0, g); k.box(.3, .2, .01, k.mat('#8a8e96', .3, { metalness: .6 }), 0, .1, 0, s, .006); k.box(.27, .17, .002, k.mat('#a8cce8', .25, { emissive: new THREE.Color('#33607e') }), 0, .102, .0065, s, 0); s.rotation.x = -.22; },
+  clock(k, g) { const m = k.mat('#b83a34', .3), f = k.cyl(.07, .07, .05, m, 0, .09, 0, g, 28); f.rotation.x = Math.PI / 2; k.mesh(new THREE.CircleGeometry(.056, 28), k.mat('#f8f4ea', .6), 0, .09, .027, g); k.box(.006, .038, .002, k.mat('#1a1a1a', .5), 0, .105, .029, g, 0); k.box(.03, .006, .002, k.mat('#1a1a1a', .5), .013, .09, .029, g, 0); for (const s of [-1, 1]) { k.mesh(new THREE.SphereGeometry(.026, 14, 10), m, s * .047, .16, 0, g).scale.y = .7; k.box(.012, .035, .012, m, s * .045, .018, 0, g, 0).rotation.z = s * .4; } },
+  pot(k, g) { const m = k.mat('#a8acb0', .25, { metalness: .85 }); k.cyl(.12, .11, .11, m, 0, .056, 0, g, 32); k.cyl(.126, .126, .012, m, 0, .117, 0, g, 32); k.mesh(new THREE.SphereGeometry(.02, 12, 10), k.mat('#2a2a2c', .4), 0, .14, 0, g); for (const s of [-1, 1]) k.box(.05, .016, .035, k.mat('#2a2a2c', .4), s * .14, .09, 0, g, .004); },
+};
+
+export const PROP_IDS = Object.keys(DRAW);
+
+// trên mặt bàn: các điểm «spots» (x, y, z); đồ để sàn đặt quanh chân bàn ở «floor»
+export function drawProps(kit, list, spots, floor) {
+  const group = kit.grp(0, 0, 0);
+  let top = 0, low = 0;
+  for (const id of list || []) {
+    if (!Object.hasOwn(DRAW, id)) continue;
+    const onFloor = FLOOR.has(id), at = onFloor ? floor[low++ % floor.length] : spots[top++ % spots.length];
+    const g = kit.grp(at[0], at[1], at[2], onFloor ? -.2 : ((top % 3) - 1) * .22, group);
+    g.scale.setScalar(onFloor ? 1.1 : 1.25); g.name = 'prop_' + id;
+    DRAW[id](kit, g);
+  }
+  return group;
+}
