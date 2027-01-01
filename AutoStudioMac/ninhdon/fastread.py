@@ -12,6 +12,8 @@ BATCH = 16                    # so doan moi luot doc gop tren card NVIDIA
 CARD = ("cuda", "dml")
 TORCH_CUDA = ["torch==2.8.0", "torchaudio==2.8.0", "--index-url", "https://download.pytorch.org/whl/cu128"]
 CUDA_CHECK = "import torch,sys;sys.exit(0 if torch.cuda.is_available() else 1)"
+CUDA_EXTRA = ["transformers==4.57.6", "safetensors"]
+EXTRA_CHECK = "import importlib.util,sys;sys.exit(0 if all(importlib.util.find_spec(m) for m in ('transformers','safetensors')) else 1)"
 DML_CHECK = "import onnxruntime,sys;sys.exit(0 if 'DmlExecutionProvider' in onnxruntime.get_available_providers() else 1)"
 SAMPLES = ["Xin chào các bạn.", "Hôm nay trời nắng đẹp, rất hợp để đi dạo.", "Anh ấy lặng lẽ bước vào phòng.", "Không ai ngờ chuyện đó lại xảy ra.",
            "Cả đội quân tiến về phía bờ sông khi trời vừa sáng, sương còn phủ kín mặt nước.", "Đúng lúc ấy, điện thoại reo.",
@@ -88,12 +90,19 @@ def setup_card(py, kind, log, cancel=None):
         return rc
 
     if kind == "cuda":
-        if _check(py, CUDA_CHECK):
+        torch_ok = _check(py, CUDA_CHECK)
+        if torch_ok and _check(py, EXTRA_CHECK):
             return
-        log("Tải thư viện cho card NVIDIA (khoảng 3,5 GB, chỉ 1 lần)…")
-        pip("uninstall", "-y", "torch", "torchaudio")           # ban torch chi-CPU cung so phien ban thi pip se khong thay
-        if pip("install", *TORCH_CUDA) or pip("install", "transformers==4.57.6", "safetensors"):
-            raise E.EngineError("Tải thư viện cho card NVIDIA không xong. Kiểm tra mạng và ổ đĩa còn trống rồi bấm lại.")
+        if not torch_ok:
+            log("Tải thư viện cho card NVIDIA (khoảng 3,5 GB, chỉ 1 lần)…")
+        raw = E.pip_progress(py, log)
+        failed = "Tải thư viện cho card NVIDIA không xong. Kiểm tra mạng và ổ đĩa còn trống rồi bấm lại."
+        if not torch_ok:                                        # đã có torch chạy được card thì không tải lại 3,4 GB
+            pip("uninstall", "-y", "torch", "torchaudio")       # ban torch chi-CPU cung so phien ban thi pip se khong thay
+            if pip("install", *raw, *TORCH_CUDA):
+                raise E.EngineError(failed)
+        if pip("install", *raw, *CUDA_EXTRA):
+            raise E.EngineError(failed)
         if not _check(py, CUDA_CHECK):
             raise E.EngineError("Card NVIDIA chưa chạy được. Cập nhật driver NVIDIA rồi bấm lại.")
         return
@@ -101,9 +110,10 @@ def setup_card(py, kind, log, cancel=None):
         return
     log("Tải thư viện cho card AMD / Intel (chỉ 1 lần)…")
     ok = False
+    raw = E.pip_progress(py, log)
     try:
         pip("uninstall", "-y", "onnxruntime")
-        ok = pip("install", "onnxruntime-directml") == 0 and _check(py, DML_CHECK)
+        ok = pip("install", *raw, "onnxruntime-directml") == 0 and _check(py, DML_CHECK)
     finally:
         if not ok:                                              # tra lai ban CPU de van doc duoc
             restore_cpu(py, log)
@@ -196,13 +206,21 @@ def read(main, parts, one, cancel, out, helpers=(), start=None, done=lambda part
 
 
 # ------------------------------------------------------------ do tren may nay
+def progress_only(log):
+    """Tu tien trinh giong chi chuyen ra cac dong tien do tai model (de thanh tien trinh chay), bo dong khac."""
+    def take(s):
+        if "%|" in s or "downloading bytes" in s:
+            log(s)
+    return take
+
+
 def benchmark(py, script_dir, nano, int8, kind, cancel, log=lambda s: None, extra_path=None):
     """Doc cung 12 cau bang CPU (nhieu luong) va bang card. -> (giay_cpu, giay_card | None neu card khong chay duoc, so luong CPU)."""
     tmp = tempfile.mkdtemp(prefix="autostudio_bench_")
     n, th = plan_workers()
 
     def run(device, count, threads):
-        engines = [E.Engine() for _ in range(count)]
+        engines = [E.Engine(on_stderr=progress_only(log)) for _ in range(count)]
         try:
             for x in engines:
                 if cancel():

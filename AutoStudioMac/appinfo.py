@@ -41,6 +41,8 @@ def self_cmd(args=()):
 # Lich su phien ban (moi nhat truoc). Hien trong hop thoai 'Có gì mới' va ghi vao README.
 CHANGELOG = [
     ("2.6.50", [
+        "Tải dữ liệu card đồ họa, cài giọng và tải model: thanh tiến trình hiện phần trăm và số MB; lúc giải nén hay đọc thử thì thanh chạy kèm thời gian đã trôi.",
+        "Lồng tiếng tự căn theo video: các câu đọc liền nhau nghỉ rõ hơn, câu trước không dính vào đầu câu sau.",
         "«Nữ Bắc Ấm» và «Nữ Thuyết Minh» nằm sẵn trong danh sách giọng ở bản cài có kèm gói giọng: chọn là đọc, không cần thêm giọng clone.",
         "Giọng clone đã thêm từ cùng bản ghi ở 2.6.49 được ẩn đi (không xoá), để mỗi giọng chỉ hiện một lần.",
     ]),

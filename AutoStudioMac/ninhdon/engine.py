@@ -571,6 +571,20 @@ def embed_python(venv_dir, log, cancel=None, urls=None, getpip_url=None, force_n
     return py
 
 
+def pip_progress(py, log):
+    """Tham so de pip in tien do tung dong luc dang tai (pip >= 24.1); pip cu thi cap nhat truoc, khong duoc thi thoi."""
+    new_enough = "import pip,sys;v=pip.__version__.split('.');sys.exit(0 if (int(v[0]),int(v[1]))>=(24,1) else 1)"
+    try:
+        if _run([py, "-c", new_enough], timeout=60).returncode:
+            log("Cập nhật pip để hiện được tiến độ tải…")
+            _run([py, "-m", "pip", "install", "-U", "pip"], timeout=300)
+            if _run([py, "-c", new_enough], timeout=60).returncode:
+                return []
+        return ["--progress-bar", "raw"]
+    except Exception:
+        return []
+
+
 def setup_env(venv_dir, log, cancel=None, pip_target=None):
     """Cai dat 1 lan: tao .venv + pip install vieneu. Tra ve duong dan python cua .venv. Nem EngineError (thong bao tieng Viet) neu that bai."""
     pip_target = pip_target or PIP_TARGET
@@ -600,10 +614,11 @@ def setup_env(venv_dir, log, cancel=None, pip_target=None):
     if cancel and cancel():
         raise EngineError("Đã dừng.")
     log("2/3  Cài VieNeu-TTS (vài trăm MB, cần Internet — chỉ làm 1 lần)…")
-    rc = _stream([py, "-m", "pip", "install", "-U", pip_target], log, cancel)
+    raw = pip_progress(py, log)
+    rc = _stream([py, "-m", "pip", "install", *raw, "-U", pip_target], log, cancel)
     if rc != 0 and not (cancel and cancel()):
         log("Cài lần 1 lỗi, thử lại không dùng bộ nhớ đệm…")
-        rc = _stream([py, "-m", "pip", "install", "-U", "--no-cache-dir", pip_target], log, cancel)
+        rc = _stream([py, "-m", "pip", "install", *raw, "-U", "--no-cache-dir", pip_target], log, cancel)
     if cancel and cancel():
         raise EngineError("Đã dừng.")
     if rc != 0:
@@ -645,6 +660,7 @@ class Engine:
                 f.write(WORKER_SRC)
         env = dict(os.environ)
         env.update(PYTHONIOENCODING="utf-8", PYTHONUTF8="1", PYTHONUNBUFFERED="1", HF_HUB_DISABLE_SYMLINKS_WARNING="1")
+        env.setdefault("TQDM_POSITION", "-1")          # huggingface_hub: in tien do tai model ca khi khong co cua so lenh
         if extra_path:
             env["PATH"] = extra_path + os.pathsep + env.get("PATH", "")
         if env_extra:
