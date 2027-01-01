@@ -69,6 +69,10 @@ class DubReader:
     def __init__(self, voices):
         self.voices = voices
 
+    @property
+    def where(self):
+        return getattr(self.voices, "where", "")
+
     def check(self, names):
         stars = [n for n in names if not n.startswith(PREFIX)]
         return self.voices.check(stars) if stars else self.voices.check_env("Giọng VieNeu")

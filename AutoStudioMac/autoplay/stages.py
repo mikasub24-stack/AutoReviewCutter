@@ -173,7 +173,7 @@ class Stages:
         def voiced(percent, message):
             self.progress(percent, message)
             if cues:
-                i = min(len(cues)-1, int(len(cues)*max(0,percent)/100.0))
+                i = min(len(cues)-1, int(len(cues)*max(0,percent)/70.0))     # tao giong chiem 0..70% cua buoc nay
                 self.show(cues[i]["start"]*rate,"Đang tạo giọng, câu %d/%d" % (i+1,len(cues)),cues[i].get("text",""))
         try:
             result = jobs.run_srt(runner,cues,voice,p["voice_rate"],str(job.folder),"giọng",opts,

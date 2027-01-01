@@ -8,7 +8,8 @@ import collections, os, re, subprocess, tempfile, threading, time, shutil
 from . import engine as E
 
 POOL_MIN = 12                 # it doan hon thi nap them model con lau hon la doc luon
-BATCH = 16                    # so doan moi luot doc gop tren card NVIDIA
+BATCH = 32                    # so doan moi luot doc gop tren card NVIDIA (bang muc mac dinh cua thu vien VieNeu)
+BATCH_MIN = 8                 # card thieu bo nho thi giam dan toi muc nay
 CARD = ("cuda", "dml")
 TORCH_CUDA = ["torch==2.8.0", "torchaudio==2.8.0", "--index-url", "https://download.pytorch.org/whl/cu128"]
 CUDA_CHECK = "import torch,sys;sys.exit(0 if torch.cuda.is_available() else 1)"

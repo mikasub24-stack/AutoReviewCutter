@@ -340,7 +340,9 @@ def render_cues(engine, cues, voice, rate, limit, trim, cancel, pitch=0.0, link=
                 progress(_b + int(_m * f), total, "net")
         if speakers.is_clone(sp):
             try:
-                r, e = clone.synth_many(sub, speakers.clone_name(sp), cancel, audio.decode, progress=lambda d, n, _p=prog: _p(d, n, "net"), log=log,
+                # giong ★ doc va giai ma cung luc (khong co buoc "giai ma" rieng) -> moi cau xong la dem du 1 cau
+                r, e = clone.synth_many(sub, speakers.clone_name(sp), cancel, audio.decode, log=log,
+                                        progress=lambda d, n, _b=base, _m=len(idx): progress(_b + int(_m * d / max(1, n)), total, "net") if progress else None,
                                         af=_clone_af(rate if local_rate else min(2.0, rate), pitch, link, voice_fx), trim=trim, **more)
             except Cancelled:
                 raise
@@ -474,10 +476,13 @@ def run_srt(engine, cues, voice, rate, out_dir, base, o, progress, cancel, say):
     tp = _throttle(progress)
     eta = _Eta()
 
+    reader = o.get("clone") or getattr(engine, "dub_reader", None)
+
     def on_prog(d, n, phase):
         el = time.time() - t0
-        tp(d / max(1, n) * (70 if phase == "net" else 80), "%s %d/%d câu • đã %s • còn ~%s%s" % ("Tạo giọng" if phase == "net" else "Giải mã", d, n, fmt_t(el),
-                                                                                           fmt_t(eta.left(d, n, el)), eta.rate_text()))
+        where = getattr(reader, "where", "")
+        tp(d / max(1, n) * (70 if phase == "net" else 80), "%s %d/%d câu • đã %s • còn ~%s%s%s" % ("Tạo giọng" if phase == "net" else "Giải mã", d, n, fmt_t(el),
+                                                                                           fmt_t(eta.left(d, n, el)), eta.rate_text(), " • " + where if where else ""))
     res, errs = render_cues(engine, cues, voice, r_rate, limit, trim, cancel, pitch=o.get("pitch", 0.0), link=r_link, progress=on_prog, o=o)
     t_net = time.time() - t0
     failed = [(cues[k]["n"], str(e)[:160]) for k, e in sorted(errs.items())]

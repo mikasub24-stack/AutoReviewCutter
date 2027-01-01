@@ -332,13 +332,17 @@ def synth(text, kind, val, path):
 
 def synth_many(items, kind, val, path):
     """Doc nhieu doan mot luot (card NVIDIA nhanh hon han khi gop)."""
-    import numpy as np
+    import numpy as np, time
+    from concurrent.futures import ThreadPoolExecutor
     style = is_hn(kind, path, val)
     if style is not None and backend == "pytorch" and hasattr(tts, "infer_batch"):      # card NVIDIA: doc gop, cung tham so voi doc tung doan
+        t0 = time.time()
         out = tts.infer_batch([it["text"] for it in items], batch_size=len(items), **hn_args(path, style, val))
-        for it, a in zip(items, out):
-            write_wav(it["out"], hn_finish(a, style))
-        return
+        t1 = time.time()
+        # hau ky (cat lang, doi toc do bang ffmpeg) chay song song: lam lan luot tung doan thi card ngoi cho
+        with ThreadPoolExecutor(min(8, os.cpu_count() or 4)) as pool:
+            list(pool.map(lambda p: write_wav(p[0]["out"], hn_finish(p[1], style)), zip(items, out)))
+        return {"gen": t1 - t0, "post": time.time() - t1}
     if style is not None or not hasattr(tts, "infer_batch"):
         for it in items:
             write_wav(it["out"], synth(it["text"], kind, val, path))
@@ -380,8 +384,8 @@ for line in sys.stdin:
         elif cmd == "speak_many":
             if tts is None:
                 raise RuntimeError("Model chua duoc tai.")
-            synth_many(c["items"], c.get("kind", "custom"), c.get("val", ""), c.get("path", ""))
-            send({"ev": "done", "id": c.get("id"), "sr": sr})
+            took = synth_many(c["items"], c.get("kind", "custom"), c.get("val", ""), c.get("path", ""))
+            send(dict(took or {}, ev="done", id=c.get("id"), sr=sr))
         elif cmd == "speak":
             if tts is None:
                 raise RuntimeError("Model chua duoc tai.")
@@ -775,7 +779,7 @@ class Engine:
     def speak_many(self, pairs, kind, val, voice_path):
         """pairs: [(chu, tep WAV ra)] - doc gop mot luot."""
         self._id += 1
-        self.call({"cmd": "speak_many", "id": self._id, "items": [{"text": t, "out": o} for t, o in pairs], "kind": kind, "val": val, "path": voice_path})
+        return self.call({"cmd": "speak_many", "id": self._id, "items": [{"text": t, "out": o} for t, o in pairs], "kind": kind, "val": val, "path": voice_path})
 
     def speak(self, text, kind, val, voice_path, out_wav):
         """Doc 1 doan -> ghi WAV 16-bit mono vao out_wav. Tra ve sample rate."""

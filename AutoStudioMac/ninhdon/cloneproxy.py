@@ -4,6 +4,7 @@
 Dung chung du lieu cua tab: thu muc du lieu ninhdon (settings.json: moi truong Python / model, voices.json + ref/: giong mau).
 Khong dung Tk: nhan `engine` (E.Engine dang chay cua tab neu co, de khong nap model hai lan) hoac tu tao tien trinh rieng."""
 import hashlib, json, os, shutil, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
 
 from . import clonevoice as CV
 from . import engine as E
@@ -34,6 +35,7 @@ class CloneVoices:
         self.app_dir, self.find_ffmpeg, self.tools_dir = app_dir, find_ffmpeg, tools_dir
         self.eng = engine
         self.owned = None                                   # tien trinh rieng do minh khoi dong (de dung lai / tat)
+        self.where = ""                                     # dang doc bang gi (card / CPU) - hien o dong tien do
 
     # ------------------------------------------------------------ du lieu
     def p(self, *a):
@@ -178,12 +180,12 @@ class CloneVoices:
         parts = list(dict.fromkeys(v for k in plans for typ, v in plans[k] if typ == "text"))
         count = [len(errs)]
 
-        def done(part):
+        def done(part, report=True):
             for k in users.get(part, ()):
                 left[k] -= 1
                 if not left[k]:
                     count[0] += 1
-                    if progress:
+                    if progress and report:
                         progress(count[0], total)
 
         if errs and progress:
@@ -240,29 +242,68 @@ class CloneVoices:
                     except OSError:
                         pass
 
-        out = {}
+        out, self.where = {}, ""
 
-        def read_all(engine, todo):
-            if getattr(engine, "backend", "") == "pytorch" and len(todo) > 1:      # card NVIDIA: doc gop
-                for i in range(0, len(todo), F.BATCH):
+        def read_card(engine, todo):
+            """Card NVIDIA: đọc gộp. Giải mã từng đoạn (ffmpeg) chạy song song, gối lên lượt đọc kế tiếp để card không phải ngồi chờ."""
+            todo = sorted(todo, key=len, reverse=True)          # doan dai gan nhau vao mot luot: do phi vong chay cho doan dai nhat
+            size, i, gen, post, began = F.BATCH, 0, 0.0, 0.0, time.time()
+            pool = ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4))
+            pending = []
+
+            def harvest(wait=False):
+                before = count[0]
+                while pending and (wait or pending[0][1].done()):
+                    part, job = pending.pop(0)
+                    try:
+                        out[part] = job.result()
+                    except Exception as ex:
+                        out[part] = ex
+                    done(part, report=False)
+                if progress and count[0] > before:      # bao 1 lan cho ca dot: bao don dap thi dong tien do chi nhan lan dau
+                    progress(count[0], total)
+            self.where = "card NVIDIA"
+            log("Đọc bằng card NVIDIA, gộp %d đoạn mỗi lượt…" % size)
+            try:
+                while i < len(todo):
                     if cancel():
                         raise E.EngineError("Đã dừng")
-                    group = [(part, fresh()) for part in todo[i:i + F.BATCH]]
+                    group = [(part, fresh()) for part in todo[i:i + size]]
                     try:
-                        engine.speak_many(group, kind, name, vpath)
+                        took = engine.speak_many(group, kind, name, vpath) or {}
                     except E.EngineError as ex:
                         if cancel() or not engine.alive:
                             raise
+                        if "memory" in str(ex).lower() and size > F.BATCH_MIN:
+                            size //= 2
+                            log("Card thiếu bộ nhớ, giảm còn %d đoạn mỗi lượt…" % size)
+                            continue
                         log("Đọc gộp lỗi (%s), đọc từng câu…" % str(ex)[:80])
+                        harvest(True)
                         F.read(engine, [part for part, _ in group], one, cancel, out, done=done)
+                        i += len(group)
                         continue
-                    for part, wav in group:
-                        try:
-                            out[part] = sound(part, wav)
-                        except Exception as ex:
-                            out[part] = ex
-                        done(part)
+                    i += len(group)
+                    if "gen" in took:
+                        gen, post = gen + took["gen"], post + took.get("post", 0.0)
+                        self.where = "card NVIDIA, mỗi %d đoạn: đọc %.1fs + xử lý %.1fs" % (len(group), took["gen"], took.get("post", 0.0))
+                    harvest()
+                    pending += [(part, pool.submit(sound, part, wav)) for part, wav in group]
+            finally:
+                harvest(True)
+                pool.shutdown()
+            log("Card NVIDIA: %d đoạn trong %.0f giây (mô hình đọc %.0f giây, xử lý âm thanh %.0f giây)." % (len(todo), time.time() - began, gen, post))
+
+        def read_all(engine, todo):
+            backend, device = getattr(engine, "backend", ""), getattr(engine, "device", "")
+            if backend == "pytorch" and len(todo) > 1:
+                read_card(engine, todo)
                 return
+            if device in F.CARD and backend == "onnx":
+                self.where = "CPU, card không nạp được"
+                log("Không nạp được card đồ họa, đang đọc bằng CPU.")
+            else:
+                self.where = "card (DirectML)" if backend == "dml" else "CPU"
             helpers, start = [], None
             if len(todo) >= F.POOL_MIN and getattr(engine, "backend", "onnx") == "onnx" and getattr(engine, "device", "") not in F.CARD and self.python():
                 n, threads = F.plan_workers()
@@ -270,6 +311,7 @@ class CloneVoices:
                     nano, int8 = self.model_flags()
                     py, extra = self.python(), self._extra_path()
                     helpers = [E.Engine() for _ in range(n - 1)]
+                    self.where = "CPU, %d luồng" % n
 
                     def start(x):
                         x.start(py, self.p("engine"), extra_path=extra)

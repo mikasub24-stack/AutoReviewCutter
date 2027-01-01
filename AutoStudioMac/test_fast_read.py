@@ -34,7 +34,7 @@ class _T:
         if self.backend == "pytorch" and os.environ.get("FAKE_CARD_BROKEN"):
             raise RuntimeError("card hong")
         time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
-        return np.full(24000, 0.3, np.float32)
+        return np.full(24000 + 100 * len(text), 0.3, np.float32)        # dai theo chu: de biet dung cau nao ra tieng nao
 
     def infer(self, text, voice=None, ref_audio=None):
         a = self._sound(text)
@@ -42,6 +42,8 @@ class _T:
         return a
 
     def infer_batch(self, texts, voice=None, ref_audio=None, batch_size=None):
+        if len(texts) > int(os.environ.get("FAKE_CARD_ROOM", "999")):
+            raise RuntimeError("CUDA out of memory")
         out = [self._sound(t) for t in texts]
         note("batch %d %d" % (os.getpid(), len(texts)))
         return out
@@ -146,10 +148,72 @@ class FastRead(unittest.TestCase):
     def test_nvidia_card_reads_in_batches(self):
         os.environ["FAKE_BACKEND"] = "pytorch"
         self.settings(gpu="cuda")
-        res, errs, prog = self.read(self.TEXTS, workers=(3, 2))
-        self.assertEqual((len(res), errs, prog[-1]), (30, {}, (30, 30)))
-        self.assertEqual([c[2] for c in self.calls("batch")], ["16", "14"])
+        texts = ["Câu %d%s." % (i, " dài" * (i % 7)) for i in range(70)]
+        reader, logs = self.reader(), []
+        res, errs, prog = self.read(texts, workers=(3, 2), logs=logs, reader=reader)
+        self.assertEqual((len(res), errs, prog[-1]), (70, {}, (70, 70)))
+        self.assertEqual([p[0] for p in prog], sorted({p[0] for p in prog}))      # chi tang, moi dot bao 1 lan
+        self.assertEqual([c[2] for c in self.calls("batch")], ["32", "32", "6"])
         self.assertEqual(len(self.calls("load")), 1, "doc bang card thi khong mo them luong CPU")
+        spoken = {k: (len(res[k]), len(texts[k])) for k in res}          # xep theo do dai khi doc, ket qua van dung cau
+        self.assertEqual(len({n - 100 * t for n, t in spoken.values()}), 1, spoken)
+        self.assertTrue(reader.where.startswith("card NVIDIA"), reader.where)
+        self.assertTrue(any("mô hình đọc" in s for s in logs), logs)
+
+    def test_card_short_of_memory_reads_smaller_batches(self):
+        os.environ["FAKE_BACKEND"] = "pytorch"
+        os.environ["FAKE_CARD_ROOM"] = "8"
+        self.settings(gpu="cuda")
+        logs = []
+        res, errs, prog = self.read(self.TEXTS, logs=logs)
+        self.assertEqual((len(res), errs, prog[-1]), (30, {}, (30, 30)))
+        self.assertEqual([c[2] for c in self.calls("batch")], ["8", "8", "8", "6"])
+        self.assertFalse(self.calls("infer"), "van doc gop tren card")
+        self.assertTrue(any("giảm còn 8" in s for s in logs), logs)
+
+    def test_card_batches_are_decoded_side_by_side(self):
+        os.environ["FAKE_BACKEND"] = "pytorch"
+        self.settings(gpu="cuda")
+        lock, busy = threading.Lock(), {"now": 0, "most": 0}
+
+        def slow(path, trim, af, cancel):
+            with lock:
+                busy["now"] += 1
+                busy["most"] = max(busy["most"], busy["now"])
+            time.sleep(0.05)
+            with lock:
+                busy["now"] -= 1
+            return decode(path, trim, af, cancel)
+        res, errs = self.reader().synth_many(self.TEXTS, "Phim", lambda: False, slow)
+        self.assertEqual((len(res), errs), (30, {}))
+        self.assertGreater(busy["most"], 1)
+
+    def test_card_that_did_not_load_is_said_out_loud(self):
+        self.settings(gpu="cuda")                       # thu vien tu quay ve CPU (backend onnx)
+        reader, logs = self.reader(), []
+        res, errs, prog = self.read(self.TEXTS[:3], logs=logs, reader=reader)
+        self.assertEqual((len(res), errs), (3, {}))
+        self.assertEqual(reader.where, "CPU, card không nạp được")
+        self.assertTrue(any("Không nạp được card" in s for s in logs), logs)
+
+    def test_dubbing_counts_every_line_once_for_a_cloned_voice(self):
+        import jobs
+
+        class Reader:
+            where = "card NVIDIA"
+
+            def check(self, names):
+                return ""
+
+            def synth_many(self, texts, name, cancel, decode, progress=None, **kw):
+                for i in range(len(texts)):
+                    progress(i + 1, len(texts))
+                return {i: np.zeros(100, np.int16) for i in range(len(texts))}, {}
+        seen = []
+        cues = [{"text": "câu %d" % i} for i in range(10)]
+        res, errs = jobs.render_cues(None, cues, "clone:Phim", 1.0, 250, True, lambda: False,
+                                     progress=lambda d, n, phase: seen.append((d, n)), o={"clone": Reader()})
+        self.assertEqual((len(res), seen[0], seen[-1]), (10, (1, 10), (10, 10)))
 
     def test_broken_card_goes_back_to_cpu(self):
         os.environ["FAKE_BACKEND"] = "pytorch"

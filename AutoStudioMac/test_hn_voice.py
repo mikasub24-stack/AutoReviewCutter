@@ -177,7 +177,8 @@ class HnVoice(unittest.TestCase):
         for name, want in ((CV.HN_NAME, (.72, 20, .92)), (CV.TM_NAME, (.8, 25, .95))):
             path = os.path.join(self.ref, self.voices[name])
             pairs = [("Một.", os.path.join(self.d, "a.wav")), ("Hai.", os.path.join(self.d, "b.wav"))]
-            eng.speak_many(pairs, "custom", name, path)
+            took = eng.speak_many(pairs, "custom", name, path)
+            self.assertTrue(took["gen"] >= 0 and took["post"] >= 0, took)               # bao lai thoi gian: mo hinh / xu ly am thanh
             with open(log, encoding="utf-8") as fh:
                 got = [json.loads(x) for x in fh]
             os.remove(log)

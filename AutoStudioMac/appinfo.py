@@ -43,6 +43,8 @@ CHANGELOG = [
     ("2.6.51", [
         "Tải dữ liệu card đồ họa, cài giọng và tải model: thanh tiến trình hiện phần trăm và số MB; lúc giải nén hay đọc thử thì thanh chạy kèm thời gian đã trôi.",
         "Bật card lại không tải lại PyTorch nếu máy đã có bản chạy được card.",
+        "Đọc giọng ★ bằng card nhanh hơn: gộp 32 đoạn mỗi lượt, xử lý âm thanh chạy song song; card thiếu bộ nhớ thì tự giảm.",
+        "Dòng tiến độ lồng tiếng giọng ★ đếm đúng số câu và câu/giây (trước đây chỉ hiện một nửa), ghi rõ đang đọc bằng card hay CPU.",
     ]),
     ("2.6.50", [
         "«Nữ Bắc Ấm» và «Nữ Thuyết Minh» nằm sẵn trong danh sách giọng ở bản cài có kèm gói giọng: chọn là đọc, không cần thêm giọng clone.",
