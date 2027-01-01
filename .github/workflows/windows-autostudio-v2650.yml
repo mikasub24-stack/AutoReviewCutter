@@ -29,7 +29,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve the SmartCut runtime from the main Windows build
         run: |
-          python -m pip install faster-whisper fastembed
+          # PyAV 19 bo tham so metadata_errors ma faster-whisper 1.2.1 con goi -> giu ban 18 nhu lan build truoc
+          python -m pip install faster-whisper fastembed "av<19"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip uninstall -y onnxruntime onnxruntime-directml onnxruntime-gpu
           python -m pip install onnxruntime-directml
